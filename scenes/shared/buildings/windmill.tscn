@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Mill.glb" id="1_jv46e"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Bags.glb" id="2_qaom1"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Cart.glb" id="3_wj2kb"]
+
+[node name="Windmill" type="Node3D" unique_id=335370270]
+metadata/footprint = Vector2(9, 8)
+metadata/height = 15.0
+
+[node name="Mill_1" type="Node3D" parent="." unique_id=772247446 instance=ExtResource("1_jv46e")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, 0, 0, 0)
+
+[node name="Bags_1" type="Node3D" parent="." unique_id=634774220 instance=ExtResource("2_qaom1")]
+transform = Transform3D(3.7587705, 0, 1.3680805, 0, 4, 0, -1.3680805, 0, 3.7587705, 2.6, 0, 2.6)
+
+[node name="Bags_2" type="Node3D" parent="." unique_id=344168223 instance=ExtResource("2_qaom1")]
+transform = Transform3D(3.2766082, 0, -2.2943058, 0, 4, 0, 2.2943058, 0, 3.2766082, 3.2, 0, 1.7)
+
+[node name="Cart_1" type="Node3D" parent="." unique_id=1588021002 instance=ExtResource("3_wj2kb")]
+transform = Transform3D(1.2499999, 0, 2.1650636, 0, 2.5, 0, -2.1650636, 0, 1.2499999, -3.2, 0, 2.4)
