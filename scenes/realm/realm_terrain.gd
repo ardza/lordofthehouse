@@ -46,6 +46,10 @@ var _keep: PackedByteArray = PackedByteArray()
 var _hills: FastNoiseLite
 var _ridge: FastNoiseLite
 var _detail: FastNoiseLite
+var _woods: FastNoiseLite
+var road_mask: Image
+var _road_tex: ImageTexture
+var _cobble_tex: Texture2D = load(TEX_DIR + "cobble_albedo.jpg") as Texture2D if ResourceLoader.exists(TEX_DIR + "cobble_albedo.jpg") else null
 var _seat_nodes: Dictionary = {}
 var _meshes: Dictionary = {}
 var _batches: Dictionary = {}
@@ -83,8 +87,14 @@ func _init() -> void:
 	_ridge.seed = SEED + 11
 	_ridge.frequency = 0.016
 	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	_ridge.fractal_octaves = 5
+	_ridge.fractal_octaves = 4
 	_ridge.fractal_gain = 0.52
+	_woods = FastNoiseLite.new()
+	_woods.seed = SEED + 41
+	_woods.frequency = 0.035
+	_woods.fractal_octaves = 3
+	_woods.domain_warp_enabled = true
+	_woods.domain_warp_amplitude = 18.0
 	_detail = FastNoiseLite.new()
 	_detail.seed = SEED + 23
 	_detail.frequency = 0.08
@@ -115,6 +125,12 @@ func _load_textures() -> void:
 					found += 1
 					break
 	material.set_shader_parameter(&"use_textures", found >= 2)
+	for f: String in files:
+		if f.to_lower().begins_with("rock") and "normal" in f.to_lower() and not f.ends_with(".import"):
+			var nt: Texture2D = load(TEX_DIR + f) as Texture2D
+			if nt != null:
+				material.set_shader_parameter(&"tex_rock_n", nt)
+				material.set_shader_parameter(&"use_rock_normal", true)
 
 # ======================================================================= public
 
@@ -149,6 +165,7 @@ func build(seat_list: Array[Dictionary], parcel_list: Array[Dictionary]) -> void
 	_parcel_adjacency()
 	_scatter()
 	_flush_batches()
+	_flush_trees()
 	for s: Dictionary in seats:
 		build_seat_buildings(s)
 
@@ -335,8 +352,12 @@ func _heights() -> void:
 				var dn: float = INF
 				for sw: Vector2 in seat_w:
 					dn = minf(dn, sw.distance_to(Vector2(x, z)))
-				var near: float = 1.0 - smoothstep(16.0, 46.0, dn + _hills.get_noise_2d(x * 1.7, z * 1.7) * 14.0)
+				var near: float = 1.0 - smoothstep(8.0, 24.0, dn + _hills.get_noise_2d(x * 1.7, z * 1.7) * 9.0)
 				mask.b *= near
+				# Woodland: irregular clumps away from the fields, thickest in the forest.
+				var wn: float = _woods.get_noise_2d(x, z)
+				var clump: float = smoothstep(0.14, 0.36, wn) * (1.0 - near * 0.85) * (1.0 - mask.r * 0.6) * (1.0 - mask.a * 0.5)
+				mask.g = clampf(maxf(mask.g, clump), 0.0, 1.0)
 			_h[iz * _n + ix] = h
 			_mask[iz * _n + ix] = mask
 
@@ -380,6 +401,14 @@ func _compute_normals() -> void:
 			var hd: float = _h[_idx(ix, iz - 1)]
 			var hu: float = _h[_idx(ix, iz + 1)]
 			_normals[iz * _n + ix] = Vector3(hl - hr, 2.0 * STEP, hd - hu).normalized()
+	# Two light blur passes: soft, sculpted shading instead of triangle facets.
+	for pass_i: int in 2:
+		var src: PackedVector3Array = _normals.duplicate()
+		for iz: int in range(1, _n - 1):
+			for ix: int in range(1, _n - 1):
+				var i: int = iz * _n + ix
+				var acc: Vector3 = src[i] * 4.0 + src[i - 1] + src[i + 1] + src[i - _n] + src[i + _n]
+				_normals[i] = acc.normalized()
 
 func _build_mesh() -> void:
 	var verts: PackedVector3Array = PackedVector3Array()
@@ -703,6 +732,9 @@ func set_roads(list: Array[Dictionary]) -> void:
 			mat.shader = _road_shader
 			mat.render_priority = -1
 			mat.set_shader_parameter(&"level", 0.0)
+			if _cobble_tex != null:
+				mat.set_shader_parameter(&"cobble_tex", _cobble_tex)
+				mat.set_shader_parameter(&"use_cobble_tex", true)
 			mi.material_override = mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_road_holder.add_child(mi)
@@ -716,6 +748,46 @@ func set_roads(list: Array[Dictionary]) -> void:
 	road_paths.clear()
 	for key: Variant in _roads:
 		road_paths.append((_roads[key] as Dictionary)["pts"] as PackedVector3Array)
+	_update_road_mask()
+
+## Farmland follows the roads: a soft proximity mask of every road that is at
+## least a worn trail, rebuilt only when that set changes.
+var _road_mask_sig: String = ""
+func _update_road_mask() -> void:
+	var keys: PackedStringArray = PackedStringArray()
+	for key: Variant in _roads:
+		if float((_roads[key] as Dictionary)["target"]) >= 0.8:
+			keys.append(String(key))
+	keys.sort()
+	var sig: String = ",".join(keys)
+	if sig == _road_mask_sig and _road_tex != null:
+		return
+	_road_mask_sig = sig
+	var res: int = 160
+	road_mask = Image.create(res, res, false, Image.FORMAT_L8)
+	road_mask.fill(Color(0, 0, 0))
+	var px: float = float(res) / (HALF * 2.0)
+	var rad: int = 4
+	for key: String in keys:
+		var pts: PackedVector3Array = (_roads[key] as Dictionary)["pts"]
+		for i: int in range(0, pts.size(), 3):
+			var cx: int = int((pts[i].x + HALF) * px)
+			var cz: int = int((pts[i].z + HALF) * px)
+			for dz: int in range(-rad, rad + 1):
+				for dx: int in range(-rad, rad + 1):
+					var x: int = cx + dx
+					var z: int = cz + dz
+					if x < 0 or z < 0 or x >= res or z >= res:
+						continue
+					var v: float = clampf(1.0 - sqrt(float(dx * dx + dz * dz)) / float(rad), 0.0, 1.0)
+					if v > road_mask.get_pixel(x, z).r:
+						road_mask.set_pixel(x, z, Color(v, v, v))
+	if _road_tex == null:
+		_road_tex = ImageTexture.create_from_image(road_mask)
+	else:
+		_road_tex.update(road_mask)
+	material.set_shader_parameter(&"road_mask", _road_tex)
+	material.set_shader_parameter(&"map_half", HALF)
 
 static func wear_to_level(wear: float) -> float:
 	if wear < 15.0:
@@ -888,14 +960,97 @@ func _scatter() -> void:
 				continue
 			if slope > 0.38 or h > 15.0:
 				continue
-			var density: float = mk.g * 0.85 + mk.r * 0.22 * (1.0 - smoothstep(5.0, 13.0, h))
-			var copse: float = clampf((_detail.get_noise_2d(p.x * 2.0, p.y * 2.0) - 0.15) * 2.5, 0.0, 1.0)
-			density += mk.b * copse * 0.55 + mk.a * 0.04 + maxf(1.0 - mk.r - mk.g - mk.b - mk.a, 0.0) * 0.05
+			var density: float = smoothstep(0.15, 0.6, mk.g) * 0.95 + mk.r * 0.18 * (1.0 - smoothstep(5.0, 13.0, h))
+			# hedgerow trees and lone oaks among the fields; scrub on open ground
+			var copse: float = clampf((_detail.get_noise_2d(p.x * 2.0, p.y * 2.0) - 0.35) * 3.0, 0.0, 1.0)
+			density += mk.b * copse * 0.25 + mk.a * 0.03 + (1.0 - clampf(mk.g + mk.b, 0.0, 1.0)) * 0.035
 			if r >= density:
 				continue
-			var pine: bool = mk.r > 0.3 or (mk.g > 0.4 and _rand(sv, 7) < 0.7) or _rand(sv, 7) < 0.3
-			var path: String = "decoration/nature/tree_single_B" if pine else "decoration/nature/tree_single_A"
-			_add(path, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.85 + _rand(sv, 8) * 0.6)), pos))
+			# Several trees per cell inside thick woods, singles elsewhere.
+			var n_trees: int = 1 + (1 if density > 0.7 and _rand(sv, 9) < 0.6 else 0)
+			for t: int in n_trees:
+				var tp: Vector2 = p + (Vector2(_rand(sv, 10 + t), _rand(sv, 12 + t)) - Vector2(0.5, 0.5)) * spacing * 0.9 * float(t)
+				var th: float = height_at(tp)
+				var conifer_bias: float = mk.r * 0.9 + smoothstep(3.0, 9.0, th) * 0.5 + (0.35 if mk.g > 0.5 else 0.15)
+				var kind: int = RealmTrees.Kind.CONIFER if _rand(sv, 7 + t) < conifer_bias else RealmTrees.Kind.BROADLEAF
+				if density < 0.25 and _rand(sv, 14 + t) < 0.45:
+					kind = RealmTrees.Kind.SCRUB
+				var sc: float = (0.75 + _rand(sv, 8 + t) * 0.7) * (1.15 if density > 0.6 else 0.95)
+				var tint: Color
+				if kind == RealmTrees.Kind.CONIFER:
+					tint = Color(0.13, 0.20, 0.12).lerp(Color(0.18, 0.24, 0.13), _rand(sv, 15 + t))
+				elif kind == RealmTrees.Kind.BROADLEAF:
+					tint = Color(0.22, 0.29, 0.12).lerp(Color(0.33, 0.33, 0.14), _rand(sv, 15 + t))
+					if _rand(sv, 16 + t) < 0.035:
+						tint = Color(0.36, 0.30, 0.13)   # an early-turning oak
+				else:
+					tint = Color(0.24, 0.26, 0.13).lerp(Color(0.30, 0.25, 0.16), _rand(sv, 15 + t))
+				var xf: Transform3D = Transform3D(Basis(Vector3.UP, rot + float(t)).scaled(Vector3(sc, sc * (0.9 + _rand(sv, 17 + t) * 0.25), sc)), Vector3(tp.x, th - 0.1, tp.y))
+				_add_tree(kind, _hash(sv, 18 + t) % 3, xf, Color(tint.r, tint.g, tint.b, _rand(sv, 19 + t)))
+
+## Trees are batched per (kind, variant, chunk) so chunks frustum-cull and
+## swap to a cheap LOD in the distance.
+const TREE_CHUNK: float = 56.0
+const TREE_LOD_DIST: float = 115.0
+var _tree_batches: Dictionary = {}     # "kind|variant|cx|cz" -> [xforms, tints]
+
+func _add_tree(kind: int, variant: int, xf: Transform3D, tint: Color) -> void:
+	var cx: int = int(floor((xf.origin.x + HALF) / TREE_CHUNK))
+	var cz: int = int(floor((xf.origin.z + HALF) / TREE_CHUNK))
+	var key: String = "%d|%d|%d|%d" % [kind, variant, cx, cz]
+	if not _tree_batches.has(key):
+		_tree_batches[key] = [[] as Array[Transform3D], [] as Array[Color]]
+	var b: Array = _tree_batches[key]
+	(b[0] as Array[Transform3D]).append(xf)
+	(b[1] as Array[Color]).append(tint)
+
+func _flush_trees() -> void:
+	var mat: ShaderMaterial = RealmTrees.material()
+	var holder: Node3D = Node3D.new()
+	holder.name = "Trees"
+	add_child(holder)
+	for key: String in _tree_batches:
+		var parts: PackedStringArray = key.split("|")
+		var kind: RealmTrees.Kind = int(parts[0]) as RealmTrees.Kind
+		var variant: int = int(parts[1])
+		var b: Array = _tree_batches[key]
+		var xs: Array[Transform3D] = b[0]
+		var tints: Array[Color] = b[1]
+		for lod: int in 2:
+			var mm: MultiMesh = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = RealmTrees.mesh(kind, variant, lod)
+			mm.instance_count = xs.size()
+			for i: int in xs.size():
+				mm.set_instance_transform(i, xs[i])
+				var t: Color = tints[i]
+				mm.set_instance_color(i, Color(t.r, t.g, t.b, 1.0))
+			var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = mat
+			if lod == 0:
+				mmi.visibility_range_end = TREE_LOD_DIST
+				mmi.visibility_range_end_margin = 20.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			else:
+				mmi.visibility_range_begin = TREE_LOD_DIST
+				mmi.visibility_range_begin_margin = 20.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mmi)
+	_tree_batches.clear()
+
+func tree_count() -> int:
+	var n: int = 0
+	var holder: Node = get_node_or_null("Trees")
+	if holder == null:
+		return 0
+	for c: Node in holder.get_children():
+		var mmi: MultiMeshInstance3D = c as MultiMeshInstance3D
+		if mmi != null and mmi.visibility_range_begin <= 0.0:
+			n += mmi.multimesh.instance_count
+	return n
 
 func _hash(c: Vector2i, salt: int) -> int:
 	var h: int = (c.x * 73856093) ^ (c.y * 19349663) ^ (salt * 83492791) ^ SEED
