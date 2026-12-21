@@ -22,7 +22,8 @@ const EMBLEM_NAMES: Dictionary = {
 	set(v):
 		secondary = v
 		queue_redraw()
-## &"shield" or &"banner"
+## &"shield", &"banner", or &"emblem" (the charge alone on a clear ground,
+## for painting onto 3D cloth)
 @export var shape: StringName = &"shield":
 	set(v):
 		shape = v
@@ -49,6 +50,11 @@ static func emblem_name(id: String) -> String:
 func _draw() -> void:
 	if shape == &"banner":
 		_draw_banner()
+	elif shape == &"emblem":
+		var side: float = minf(size.x, size.y)
+		_eo = (size - Vector2(side, side)) * 0.5
+		_es = side / 100.0
+		_draw_emblem()
 	else:
 		_draw_shield()
 

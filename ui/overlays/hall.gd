@@ -36,7 +36,12 @@ var _pending_result: Dictionary = {}
 func build() -> void:
 	max_size = Vector2(4096, 4096)
 	title_rule.visible = false
-	_backdrop.modulate.a = 0.5
+	# A light vignette only: the hall itself should read behind the panels.
+	_backdrop.modulate.a = 1.0
+	var vig: ShaderMaterial = _backdrop.material as ShaderMaterial
+	if vig != null:
+		vig.set_shader_parameter(&"dim", 0.1)
+		vig.set_shader_parameter(&"edge", 0.6)
 	_build_stage()
 	_title_box = UiStyle.vbox(0)
 	header.add_child(_title_box)

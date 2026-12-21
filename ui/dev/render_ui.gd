@@ -169,7 +169,7 @@ func _shot(s: String) -> void:
 					_ov().call("open", &"council", {"tab": 4})
 				"docket":
 					_ov().call("open", &"docket")
-				"hall_speak", "hall_whisper", "hall_decide", "hall_result", "hall_duel":
+				"hall_speak", "hall_whisper", "hall_decide", "hall_result", "hall_duel", "hall_wide":
 					var gm: Node = root.get_node("Game")
 					var lid: String = ""
 					if gm.has_method("get_docket"):
@@ -179,7 +179,12 @@ func _shot(s: String) -> void:
 						lid = str((gm.call("get_pending_petition") as Dictionary).get("id", ""))
 					var h: Node = _ov().call("open", &"hall", {"letter_id": lid})
 					await _wait(2.0)
-					if s != "hall_speak":
+					if s == "hall_wide":
+						(h.get("_stage") as Node).call("set_establishing", true)
+						for hc: Node in h.get_children():
+							if hc is CanvasItem and not (hc is SubViewportContainer):
+								(hc as CanvasItem).visible = false
+					elif s != "hall_speak":
 						h.call("_after_speak")
 						h.call("_after_speak")
 						await _wait(1.2)
