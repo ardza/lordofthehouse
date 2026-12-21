@@ -21,6 +21,10 @@ extends Node
 ##   Overlays.open(&"codex", {"tab", "house_id", "person_id", "province_id"})  # Royal Codex
 ##   Overlays.open(&"epithet")  # once-per-reign naming ceremony (EventBus.epithet_earned opens it)
 ##   Overlays.open(&"army")      # War Council: field general, raise / dismiss troops
+##   Overlays.open(&"army_orders", {"army_id", "dest_id"})  # dispatch / redirect / recall hosts, ETA in days
+##   Overlays.open(&"grant_fief", {"fief_id" | "parcel_ids" | "province_id", "on_done": Callable(fief_id)})
+##       # carve crown land, choose a lord and terms, investiture (held fief: change the terms)
+##   Overlays.open(&"name_entry", {"title", "subtitle", "prefix", "text", "suggestions", "on_confirm": Callable(text)})
 ##   Overlays.open(&"crisis")    # opening crisis card (Game.get_crisis()); campaign start opens it
 ##   Overlays.open(&"victory")   # shown automatically once Game.is_victory() turns true
 ##
