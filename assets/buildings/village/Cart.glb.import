@@ -1,0 +1,74 @@
+[remap]
+
+importer="scene"
+importer_version=1
+type="PackedScene"
+uid="uid://dqb3q51ok8s1f"
+path="res://.godot/imported/Cart.glb-2a88db54f0b2a0438ba1e1310177fcdc.scn"
+
+[deps]
+
+source_file="res://assets/buildings/village/Cart.glb"
+dest_files=["res://.godot/imported/Cart.glb-2a88db54f0b2a0438ba1e1310177fcdc.scn"]
+
+[params]
+
+nodes/root_type=""
+nodes/root_name=""
+nodes/root_script=null
+mesh_library/use_node_names_as_mesh_names=false
+mesh_library/create_categories_from_hierarchy=false
+array_mesh/deduplicate_surfaces=true
+nodes/apply_root_scale=true
+nodes/root_scale=1.0
+nodes/import_as_skeleton_bones=false
+nodes/use_name_suffixes=true
+nodes/use_node_type_suffixes=true
+meshes/ensure_tangents=true
+meshes/generate_lods=true
+meshes/create_shadow_meshes=true
+meshes/light_baking=1
+meshes/lightmap_texel_size=0.2
+meshes/force_disable_compression=false
+skins/use_named_skins=true
+animation/import=true
+animation/fps=30
+animation/trimming=false
+animation/remove_immutable_tracks=true
+animation/import_rest_as_RESET=false
+import_script/path=""
+materials/extract=0
+materials/extract_format=0
+materials/extract_path=""
+_subresources={
+"materials": {
+"Beige": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_Plaster.tres",
+"use_external/path": "res://assets/buildings/materials/TP_Plaster.tres"
+},
+"DarkWood": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_WoodDark.tres",
+"use_external/path": "res://assets/buildings/materials/TP_WoodDark.tres"
+},
+"Red": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_ClothRed.tres",
+"use_external/path": "res://assets/buildings/materials/TP_ClothRed.tres"
+},
+"Stone_Dark": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_StoneDark.tres",
+"use_external/path": "res://assets/buildings/materials/TP_StoneDark.tres"
+},
+"Wood": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_Wood.tres",
+"use_external/path": "res://assets/buildings/materials/TP_Wood.tres"
+}
+}
+}
+gltf/naming_version=2
+gltf/embedded_image_handling=1
+gltf/texture_map_mode=1

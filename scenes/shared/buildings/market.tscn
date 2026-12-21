@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/buildings/village/MarketStand_1.glb" id="1_dr1ik"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/MarketStand_2.glb" id="2_paqou"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Barrel.glb" id="3_npw2j"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Crate.glb" id="4_uk3tt"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Bags.glb" id="5_ft8po"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Cart.glb" id="6_18rss"]
+
+[node name="Market" type="Node3D" unique_id=1115232378]
+metadata/footprint = Vector2(11, 10)
+metadata/height = 3.0
+
+[node name="MarketStand_1_1" type="Node3D" parent="." unique_id=2032002928 instance=ExtResource("1_dr1ik")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, -2.6, 0, -2.4)
+
+[node name="MarketStand_2_1" type="Node3D" parent="." unique_id=1184791019 instance=ExtResource("2_paqou")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, 2.4, 0, -2.6)
+
+[node name="MarketStand_2_2" type="Node3D" parent="." unique_id=547201280 instance=ExtResource("2_paqou")]
+transform = Transform3D(-2.5, 0, -2.1855695e-07, 0, 2.5, 0, 2.1855695e-07, 0, -2.5, -2.8, 0, 2.6)
+
+[node name="MarketStand_1_2" type="Node3D" parent="." unique_id=1527110914 instance=ExtResource("1_dr1ik")]
+transform = Transform3D(-2.5, 0, -2.1855695e-07, 0, 2.5, 0, 2.1855695e-07, 0, -2.5, 2.6, 0, 2.4)
+
+[node name="Barrel_1" type="Node3D" parent="." unique_id=878613625 instance=ExtResource("3_npw2j")]
+transform = Transform3D(4.5, 0, 0, 0, 4.5, 0, 0, 0, 4.5, -0.6, 0, -0.4)
+
+[node name="Barrel_2" type="Node3D" parent="." unique_id=706008247 instance=ExtResource("3_npw2j")]
+transform = Transform3D(3.8971143, 0, 2.25, 0, 4.5, 0, -2.25, 0, 3.8971143, 0.3, 0, -0.9)
+
+[node name="Crate_1" type="Node3D" parent="." unique_id=343654820 instance=ExtResource("4_uk3tt")]
+transform = Transform3D(4.2286167, 0, 1.5390905, 0, 4.5, 0, -1.5390905, 0, 4.2286167, 0.6, 0, 0.6)
+
+[node name="Crate_2" type="Node3D" parent="." unique_id=1082617259 instance=ExtResource("4_uk3tt")]
+transform = Transform3D(2.828427, 0, 2.828427, 0, 4, 0, -2.828427, 0, 2.828427, 0.7, 0.72, 0.6)
+
+[node name="Bags_1" type="Node3D" parent="." unique_id=634774220 instance=ExtResource("5_ft8po")]
+transform = Transform3D(4, 0, 0, 0, 4, 0, 0, 0, 4, -0.8, 0, 0.9)
+
+[node name="Cart_1" type="Node3D" parent="." unique_id=1588021002 instance=ExtResource("6_18rss")]
+transform = Transform3D(-1.09278474e-07, 0, 2.5, 0, 2.5, 0, -2.5, 0, -1.09278474e-07, 4.8, 0, 0)

@@ -1,0 +1,108 @@
+# Credits
+
+Lord of the House is built on Godot and on free assets from the artists below.
+Everything here is CC0 (public domain dedication), SIL OFL 1.1 (fonts) or MIT
+(engine). CC0 needs no attribution; we credit the artists anyway. Licence files
+bundled with an asset pack sit next to it in the repository.
+
+Downloaded archives were treated as untrusted data. Only the asset files were
+copied into the repository. Nothing from them was executed.
+
+## Engine
+
+| What | Author | Licence | Source |
+|---|---|---|---|
+| Godot Engine 4.8 | Juan Linietsky, Ariel Manzur and contributors | MIT | https://godotengine.org |
+
+## 3D: characters, animation, props
+
+| What | Author | Licence | Source | In repo |
+|---|---|---|---|---|
+| Modular RPG characters (MRPG): bodies, armour, heads, hair | System G6 / Qoma | CC0 | https://opengameart.org/content/modular-rpg-characters | `assets/candidates/mrpg/` |
+| KayKit Adventurers Character Pack 1.0: models and animation clips (combat clips retargeted onto MRPG) | Kay Lousberg (KayKit) | CC0 | https://github.com/KayKit-Game-Assets | `assets/kaykit/characters/`, `assets/candidates/anims/kk_anims.glb`, baked `kk_mrpg.res` |
+| KayKit Medieval Hexagon Pack 1.0 | Kay Lousberg (KayKit) | CC0 | https://github.com/KayKit-Game-Assets | `assets/kaykit/medieval/` (licence: `assets/kaykit/LICENSE_*.txt`) |
+| Ultimate Modular Men: animation clips | Quaternius | CC0 | OpenGameArt (Quaternius uploads) | `assets/candidates/anims/q_anims.glb` |
+| Medieval Weapons Pack: sword, greatsword, spear, axe, hammer, shields, bow, arrow | Quaternius | CC0 | OpenGameArt (Quaternius uploads) | `assets/candidates/weapons/` |
+| Medieval Village MegaKit: modular walls, roofs, doors, windows, props, PBR textures | Quaternius | CC0 | https://opengameart.org/content/medieval-village-megakit | `assets/buildings/megakit/` (licence: `LICENSE_Quaternius_MegaKit.txt`) |
+| Medieval Village Pack: mill, sawmill, stable, market stalls, well, cart, barrels, crates, hay, fence | Quaternius | CC0 | OpenGameArt (Quaternius uploads) | `assets/buildings/village/` (licence: `LICENSE_Quaternius_Village.txt`) |
+
+Quaternius' own website now uses a non-CC0 licence. Every Quaternius file
+here comes from a copy published as CC0 on OpenGameArt, with the CC0
+licence file bundled.
+
+## Textures and skies
+
+| What | Author | Licence | Source | In repo |
+|---|---|---|---|---|
+| Terrain PBR sets: grass, dirt path, rock, forest floor, cobblestone | Poly Haven artists | CC0 | https://polyhaven.com/textures | `assets/textures/terrain/` |
+| Prop textures: weathered_brown_planks, brown_leather, fine_grained_wood | Poly Haven artists | CC0 | https://polyhaven.com/textures | `assets/textures/props/` |
+| HDRI skies (day, dusk) | Poly Haven artists | CC0 | https://polyhaven.com/hdris | `assets/sky/` |
+
+## Fonts
+
+| What | Author | Licence | In repo |
+|---|---|---|---|
+| Cinzel | The Cinzel Project Authors (Natanael Gama) | SIL OFL 1.1 | `assets/fonts/` (`OFL_Cinzel.txt`) |
+| Alegreya Sans | The Alegreya Sans Project Authors (Huerta Tipografica) | SIL OFL 1.1 | `assets/fonts/` (`OFL_AlegreyaSans.txt`) |
+
+## Music (`audio/music/`)
+
+All seven themes are from the "Medieval:" series by **RandomMind** on
+OpenGameArt (CC0). They were re-encoded to Ogg Vorbis by `audio/build_audio.py`.
+
+| Id | Track | Source |
+|---|---|---|
+| menu | Medieval: The Bard's Tale (loop) | https://opengameart.org/content/medieval-the-bards-tale |
+| realm | Medieval: Exploration | https://opengameart.org/content/medieval-exploration |
+| city | Medieval: Market Day (loop) | https://opengameart.org/content/medieval-market-day |
+| court | Medieval: King's Feast (loop) | https://opengameart.org/content/medieval-kings-feast |
+| battle | Medieval: Battle | https://opengameart.org/content/medieval-battle |
+| victory | Medieval: Victory Theme | https://opengameart.org/content/medieval-victory-theme |
+| defeat | Medieval: Defeat Theme | https://opengameart.org/content/medieval-defeat-theme |
+
+## Sound (`audio/ambience/`, `audio/ui/`, `audio/sfx/`)
+
+All sources are CC0 on OpenGameArt. `audio/build_audio.py` makes the final
+files: it trims, filters, loops and mixes them, and adds parts it
+synthesizes itself.
+
+| Source | Author | Used for | Page |
+|---|---|---|---|
+| 51 UI sound effects (buttons, switches and clicks) | Kenney | ui: move, confirm, back, snap | https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks |
+| Fantasy Sound Effects (Tinysized SFX) | vehicle (Jan Schupke) | ui: page; sfx: clash, build, arrow_hit; town ambience footsteps | https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx |
+| 20 Sword Sound Effects (Attacks and Clashes) | StarNinjas | sfx: clash; battle ambience | https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes |
+| Crowd Shouting/Speaking Ambience | StarNinjas | battle ambience; sfx: rout, cheer | https://opengameart.org/content/crowd-shoutingspeaking-ambience |
+| Their Coming (generic horn sound) | stumpystrust | sfx: horn | https://opengameart.org/content/their-coming-generic-horn-sound |
+| Swishes Sound Pack | artisticdude | sfx: volley | https://opengameart.org/content/swishes-sound-pack |
+| Footsteps Leather, Cloth, Armor | haeldb | sfx: march, rout | https://opengameart.org/content/footsteps-leather-cloth-armor |
+| 15 vocal male strain/hurt/pain/jump sounds | qubodup | sfx: death | https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds |
+| Applause in a large hall or church | eXpl0it3r | sfx: cheer | https://opengameart.org/content/applause-in-a-large-hall-or-church |
+| Hammer on Anvil | themightyglider | town ambience (smithy) | https://opengameart.org/content/hammer-on-anvil |
+| Crowded Pub | bobjt | tavern ambience; town ambience (distant murmur) | https://opengameart.org/content/crowded-pub |
+| AMB Rain Loop 1 | kresiek-the-furry | rain ambience | https://opengameart.org/content/amb-rain-loop-1 |
+| Mild Wind Background Noise | bashar3a | wind ambience | https://opengameart.org/content/mild-wind-background-noise |
+
+**Original, CC0.** The following were synthesized for this game by
+`audio/build_audio.py`, and we release them under CC0:
+
+- the royal seal "decree" stamp and bell, and the "error" knocks;
+- the wooden knock layered under "confirm";
+- the bowstring twangs in "volley";
+- the arrow-impact thocks;
+- the carpentry hammering in build_1;
+- the low crowd rumble in the march and battle beds;
+- the hand bell in the town ambience.
+
+The town, battle, march, volley, rout and cheer files are original mixes of
+the CC0 sources above.
+
+## Generated in this repository
+
+- `assets/buildings/generated/rock_mound.res`: the mine's rock hill, a
+  noise-displaced mesh made by `tools/render_build_buildings.gd`.
+- Banner charges (`scenes/shared/banner.gdshader`): procedural heraldic
+  shapes.
+- Prop and building shaders and materials (`scenes/shared/*.gdshader`,
+  `assets/buildings/materials/`).
+
+All of these are original and CC0.

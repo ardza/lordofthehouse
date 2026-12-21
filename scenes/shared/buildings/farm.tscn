@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Stable.glb" id="1_122dd"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Fence.glb" id="2_elmet"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Hay.glb" id="3_gy0pu"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Cart.glb" id="4_y2e6e"]
+
+[node name="Farm" type="Node3D" unique_id=629562594]
+metadata/footprint = Vector2(13, 11)
+metadata/height = 6.5
+
+[node name="Stable_1" type="Node3D" parent="." unique_id=2109112068 instance=ExtResource("1_122dd")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, 3.25, 0, -1)
+
+[node name="Fence_1" type="Node3D" parent="." unique_id=1723700717 instance=ExtResource("2_elmet")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, -4, 0, 5)
+
+[node name="Fence_2" type="Node3D" parent="." unique_id=1627632841 instance=ExtResource("2_elmet")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, -2, 0, 5)
+
+[node name="Fence_3" type="Node3D" parent="." unique_id=422061332 instance=ExtResource("2_elmet")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, 0, 0, 5)
+
+[node name="Fence_4" type="Node3D" parent="." unique_id=867573950 instance=ExtResource("2_elmet")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, 2, 0, 5)
+
+[node name="Fence_5" type="Node3D" parent="." unique_id=958415352 instance=ExtResource("2_elmet")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, 4, 0, 5)
+
+[node name="Fence_6" type="Node3D" parent="." unique_id=1826154264 instance=ExtResource("2_elmet")]
+transform = Transform3D(-1.09278474e-07, 0, 2.5, 0, 2.5, 0, -2.5, 0, -1.09278474e-07, -6, 0, 4)
+
+[node name="Fence_7" type="Node3D" parent="." unique_id=471133114 instance=ExtResource("2_elmet")]
+transform = Transform3D(-1.09278474e-07, 0, 2.5, 0, 2.5, 0, -2.5, 0, -1.09278474e-07, 6, 0, 4)
+
+[node name="Fence_8" type="Node3D" parent="." unique_id=920346781 instance=ExtResource("2_elmet")]
+transform = Transform3D(-1.09278474e-07, 0, 2.5, 0, 2.5, 0, -2.5, 0, -1.09278474e-07, -6, 0, 2)
+
+[node name="Fence_9" type="Node3D" parent="." unique_id=505432740 instance=ExtResource("2_elmet")]
+transform = Transform3D(-1.09278474e-07, 0, 2.5, 0, 2.5, 0, -2.5, 0, -1.09278474e-07, 6, 0, 2)
+
+[node name="Fence_10" type="Node3D" parent="." unique_id=1594219569 instance=ExtResource("2_elmet")]
+transform = Transform3D(-1.09278474e-07, 0, 2.5, 0, 2.5, 0, -2.5, 0, -1.09278474e-07, -6, 0, 0)
+
+[node name="Fence_11" type="Node3D" parent="." unique_id=814872100 instance=ExtResource("2_elmet")]
+transform = Transform3D(-1.09278474e-07, 0, 2.5, 0, 2.5, 0, -2.5, 0, -1.09278474e-07, 6, 0, 0)
+
+[node name="Hay_1" type="Node3D" parent="." unique_id=736915369 instance=ExtResource("3_gy0pu")]
+transform = Transform3D(6.4012504, 0, 1.1287131, 0, 6.5, 0, -1.1287131, 0, 6.4012504, -4.2, 0, 2.6)
+
+[node name="Hay_2" type="Node3D" parent="." unique_id=1489507984 instance=ExtResource("3_gy0pu")]
+transform = Transform3D(5.8910003, 0, -2.7470188, 0, 6.5, 0, 2.7470188, 0, 5.8910003, -3.2, 0, 3.2)
+
+[node name="Hay_3" type="Node3D" parent="." unique_id=1685563431 instance=ExtResource("3_gy0pu")]
+transform = Transform3D(4.5962667, 0, 3.8567255, 0, 6, 0, -3.8567255, 0, 4.5962667, -3.7, 1.1, 2.8)
+
+[node name="Cart_1" type="Node3D" parent="." unique_id=1588021002 instance=ExtResource("4_y2e6e")]
+transform = Transform3D(0.8550504, 0, -2.3492315, 0, 2.5, 0, 2.3492315, 0, 0.8550504, 4, 0, 2.6)

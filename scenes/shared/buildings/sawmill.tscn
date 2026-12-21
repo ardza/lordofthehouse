@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Sawmill.glb" id="1_vrch3"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Sawmill_saw.glb" id="2_dqkh4"]
+[ext_resource type="PackedScene" path="res://assets/buildings/megakit/Roof_Log.gltf" id="3_icfxc"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Crate.glb" id="4_063vl"]
+
+[node name="Sawmill" type="Node3D" unique_id=1805824670]
+metadata/footprint = Vector2(12, 14)
+metadata/height = 7.5
+
+[node name="Sawmill_1" type="Node3D" parent="." unique_id=1479190443 instance=ExtResource("1_vrch3")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, -2.2, 0, 0)
+
+[node name="Sawmill_saw_1" type="Node3D" parent="." unique_id=1473856119 instance=ExtResource("2_dqkh4")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, -2.2, 0, 0)
+
+[node name="Logs" type="Node3D" parent="." unique_id=570708380]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 6.2)
+
+[node name="Roof_Log_1" type="Node3D" parent="Logs" unique_id=1894182543 instance=ExtResource("3_icfxc")]
+transform = Transform3D(-2.6226834e-08, 0, 0.6, 0, 0.6, 0, -0.6, 0, -2.6226834e-08, -0.7, -2.31, 0)
+
+[node name="Roof_Log_2" type="Node3D" parent="Logs" unique_id=1448723320 instance=ExtResource("3_icfxc")]
+transform = Transform3D(-2.6226834e-08, 0, 0.6, 0, 0.6, 0, -0.6, 0, -2.6226834e-08, 0, -2.31, 0)
+
+[node name="Roof_Log_3" type="Node3D" parent="Logs" unique_id=2052832986 instance=ExtResource("3_icfxc")]
+transform = Transform3D(-2.6226834e-08, 0, 0.6, 0, 0.6, 0, -0.6, 0, -2.6226834e-08, 0.7, -2.31, 0)
+
+[node name="Roof_Log_4" type="Node3D" parent="Logs" unique_id=1688450956 instance=ExtResource("3_icfxc")]
+transform = Transform3D(-2.6226834e-08, 0, 0.6, 0, 0.6, 0, -0.6, 0, -2.6226834e-08, -0.35, -1.71, 0)
+
+[node name="Crate_1" type="Node3D" parent="." unique_id=343654820 instance=ExtResource("4_063vl")]
+transform = Transform3D(4.3466663, 0, 1.1646857, 0, 4.5, 0, -1.1646857, 0, 4.3466663, 4.6, 0, 3.8)
