@@ -254,7 +254,7 @@ func _show_decide() -> void:
 	_set_bubble(null)
 	_stage.look_home()
 	_meter.set_crowd(UiStyle.arr(_hearing, "crowd"))
-	_meter.visible = _meter.has_entries()
+	_meter.visible = _meter.has_entries() and not _is_castle_letter()
 	var cols := UiStyle.hbox(30)
 	_pbody.add_child(cols)
 	var left := UiStyle.vbox(10)
@@ -264,10 +264,11 @@ func _show_decide() -> void:
 	left.add_child(UiStyle.label("Your Judgement", &"SubHeading"))
 	if _note != "":
 		left.add_child(UiStyle.italic_label(_note, UiStyle.GOLD_BRIGHT, 28))
-	var verdicts: Array = UiStyle.arr(_hearing, "verdicts")
+	var verdicts: Array = _options()
 	var council: Array = UiStyle.arr(_hearing, "council")
-	for i: int in verdicts.size():
-		var vd: Dictionary = verdicts[i]
+	for k: int in verdicts.size():
+		var vd: Dictionary = verdicts[k]
+		var i: int = int(vd.get("verdict", k))
 		var b := CardButton.new()
 		var row := UiStyle.hbox(14)
 		b.content.add_child(row)
@@ -285,11 +286,14 @@ func _show_decide() -> void:
 		for c: Variant in council:
 			if int((c as Dictionary).get("backs", -1)) == i:
 				backers.add_child(PortraitBadge.new(UiStyle.s(c as Dictionary, "name"), 46.0, UiStyle.GOLD))
-		b.pressed.connect(_choose.bind(i))
+		if UiStyle.s(vd, "action") == "rename":
+			b.pressed.connect(_rename_castle)
+		else:
+			b.pressed.connect(_choose.bind(i))
 		b.focus_entered.connect(_preview.bind(i))
 		left.add_child(b)
 		_verdict_btns.append(b)
-	var gambits: Array = UiStyle.arr(_hearing, "gambits")
+	var gambits: Array = UiStyle.arr(_hearing, "gambits") if not _is_castle_letter() else []
 	if not gambits.is_empty():
 		var right := UiStyle.vbox(10)
 		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -334,6 +338,38 @@ func _show_decide() -> void:
 		_continue_row("Leave the hall", close)
 	set_footer([[&"dpad", "Weigh"], [&"cross", "Pronounce"], [&"circle", "Leave the hall"]])
 	FocusUtil.focus_deferred(default_focus())
+
+# ------------------------------------------------------------- castle names
+func _is_castle_letter() -> bool:
+	return not UiStyle.dict(_hearing, "castle_name").is_empty()
+
+## The verdict cards. A lord asking leave to name his castle gets Approve /
+## Rename (letter wheel) / Refuse instead of the letter's own verdicts.
+func _options() -> Array:
+	var verdicts: Array = UiStyle.arr(_hearing, "verdicts")
+	if not _is_castle_letter():
+		return verdicts
+	var cn: Dictionary = UiStyle.dict(_hearing, "castle_name")
+	var prop: String = UiStyle.s(cn, "proposed", "his name")
+	return [
+		{"label": "Approve: %s" % prop, "hint": "The lord is pleased, and carves it over the gate.", "verdict": 0},
+		{"label": "Rename it yourself", "hint": "Choose the name on the letter wheel. The lord is stung.", "verdict": 1, "action": "rename"},
+		{"label": "Refuse: the crown will name it", "hint": "Your herald picks a royal name. The lord is stung.", "verdict": 1},
+	]
+
+func _rename_castle() -> void:
+	var cn: Dictionary = UiStyle.dict(_hearing, "castle_name")
+	AudioDirector.ui(&"confirm")
+	Overlays.open(&"name_entry", {"title": "Name the Castle", "subtitle": "The lord proposed %s" % UiStyle.s(cn, "proposed"),
+		"prefix": "", "text": "", "suggestions": [UiStyle.s(cn, "proposed")], "confirm_label": "Carve it",
+		"on_confirm": _on_castle_named})
+
+func _on_castle_named(nm: String) -> void:
+	var fid: String = UiStyle.s(UiStyle.dict(_hearing, "castle_name"), "fief_id")
+	var r: Dictionary = LandApi._call(&"approve_castle_name", [fid, false, nm])
+	if not r.has("ok"):
+		r["ok"] = false
+	_apply(CourtApi._result(r))
 
 func _preview(i: int) -> void:
 	var verdicts: Array = UiStyle.arr(_hearing, "verdicts")
