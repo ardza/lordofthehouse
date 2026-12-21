@@ -3,7 +3,9 @@ extends Node
 ## controller focus when they close.
 ##
 ##   Overlays.open(&"council")          # Royal Council + King's Actions
-##   Overlays.open(&"throne_room")      # pending petition
+##   Overlays.open(&"docket")           # sealed letters: hear / delegate / let rot
+##   Overlays.open(&"hall", {"letter_id"}) # a hearing staged in the throne hall
+##   Overlays.open(&"throne_room")      # old key: opens the docket
 ##   Overlays.open(&"edicts")
 ##   Overlays.open(&"province", {"province_id": "iron_highlands"})
 ##   Overlays.open(&"pause")            # resume / save / load / settings / quit
@@ -16,6 +18,8 @@ extends Node
 ## Extra keys (used internally, usable by anyone):
 ##   Overlays.open(&"confirm", {"text", "on_confirm": Callable, "confirm_label", "danger"})
 ##   Overlays.open(&"picker", {"title", "options": [{label, hint, value, disabled}], "on_pick": Callable(value)})
+##   Overlays.open(&"codex", {"tab", "house_id", "person_id", "province_id"})  # Royal Codex
+##   Overlays.open(&"epithet")  # once-per-reign naming ceremony (EventBus.epithet_earned opens it)
 ##   Overlays.open(&"army")      # War Council: field general, raise / dismiss troops
 ##   Overlays.open(&"crisis")    # opening crisis card (Game.get_crisis()); campaign start opens it
 ##   Overlays.open(&"victory")   # shown automatically once Game.is_victory() turns true
@@ -78,9 +82,25 @@ func _ready() -> void:
 	EventBus.campaign_started.connect(func() -> void: _victory_shown = false)
 	EventBus.campaign_loaded.connect(func() -> void: _victory_shown = Game.is_victory())
 	get_viewport().gui_focus_changed.connect(_on_focus_changed)
+	if EventBus.has_signal(&"epithet_earned"):
+		EventBus.connect(&"epithet_earned", _on_epithet_earned)
+
+## The ruler's once-per-reign naming gets the full ceremony; anyone else's
+## new name is a whisper in the corner.
+func _on_epithet_earned(char_id: String, _epithet_id: String, _forced: bool) -> void:
+	var ruler: String = UiStyle.s(Game.get_player_house(), "ruler_id")
+	if char_id == "" or char_id == ruler:
+		open(&"epithet")
+		return
+	var ch: Dictionary = Game.get_character(char_id)
+	var ep: String = UiStyle.s(ch, "epithet")
+	if UiStyle.s(ch, "name") != "" and ep != "":
+		toast("They have started calling %s %s." % [UiStyle.s(ch, "name"), ep], &"omen")
 
 # ------------------------------------------------------------------ API
 func open(key: StringName, args: Dictionary = {}) -> Control:
+	if key == &"throne_room":
+		key = &"docket"
 	if not (key in MULTI):
 		for o: OverlayBase in _stack:
 			if o.key == key and not o.closing:

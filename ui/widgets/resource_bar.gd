@@ -9,6 +9,8 @@ const ORDER: Array[StringName] = [&"food", &"fun", &"lumber", &"stone", &"gold",
 var _values: Dictionary = {}   # id -> Label
 var _deltas: Dictionary = {}   # id -> DeltaArrow
 var _date: Label
+## The ruler's styled name, once the realm has named them.
+var _ruler: Label
 var _speed_icon: ResourceIcon
 var _speed_label: Label
 var _flow: HFlowContainer
@@ -50,8 +52,17 @@ func _ready() -> void:
 	var right := UiStyle.hbox(14)
 	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(right)
+	var who := UiStyle.vbox(0)
+	who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	right.add_child(who)
+	_ruler = UiStyle.label("", &"", UiStyle.GOLD_BRIGHT, 28)
+	_ruler.add_theme_font_override(&"font", UiStyle.FONT_HEAD)
+	_ruler.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ruler.visible = false
+	who.add_child(_ruler)
 	_date = UiStyle.bold("", UiStyle.INK, 30)
-	right.add_child(_date)
+	_date.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	who.add_child(_date)
 	_speed_icon = ResourceIcon.new(&"speed_0", 30.0)
 	right.add_child(_speed_icon)
 	_speed_label = UiStyle.bold("Paused", UiStyle.GOLD_BRIGHT, 30)
@@ -63,6 +74,8 @@ func _ready() -> void:
 	EventBus.speed_changed.connect(_on_speed)
 	EventBus.campaign_started.connect(refresh)
 	EventBus.campaign_loaded.connect(refresh)
+	if EventBus.has_signal(&"epithet_earned"):
+		EventBus.connect(&"epithet_earned", func(_c: String, _e: String, _f: bool) -> void: refresh())
 	refresh()
 
 func refresh() -> void:
@@ -76,6 +89,9 @@ func refresh() -> void:
 		d.set_delta(_num(delta, id))
 	_on_day(0)
 	_on_speed(RealmClock.chosen_speed())
+	var styled: String = CourtApi.styled_ruler_name()
+	_ruler.text = styled
+	_ruler.visible = styled != ""
 
 func _num(d: Dictionary, id: StringName) -> float:
 	var v: Variant = d.get(id, d.get(String(id), 0.0))
