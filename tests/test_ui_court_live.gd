@@ -26,7 +26,8 @@ func run(t: SceneTree) -> Array[String]:
 	var deleg: String = SimDocket.add_letter(c, "back_pay")
 	var ignored: String = SimDocket.add_letter(c, "abbey_roof")
 	var gamb: String = SimDocket.add_letter(c, "poachers_widow")
-	if "" in [heard, deleg, ignored, gamb]:
+	var crowd: String = SimDocket.add_letter(c, "poachers_widow")
+	if "" in [heard, deleg, ignored, gamb, crowd]:
 		f.append("could not force letters onto the docket")
 	else:
 		SimDocket.add_wit(c, 3.0)
@@ -34,6 +35,7 @@ func run(t: SceneTree) -> Array[String]:
 		await _delegate(deleg)
 		await _ignore(ignored)
 		await _gambit(gamb)
+		await _crowd(crowd)
 	await _codex_hidden(c)
 	await _epithet(c)
 	ov.call("close_all")
@@ -101,8 +103,9 @@ func _to_decide(hall: Control, check_whispers: bool) -> void:
 		guard += 1
 		if str(hall.call("phase_name")) == "whisper":
 			var txt: String = _all_text(hall)
-			for w: Variant in Game.get_hearing(String(hall.get("_hearing")["id"]))["whispers"]:
-				if txt.contains(String((w as Dictionary)["advice"])):
+			var gh: Dictionary = Game.get_hearing(String(hall.get("_hearing")["id"]))
+			for w: Variant in gh["whispers"]:
+				if txt.contains(CourtApi.clean_advice(String((w as Dictionary)["advice"]), gh["verdicts"])):
 					seen_whisper = true
 		await _press_focused()
 	if check_whispers and not seen_whisper:
@@ -208,6 +211,40 @@ func _gambit(id: String) -> void:
 		f.append("a gambit should spend Royal Wit")
 	if not _on_docket(id).is_empty():
 		f.append("a letter settled by combat should leave the docket")
+
+## The crowd meter must put a faction on the For side of a verdict that
+## favours it, and Against on one that hurts it (e.g. "Pay her from the
+## treasury" raises the commoners).
+func _crowd(id: String) -> void:
+	var docket: Control = await _open_docket_on(id)
+	if docket == null:
+		return
+	_card.emit_signal(&"pressed")
+	await _frames(3)
+	var hall: Control = ov.call("top")
+	if hall == null or not bool(ov.call("is_open", &"hall")):
+		f.append("crowd: the hall did not open")
+		return
+	await _to_decide(hall, false)
+	var meter: CrowdMeter = hall.get("_meter")
+	var vs: Array = UiStyle.arr(Data.get_def("petitions", "poachers_widow"), "verdicts")
+	for i: int in vs.size():
+		hall.call("_preview", i)
+		var fx: Dictionary = UiStyle.dict(UiStyle.dict(vs[i] as Dictionary, "effects"), "factions")
+		for fid: Variant in fx.keys():
+			var d: float = float(fx[fid])
+			var lean: float = meter.lean_of(str(fid))
+			if (d > 0.0 and lean <= 0.0) or (d < 0.0 and lean >= 0.0):
+				f.append("crowd: %s should lean %s on verdict %d (got %.2f)" % [fid, "For" if d > 0.0 else "Against", i, lean])
+	hall.call("_preview", 0)
+	if meter.lean_of("commoners") <= 0.0:
+		f.append("crowd: paying the widow should put Commoners on the For side")
+	var whisper_txt: String = ""
+	for cd: Variant in UiStyle.arr(hall.get("_hearing") as Dictionary, "council"):
+		whisper_txt += UiStyle.s(cd as Dictionary, "line")
+	for v: Variant in vs:
+		if whisper_txt.contains("'" + String((v as Dictionary)["label"]) + "'"):
+			f.append("whispers should not quote verdict names in extra quotes")
 
 func _codex_hidden(c: SimCampaign) -> void:
 	ov.call("close_all")

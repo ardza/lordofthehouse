@@ -101,10 +101,11 @@ static func hearing(letter_id: String) -> Dictionary:
 		var wd: Dictionary = w
 		var ch: Dictionary = Game.get_character(UiStyle.s(wd, "char_id"))
 		council.append({"char_id": UiStyle.s(wd, "char_id"), "name": UiStyle.s(wd, "name"), "seat": UiStyle.s(wd, "seat"),
-			"portrait": UiStyle.s(ch, "portrait"), "line": UiStyle.s(wd, "advice"), "backs": int(wd.get("backs_verdict", -1)),
+			"portrait": UiStyle.s(ch, "portrait"), "line": clean_advice(UiStyle.s(wd, "advice"), verdicts), "backs": int(wd.get("backs_verdict", -1)),
 			"motive": UiStyle.s(wd, "motive_text")})
 	h["council"] = council
-	h["crowd"] = crowd_entries(UiStyle.dict(h, "crowd"), UiStyle.dict(h, "crowd_wants"), verdicts.size())
+	h["crowd"] = crowd_entries(UiStyle.dict(h, "crowd"), UiStyle.dict(h, "crowd_wants"), verdicts.size(),
+		verdict_factions(UiStyle.s(h, "petition_id"), verdicts.size()))
 	var gambits: Array = []
 	for g: Variant in UiStyle.arr(h, "gambits"):
 		var gd: Dictionary = (g as Dictionary).duplicate()
@@ -117,22 +118,58 @@ static func hearing(letter_id: String) -> Dictionary:
 	h["wit_max"] = WIT_MAX
 	return h
 
-## The sim's crowd is one lean per faction (+ favours the first verdict, - the
-## last) and the verdict each faction wants most; spread that over every verdict.
-static func crowd_entries(lean: Dictionary, wants: Dictionary, n: int) -> Array:
+## The bubble adds its own quotation marks: drop the sim's quotes around
+## verdict names and around the whole line.
+static func clean_advice(line: String, verdicts: Array) -> String:
+	var t: String = line
+	for v: Variant in verdicts:
+		var lb: String = UiStyle.s(v as Dictionary, "label")
+		if lb != "":
+			for q: Array in [["'", "'"], ["\"", "\""], ["\u2018", "\u2019"], ["\u201c", "\u201d"]]:
+				t = t.replace(str(q[0]) + lb + str(q[1]), lb)
+	t = t.strip_edges()
+	for q2: String in ["\"", "\u201c", "\u201d"]:
+		if t.begins_with(q2):
+			t = t.substr(1)
+		if t.ends_with(q2):
+			t = t.left(t.length() - 1)
+	return t.strip_edges()
+
+## Each verdict's faction effects from the petition data: [{faction: delta}]
+## (empty when the data can't be found).
+static func verdict_factions(petition_id: String, n: int) -> Array:
+	var out: Array = []
+	var vs: Array = UiStyle.arr(Data.get_def("petitions", petition_id), "verdicts") if petition_id != "" else []
+	if vs.size() != n:
+		return out
+	for v: Variant in vs:
+		out.append(UiStyle.dict(UiStyle.dict(v as Dictionary, "effects"), "factions"))
+	return out
+
+## How each faction takes each verdict, -1 (against) .. +1 (for). Read from
+## the verdicts' own faction effects when known; otherwise from the sim's
+## summary (lean: + favours the first verdict, - the last; wants: best verdict).
+static func crowd_entries(lean: Dictionary, wants: Dictionary, n: int, fx: Array = []) -> Array:
 	var out: Array = []
 	var factions: Dictionary = Game.get_factions()
 	for fid: Variant in lean.keys():
 		var l: float = float(lean[fid])
 		var want: int = int(wants.get(fid, -1))
 		var leans: Array = []
+		var any: bool = false
 		for i: int in n:
-			var t: float = float(i) / float(n - 1) if n > 1 else 0.0
-			var v: float = l * (1.0 - 2.0 * t)
-			if i == want:
-				v = maxf(v, maxf(absf(l), 0.3))
+			var v: float = 0.0
+			if fx.size() == n:
+				var d: float = float((fx[i] as Dictionary).get(fid, 0.0))
+				any = any or d != 0.0
+				v = d / 8.0
+			else:
+				var t: float = float(i) / float(n - 1) if n > 1 else 0.0
+				v = l * (1.0 - 2.0 * t)
+				if i == want:
+					v = maxf(v, maxf(absf(l), 0.3))
 			leans.append(clampf(v, -1.0, 1.0))
-		var silent: bool = absf(l) < 0.05 and want < 0
+		var silent: bool = not any if fx.size() == n else (absf(l) < 0.05 and want < 0)
 		out.append({"faction": str(fid), "name": UiStyle.s(UiStyle.dict(factions, str(fid)), "name", UiStyle.humanize(str(fid))),
 			"leans": leans, "silent": silent})
 	return out
