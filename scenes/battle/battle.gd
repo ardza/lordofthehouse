@@ -1389,7 +1389,7 @@ func _summary(winner: int) -> Array[String]:
 	return lines
 
 func _build_result(winner: int) -> Dictionary:
-	return {
+	var out: Dictionary = {
 		"battle_id": String(setup.get("id", "battle")),
 		"province_id": setup.get("province_id", ""),
 		"winner": "player" if winner == 0 else "enemy",
@@ -1402,6 +1402,11 @@ func _build_result(winner: int) -> Dictionary:
 		"player_fled": _fled(0),
 		"enemy_fled": _fled(1),
 	}
+	# Campaign bookkeeping ids (field armies, fiefs): echoed back unchanged.
+	for k: String in ["army_id", "enemy_army_id", "fief_id", "kind"]:
+		if setup.has(k):
+			out[k] = setup[k]
+	return out
 
 func _fled(side: int) -> Dictionary:
 	var out: Dictionary = {}
