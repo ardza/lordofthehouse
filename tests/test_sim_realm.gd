@@ -98,8 +98,8 @@ func _test_battle_setup() -> void:
 	s = Game.make_battle_setup("capital", false)
 	if _side_total(s["player"]) > 80 or _side_total(s["enemy"]) > 80:
 		f.append("sides must be capped at 80")
-	if String((s["enemy"] as Dictionary)["troop_models"]["levy_spear"]) != "barbarian":
-		f.append("rival should use barbarian levies")
+	if String((s["enemy"] as Dictionary)["troop_models"]["levy_spear"]) != "mrpg_rival_levy":
+		f.append("rival should field its own levy models (mrpg_rival_levy)")
 
 func _test_battle_result() -> void:
 	_start()

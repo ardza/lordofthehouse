@@ -67,6 +67,7 @@ var banner_tilt: float = 0.0
 
 var _alive_cache: int = -1
 var pressure: int = 0            # enemy men fighting us this step
+var wind: float = 1.0            # breath: long runs (charges from afar) leave men blown
 var n_step: int = 0              # alive count cached for this step
 var near_enemy_d: float = INF    # anchor distance to the closest enemy regiment (per step)
 var _basis: Basis = Basis.IDENTITY

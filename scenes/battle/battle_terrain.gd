@@ -35,6 +35,7 @@ var _info_tex: ImageTexture
 var _info_dirty: bool = false
 var _info_timer: float = 0.0
 var _visual: bool = true
+var _ground_mat: ShaderMaterial
 
 ## Builds data (always) and visuals (only when `visual`).
 func build(seed_value: int, defender_is_player: bool, visual: bool = true) -> void:
@@ -303,7 +304,8 @@ func _build_mesh() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Ground"
 	mi.mesh = am
-	mi.material_override = _terrain_material()
+	_ground_mat = _terrain_material()
+	mi.material_override = _ground_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	add_child(mi)
 
@@ -403,34 +405,6 @@ func _build_water() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-func _mesh_of(path: String) -> Mesh:
-	if not ResourceLoader.exists(path):
-		return null
-	var ps: PackedScene = load(path) as PackedScene
-	if ps == null:
-		return null
-	var inst: Node = ps.instantiate()
-	var found: Mesh = null
-	for n: Node in inst.find_children("*", "MeshInstance3D", true, false):
-		found = (n as MeshInstance3D).mesh
-		break
-	inst.free()
-	return found
-
-func _decor_material(src: Mesh, sat: float, dark: float) -> Material:
-	if src == null or src.get_surface_count() == 0:
-		return null
-	var mat: Material = src.surface_get_material(0)
-	if not (mat is StandardMaterial3D):
-		return mat
-	var m := ShaderMaterial.new()
-	m.shader = BattleLook.shader()
-	m.set_shader_parameter(&"albedo_tex", (mat as StandardMaterial3D).albedo_texture)
-	m.set_shader_parameter(&"saturation", sat)
-	m.set_shader_parameter(&"darken", dark)
-	m.set_shader_parameter(&"rough", 0.95)
-	return m
-
 func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: bool) -> void:
 	if mesh == null or xforms.is_empty():
 		return
@@ -448,12 +422,16 @@ func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: 
 	add_child(mmi)
 
 func _build_decor() -> void:
-	var base: String = "res://assets/kaykit/medieval/decoration/nature/"
-	var tree_paths: Array[String] = ["tree_single_A.gltf", "tree_single_B.gltf"]
-	var tree_meshes: Array[Mesh] = []
-	for p: String in tree_paths:
-		tree_meshes.append(_mesh_of(base + p))
-	var tree_xf: Array = [[] as Array[Transform3D], [] as Array[Transform3D]]
+	# Procedural layered pines / lumpy broadleaf crowns / noise-cut boulders
+	# (scenes/shared/foliage.gd), all in one vertex-colour material.
+	var kinds: Array[Mesh] = []
+	for v: int in Foliage.VARIANTS:
+		kinds.append(Foliage.pine(v))
+	for v: int in Foliage.VARIANTS:
+		kinds.append(Foliage.broadleaf(v))
+	var tree_xf: Array = []
+	for k: int in kinds.size():
+		tree_xf.append([] as Array[Transform3D])
 	var drng := RandomNumberGenerator.new()
 	drng.seed = _rng.seed + 5
 	# Woods (inside the playable area) + framing tree belts on the rim hills.
@@ -461,38 +439,39 @@ func _build_decor() -> void:
 	while x < MESH_HALF - 2.0:
 		var z: float = -MESH_HALF + 2.0
 		while z < MESH_HALF - 2.0:
-			var px: float = x + drng.randf_range(-1.6, 1.6)
-			var pz: float = z + drng.randf_range(-1.6, 1.6)
+			var px: float = x + drng.randf_range(-1.8, 1.8)
+			var pz: float = z + drng.randf_range(-1.8, 1.8)
 			var inside: bool = absf(px) < HALF and absf(pz) < HALF
 			var want: bool = false
+			var lone: bool = false
 			if inside:
 				var f: float = forest_at(px, pz)
 				want = f > 0.45 and drng.randf() < f * 0.95
 				if not want and f < 0.05 and drng.randf() < 0.0035 and water_depth_at(px, pz) <= 0.0:
 					want = true
+					lone = true
 			else:
 				var rim_n: float = _noise.get_noise_2d(px * 2.0, pz * 2.0)
 				want = rim_n > 0.05 and drng.randf() < 0.55
 			if want:
 				var hgt: float = height_at(px, pz)
-				var s: float = drng.randf_range(5.5, 8.5)
-				var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(s, s * drng.randf_range(0.9, 1.25), s))
-				var k: int = drng.randi_range(0, 1)
-				(tree_xf[k] as Array[Transform3D]).append(Transform3D(b, Vector3(px, hgt - 0.3, pz)))
+				var s: float = drng.randf_range(0.75, 1.25)
+				var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(s, s * drng.randf_range(0.9, 1.2), s))
+				# Mostly pine; broadleaf at wood edges and as lone field trees.
+				var broad: bool = lone or drng.randf() < 0.18
+				var k: int = drng.randi_range(0, Foliage.VARIANTS - 1) + (Foliage.VARIANTS if broad else 0)
+				(tree_xf[k] as Array[Transform3D]).append(Transform3D(b, Vector3(px, hgt - 0.2, pz)))
 			z += 4.2 if inside else 7.0
 		x += 4.2 if absf(x) < HALF else 7.0
-	for k: int in tree_meshes.size():
-		_multimesh(tree_meshes[k], tree_xf[k] as Array[Transform3D], _decor_material(tree_meshes[k], 0.55, 0.62), true)
-	# Rocks on slopes and along the crest.
-	var rock_meshes: Array[Mesh] = []
-	for r: String in ["A", "B", "C", "D", "E"]:
-		rock_meshes.append(_mesh_of(base + "rock_single_%s.gltf" % r))
+	for k: int in kinds.size():
+		_multimesh(kinds[k], tree_xf[k] as Array[Transform3D], Foliage.material(), true)
+	# Boulders on slopes and along the crest, half sunk into the ground.
 	var rock_xf: Array = []
-	for r: int in rock_meshes.size():
+	for r: int in Foliage.VARIANTS:
 		rock_xf.append([] as Array[Transform3D])
 	var placed: int = 0
 	var tries: int = 0
-	while placed < 70 and tries < 4000:
+	while placed < 90 and tries < 4000:
 		tries += 1
 		var px: float = drng.randf_range(-HALF - 30.0, HALF + 30.0)
 		var pz: float = drng.randf_range(-HALF - 30.0, HALF + 30.0)
@@ -501,30 +480,49 @@ func _build_decor() -> void:
 			continue
 		if water_depth_at(px, pz) > 0.0:
 			continue
-		var s: float = drng.randf_range(5.0, 14.0)
-		var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(s, s * drng.randf_range(0.8, 1.8), s))
-		var k: int = drng.randi_range(0, rock_meshes.size() - 1)
-		(rock_xf[k] as Array[Transform3D]).append(Transform3D(b, Vector3(px, height_at(px, pz) - 0.15, pz)))
+		var s: float = drng.randf_range(0.8, 2.6) * (1.6 if drng.randf() < 0.12 else 1.0)
+		var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(s, s * drng.randf_range(0.8, 1.3), s))
+		b = Basis(Vector3(drng.randf_range(-1, 1), 0, drng.randf_range(-1, 1)).normalized(), drng.randf_range(0.0, 0.25)) * b
+		var k: int = drng.randi_range(0, Foliage.VARIANTS - 1)
+		(rock_xf[k] as Array[Transform3D]).append(Transform3D(b, Vector3(px, height_at(px, pz) - 0.12 * s, pz)))
 		placed += 1
-	for k: int in rock_meshes.size():
-		_multimesh(rock_meshes[k], rock_xf[k] as Array[Transform3D], _decor_material(rock_meshes[k], 0.3, 0.5), true)
+		# Small companions around big stones.
+		if s > 1.6:
+			for c: int in drng.randi_range(1, 3):
+				var cs: float = s * drng.randf_range(0.2, 0.4)
+				var cp := Vector3(px + drng.randf_range(-1.6, 1.6) * s, 0.0, pz + drng.randf_range(-1.6, 1.6) * s)
+				cp.y = height_at(cp.x, cp.z) - 0.1 * cs
+				var cb := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(cs, cs, cs))
+				(rock_xf[drng.randi_range(0, Foliage.VARIANTS - 1)] as Array[Transform3D]).append(Transform3D(cb, cp))
+	for k: int in Foliage.VARIANTS:
+		_multimesh(Foliage.rock(k), rock_xf[k] as Array[Transform3D], Foliage.material(), true)
 	_build_grass(drng)
 
 ## Cheap grass tufts (crossed quads, MultiMesh) for ground texture up close.
 func _build_grass(drng: RandomNumberGenerator) -> void:
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.8, 0.42)
+	quad.size = Vector2(0.9, 0.46)
 	quad.center_offset = Vector3(0, 0.2, 0)
 	var sh := Shader.new()
 	sh.code = GRASS_SHADER
 	var m := ShaderMaterial.new()
 	m.shader = sh
+	if _ground_mat != null:
+		m.set_shader_parameter(&"ground_alb", _ground_mat.get_shader_parameter(&"a_alb"))
+		m.set_shader_parameter(&"ground_tint", _ground_mat.get_shader_parameter(&"a_tint"))
+		m.set_shader_parameter(&"ground_tile", _ground_mat.get_shader_parameter(&"a_tile"))
+	m.set_shader_parameter(&"info_tex", _info_tex)
+	m.set_shader_parameter(&"half_size", HALF)
 	var xf: Array[Transform3D] = []
 	var count: int = 0
 	while count < 14000:
 		var px: float = drng.randf_range(-HALF - 20.0, HALF + 20.0)
 		var pz: float = drng.randf_range(-HALF - 20.0, HALF + 20.0)
 		if height_at(px, pz) < water_level + 0.35 or slope_at(px, pz) > 0.3 or forest_at(px, pz) > 0.5:
+			count += 1
+			continue
+		# Clumps, not an even carpet.
+		if drng.randf() > 0.25 + 0.75 * smoothstep(-0.1, 0.4, _noise2.get_noise_2d(px * 4.0, pz * 4.0)):
 			count += 1
 			continue
 		var s: float = drng.randf_range(0.7, 1.5)
@@ -535,7 +533,7 @@ func _build_grass(drng: RandomNumberGenerator) -> void:
 	_multimesh(quad, xf, m, false)
 	var last: Node = get_child(get_child_count() - 1)
 	if last is GeometryInstance3D:
-		(last as GeometryInstance3D).visibility_range_end = 70.0
+		(last as GeometryInstance3D).visibility_range_end = 50.0
 		(last as GeometryInstance3D).visibility_range_end_margin = 10.0
 		(last as GeometryInstance3D).visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
@@ -633,23 +631,53 @@ void fragment() {
 
 const GRASS_SHADER: String = """
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley;
+render_mode cull_disabled, diffuse_burley, specular_disabled;
+// Soft blade clusters coloured from the ground's own albedo (so they read as
+// longer grass, not dark thorns), lighter toward the tips, dithered out with
+// distance and trampled flat by the battle's mud layer.
+uniform sampler2D ground_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform vec3 ground_tint = vec3(1.0);
+uniform float ground_tile = 6.0;
+uniform sampler2D info_tex : filter_linear;
+uniform float half_size = 120.0;
+uniform float fade_near = 26.0;
+uniform float fade_far = 48.0;
+varying vec3 wp;
+varying float trample;
 void vertex() {
-	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 iuv = (wp.xz + half_size) / (2.0 * half_size);
+	trample = clamp(textureLod(info_tex, iuv, 0.0).g * 1.6, 0.0, 1.0);
 	float h = clamp(VERTEX.y / 0.42, 0.0, 1.0);
-	VERTEX.x += sin(TIME * 1.6 + wp.x * 0.3 + wp.z * 0.2) * 0.06 * h;
+	VERTEX.y *= 1.0 - 0.75 * trample;
+	VERTEX.x += sin(TIME * 1.3 + wp.x * 0.35 + wp.z * 0.2) * 0.05 * h;
+}
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 void fragment() {
+	// Distance fade (ordered dither, no blending cost).
+	float dist = length(VERTEX);
+	float keep = 1.0 - smoothstep(fade_near, fade_far, dist);
+	if (hash12(FRAGCOORD.xy) > keep) { discard; }
 	vec2 uv = UV;
-	// Thin, uneven blades (not a row of spikes): width and height vary per blade.
-	float id = floor(uv.x * 13.0);
-	float rnd = fract(sin(id * 12.9898) * 43758.5453);
-	float blade = abs(fract(uv.x * 13.0) - 0.5) * 2.0;
-	float top = 0.25 + 0.75 * rnd;
-	float a = step(blade, (uv.y - (1.0 - top)) / top * 0.8);
-	if (a < 0.5) { discard; }
-	ALBEDO = mix(vec3(0.11, 0.15, 0.06), vec3(0.27, 0.29, 0.13), (1.0 - uv.y) * (0.6 + 0.4 * rnd));
+	// 7 soft, leaning blades of varying height per card.
+	float n = 7.0;
+	float id = floor(uv.x * n);
+	float rnd = fract(sin(id * 12.9898 + 4.1) * 43758.5453);
+	float lean = (rnd - 0.5) * 0.5 * (1.0 - uv.y);
+	float bx = fract(uv.x * n + lean) - 0.5;
+	float hgt = 0.45 + 0.55 * rnd;
+	float y = 1.0 - uv.y;                       // 0 base .. 1 top of card
+	float width = 0.42 * (1.0 - smoothstep(0.0, hgt, y));  // tapering
+	if (abs(bx) > width || y > hgt) { discard; }
+	vec3 g = textureLod(ground_alb, wp.xz / ground_tile, 3.0).rgb * ground_tint;
+	vec3 tipc = g * vec3(1.16, 1.14, 0.94) + vec3(0.012, 0.016, 0.0);
+	ALBEDO = mix(g * 0.92, tipc, smoothstep(0.0, 1.0, y / hgt));
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	ROUGHNESS = 0.95;
+	ROUGHNESS = 0.9;
+	BACKLIGHT = vec3(0.12, 0.14, 0.05);
 }
 """

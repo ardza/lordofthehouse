@@ -27,6 +27,9 @@ var announced: Dictionary = {}
 var home: Dictionary = {}           # regiment id -> Vector3
 var _timer: float = 0.0
 var _flank_started: int = 0
+var _guard_timer: float = 0.0
+var _retreat_until: float = -1.0    # bf.time until which the general keeps withdrawing
+var withdrawing: bool = false
 
 func _init(p_side: int, p_bf: BattleField, p_doctrine_id: String, p_doctrine: Dictionary, p_skill: float, p_name: String) -> void:
 	side = p_side
@@ -197,6 +200,10 @@ func intro_line() -> String:
 # ------------------------------------------------------------------ thinking
 
 func think(dt: float) -> void:
+	_guard_timer -= dt
+	if _guard_timer <= 0.0:
+		_guard_timer = 0.25
+		_guard_general()
 	_timer -= dt
 	if _timer > 0.0:
 		return
@@ -302,6 +309,16 @@ func _think_melee(r: BattleRegiment, own: Array[BattleRegiment], enemies: Array[
 	var n: BattleRegiment = _nearest(r, enemies)
 	if n == null:
 		return
+	# Brace: disciplined foot charged head-on halt, turn to meet it and lock
+	# shields (or level spears) instead of taking it in the flank on the march.
+	if r.role != "shock" and not r.engaged and w_disc >= 0.5 and r.status == BattleRegiment.Status.STEADY:
+		for e: BattleRegiment in enemies:
+			if e.order == BattleRegiment.Order.CHARGE and e.order_target == r \
+					and _flat(e.centroid() - r.centroid()).length() < 38.0:
+				r.command(BattleRegiment.Order.HOLD, r.anchor, _yaw_to(r.anchor, e.centroid()))
+				r.set_formation_by_name("shield_wall")
+				_announce("brace_%d" % r.id, "%s %s brace for the charge." % [bf.side_word(side, true), r.display_name.to_lower()])
+				return
 	var d: float = _flat(n.anchor - r.anchor).length()
 	var on_high: float = _on_high(r)
 	var dh: float = r.anchor.y - n.anchor.y
@@ -528,7 +545,68 @@ func _fire_position(r: BattleRegiment, e: BattleRegiment, rng_m: float, max_adv:
 		step += 4.0
 	return Vector3(INF, 0.0, 0.0)
 
+## Four times a second: keep the general alive. He rides clear of any formed
+## enemy closing on him, and leaves the field once most of his army has broken.
+## Only a brawler leading from the front lets the enemy come close.
+func _guard_general() -> void:
+	var g: BattleRegiment = null
+	for r: BattleRegiment in bf.side_regs(side):
+		if r.wing == "general":
+			g = r
+			break
+	if g == null or g.alive_count() == 0 or g.status == BattleRegiment.Status.ROUTING:
+		return
+	var gpos: Vector3 = g.centroid()
+	# Own army broken? Withdraw to the rear edge.
+	var tot: int = 0
+	var broken: int = 0
+	for r: BattleRegiment in bf.side_regs(side):
+		if r.wing == "general" or r.present_count() == 0:
+			continue
+		tot += 1
+		if not r.is_fighting_force():
+			broken += 1
+	if tot > 0 and float(broken) >= 0.6 * float(tot):
+		var rear: Vector3 = gpos - fwd() * 30.0
+		rear.z = clampf(rear.z, -BattleTerrain.HALF + 4.0, BattleTerrain.HALF - 4.0)
+		g.command(BattleRegiment.Order.GUARD, rear, face_yaw(), null, [], true)
+		_retreat_until = bf.time + 2.0
+		withdrawing = true
+		return
+	# Threat: the nearest formed enemy soldier (not routing, not a shooter at range).
+	var near_r: float = 9.0 if w_agg >= 0.8 else 16.0
+	var best_d: float = near_r
+	var threat := Vector3.INF
+	for e: BattleRegiment in bf.side_regs(1 - side):
+		if not e.is_fighting_force() or (e.role == "ranged" and e.ammo > 0):
+			continue
+		if _flat(e.centroid() - gpos).length() > near_r + e.w_step + e.d_step + 4.0:
+			continue
+		for s: BattleSoldier in e.soldiers:
+			if not s.alive() or s.state == BattleSoldier.State.ROUTING:
+				continue
+			var d: float = _flat(s.pos - gpos).length()
+			if d < best_d:
+				best_d = d
+				threat = s.pos
+	if threat == Vector3.INF:
+		withdrawing = bf.time < _retreat_until
+		return
+	var away: Vector3 = _flat(gpos - threat).normalized()
+	var dir: Vector3 = (away - fwd() * 0.7).normalized()
+	var goal: Vector3 = gpos + dir * 22.0
+	goal.x = clampf(goal.x, -BattleTerrain.HALF + 6.0, BattleTerrain.HALF - 6.0)
+	goal.z = clampf(goal.z, -BattleTerrain.HALF + 6.0, BattleTerrain.HALF - 6.0)
+	g.command(BattleRegiment.Order.GUARD, goal, face_yaw(), null, [], true)
+	_retreat_until = bf.time + 3.0
+	withdrawing = true
+	if best_d < near_r * 0.8:
+		_announce("gen_ride_%d" % int(bf.time / 30.0), "%s rides clear of the fighting." % bf.general_short(side))
+
 func _think_general(g: BattleRegiment, own: Array[BattleRegiment], _ctx: Dictionary) -> void:
+	if bf.time < _retreat_until:
+		return
+	withdrawing = false
 	var center := Vector3.ZERO
 	var cn: int = 0
 	var lead: BattleRegiment = null

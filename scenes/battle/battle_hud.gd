@@ -19,6 +19,10 @@ var _mode_label: Label
 var _card: PanelContainer
 var _card_box: VBoxContainer
 var _paused_label: Label
+var _controls_hint: PanelContainer
+var _legend_t: float = 8.0          # seconds the full legend stays up
+var _legend_hold: bool = false      # Create/touchpad held, or paused
+const LEGEND_SHOW: float = 8.0
 
 func build(setup: Dictionary, doctrine_names: Array[String]) -> void:
 	layer = 5
@@ -123,6 +127,45 @@ func _build_legend(root: Control) -> void:
 		if bp != null:
 			bp.text_label.add_theme_font_size_override(&"font_size", 30)
 			bp.text_label.add_theme_color_override(&"font_color", INK)
+	# Collapsed form: one small hint in the same corner.
+	_controls_hint = PanelContainer.new()
+	_controls_hint.add_theme_stylebox_override(&"panel", _box(Color(0.05, 0.04, 0.04, 0.5), 10))
+	_controls_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_controls_hint.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_controls_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_controls_hint.offset_left = -36.0
+	_controls_hint.offset_top = -36.0
+	_controls_hint.offset_right = -36.0
+	_controls_hint.offset_bottom = -36.0
+	_controls_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls_hint.modulate.a = 0.0
+	root.add_child(_controls_hint)
+	var hint := ButtonPrompt.new(&"create", "Hold: Controls", 40.0)
+	hint.text_label.add_theme_font_size_override(&"font_size", 28)
+	hint.text_label.add_theme_color_override(&"font_color", INK)
+	_controls_hint.add_child(hint)
+
+## Show the full orders legend for a few seconds (battle start, speed change).
+func show_legend(seconds: float = LEGEND_SHOW) -> void:
+	_legend_t = maxf(_legend_t, seconds)
+
+## True while the player holds Create/touchpad (or the game is paused).
+func set_legend_hold(held: bool) -> void:
+	_legend_hold = held
+
+func legend_open() -> bool:
+	return _legend_hold or _legend_t > 0.0
+
+func _tick_legend(delta: float) -> void:
+	if _controls == null:
+		return
+	_legend_t = maxf(0.0, _legend_t - delta)
+	var want: float = 1.0 if legend_open() else 0.0
+	var a: float = move_toward(_controls.modulate.a, want, delta * 4.0)
+	_controls.modulate.a = a
+	_controls.visible = a > 0.01
+	_controls_hint.modulate.a = 1.0 - a
+	_controls_hint.visible = a < 0.99
 
 func _box(bg: Color, radius: int, edge: Color = Color(0.42, 0.32, 0.18)) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -223,20 +266,36 @@ func set_focus_text(t: String) -> void:
 
 func set_paused(p: bool) -> void:
 	_paused_label.visible = p
+	if p:
+		show_legend(0.5)
 
 func dispatch(text: String, good: bool) -> void:
+	# The same news again: bump a count on the line instead of a duplicate.
+	for it: Dictionary in _feed_items:
+		if String(it["text"]) == text:
+			var n: int = int(it["count"]) + 1
+			it["count"] = n
+			it["age"] = 0.0
+			var ol: Label = it["label"] as Label
+			ol.text = "%s  (x%d)" % [text, n]
+			ol.modulate.a = 1.0
+			_feed.move_child(ol, -1)
+			_feed_items.erase(it)
+			_feed_items.append(it)
+			return
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override(&"font_size", 30)
 	l.add_theme_color_override(&"font_color", Color(0.80, 0.92, 0.75) if good else Color(1.0, 0.78, 0.66))
 	_feed.add_child(l)
-	_feed_items.append({"label": l, "age": 0.0})
+	_feed_items.append({"label": l, "age": 0.0, "text": text, "count": 1})
 	while _feed_items.size() > 3:
 		var old: Label = _feed_items[0]["label"] as Label
 		old.queue_free()
 		_feed_items.remove_at(0)
 
 func _process(delta: float) -> void:
+	_tick_legend(delta)
 	var k: int = _feed_items.size() - 1
 	while k >= 0:
 		var it: Dictionary = _feed_items[k]

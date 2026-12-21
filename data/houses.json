@@ -40,8 +40,8 @@
     30
    ],
    "troop_models": {
-    "levy_spear": "barbarian",
-    "men_at_arms": "barbarian"
+    "levy_spear": "mrpg_rival_levy",
+    "men_at_arms": "mrpg_rival_man_at_arms"
    },
    "start_army": {
     "levy_spear": 30,
@@ -125,7 +125,7 @@
     "They count wealth in cattle and grudges."
    ],
    "troop_models": {
-    "levy_spear": "barbarian"
+    "levy_spear": "mrpg_rival_levy"
    },
    "head_id": "brude_caddoc",
    "base_intel": 0,

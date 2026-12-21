@@ -529,14 +529,31 @@ func _process(delta: float) -> void:
 			if _intro_t > INTRO_TIME and visuals:
 				start_fight()
 		Phase.FIGHT, Phase.ENDED:
+			# The 20 Hz step is cut into slices, one per rendered frame, so no
+			# single frame pays for a whole step. If the next step is already
+			# due (low frame rate, 2x speed) the open step is finished at once.
 			_acc += delta * sim_speed
-			var steps: int = 0
 			var t0: int = Time.get_ticks_usec()
-			while _acc >= DT and steps < 8:
+			var did: bool = false
+			if _slice > 0:
+				did = true
+				if _acc >= DT:
+					while _slice > 0:
+						_step_slice(DT)
+				else:
+					_step_slice(DT)
+			var steps: int = 0
+			while _acc >= DT and steps < 8 and _slice == 0:
 				_acc -= DT
-				_step(DT)
+				did = true
 				steps += 1
-			if steps > 0:
+				_step_slice(DT)
+				if _acc >= DT:
+					while _slice > 0:
+						_step_slice(DT)
+				else:
+					break
+			if did:
 				perf_step_us = Time.get_ticks_usec() - t0
 			if steps >= 8:
 				_acc = 0.0
@@ -545,6 +562,8 @@ func _process(delta: float) -> void:
 		if _end_t > 3.5:
 			_show_result()
 	if visuals:
+		if hud != null:
+			hud.set_legend_hold(Input.is_action_pressed(&"map"))
 		var t1: int = Time.get_ticks_usec()
 		_update_visuals(delta)
 		perf_vis_us = Time.get_ticks_usec() - t1
@@ -555,6 +574,7 @@ func start_fight() -> void:
 	phase = Phase.FIGHT
 	if hud != null:
 		hud.hide_card()
+		hud.show_legend()
 		var gp: Vector3 = generals[0].pos if generals[0] != null else Vector3.ZERO
 		AudioDirector.sfx(&"horn", gp, self)
 		Haptics.pulse(&"horn")
@@ -574,32 +594,60 @@ func simulate_seconds(s: float) -> void:
 		_step(DT)
 
 func _step(dt: float) -> void:
-	if phase == Phase.ENDED:
-		_after_step(dt)
-		return
-	time += dt
-	_step_n += 1
-	for s: BattleSoldier in soldiers:
-		s.prev_pos = s.pos
-		s.prev_yaw = s.yaw
-	_rebuild_hash()
-	for ai: BattleGeneralAI in ais:
-		ai.think(dt)
-	for r: BattleRegiment in regiments:
-		r.cache_step()
-	for r: BattleRegiment in regiments:
-		_update_regiment(r, dt)
-		r.pressure = 0
-	for s: BattleSoldier in soldiers:
-		_update_soldier(s, dt)
-	for r: BattleRegiment in regiments:
-		if r.role == "ranged":
-			_update_ranged(r)
-	_resolve_overlaps()
-	arrows.step(dt)
-	_morale(dt)
-	_hot_w = maxf(0.0, _hot_w - dt * 0.15)
-	_check_end()
+	_step_slice(dt)
+	while _slice > 0:
+		_step_slice(dt)
+
+## Slice index of the step in progress (0 = none open).
+var _slice: int = 0
+var _rev: bool = false
+
+## One part of a sim step. Slice 0 opens the step (snapshot, spatial hash,
+## generals, regiments); slices 1-2 move and fight each half of the men;
+## slice 3 does missiles, crowding, morale and the end check. Running the
+## slices back to back is exactly one whole step (simulate_seconds does).
+func _step_slice(dt: float) -> void:
+	if _slice == 0:
+		if phase == Phase.ENDED:
+			_after_step(dt)
+			return
+		time += dt
+		_step_n += 1
+		for s: BattleSoldier in soldiers:
+			s.prev_pos = s.pos
+			s.prev_yaw = s.yaw
+		_rebuild_hash()
+		for ai: BattleGeneralAI in ais:
+			ai.think(dt)
+		for r: BattleRegiment in regiments:
+			r.cache_step()
+		# Alternate the update order every step so neither side always acts
+		# first (side 0's men come first in the list).
+		_rev = _step_n % 2 == 1
+		var nr: int = regiments.size()
+		for k: int in nr:
+			var r: BattleRegiment = regiments[nr - 1 - k if _rev else k]
+			_update_regiment(r, dt)
+			r.pressure = 0
+		_slice = 1
+	elif _slice == 1 or _slice == 2:
+		var ns: int = soldiers.size()
+		var half: int = ns / 2
+		var a: int = 0 if _slice == 1 else half
+		var b: int = half if _slice == 1 else ns
+		for k: int in range(a, b):
+			_update_soldier(soldiers[ns - 1 - k if _rev else k], dt)
+		_slice += 1
+	else:
+		for r: BattleRegiment in regiments:
+			if r.role == "ranged":
+				_update_ranged(r)
+		_resolve_overlaps()
+		arrows.step(dt)
+		_morale(dt)
+		_hot_w = maxf(0.0, _hot_w - dt * 0.15)
+		_check_end()
+		_slice = 0
 
 
 ## After the end: winners stand and cheer; the beaten keep running.
@@ -737,6 +785,11 @@ func _update_regiment(r: BattleRegiment, dt: float) -> void:
 	var n: int = r.n_step
 	if n == 0:
 		return
+	# Running costs breath (a charge from 60 m arrives blown); standing restores it.
+	if r.running and not r.engaged:
+		r.wind = maxf(0.35, r.wind - dt * 0.022)
+	else:
+		r.wind = minf(1.0, r.wind + dt * (0.012 if r.engaged else 0.035))
 	r.near_enemy_d = INF
 	for e: BattleRegiment in regiments:
 		if e.side != r.side and e.status != BattleRegiment.Status.BROKEN:
@@ -884,6 +937,12 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 	var n: int = maxi(1, r.n_step)
 	var slot_p: Vector3 = slot_of(s, n)
 	var melee_ok: bool = s.role != "ranged" or r.ammo <= 0
+	# A withdrawing general breaks off and rides; he does not stop to duel.
+	if s.is_general and ais[s.side].withdrawing:
+		melee_ok = false
+		if s.state == BattleSoldier.State.FIGHTING and s.strike_t < 0.0:
+			s.state = BattleSoldier.State.FORMED
+			s.target = null
 	# Waiting men look for a foe every few steps (staggered), not every step.
 	if s.state == BattleSoldier.State.FORMED and r.near_enemy_d < r.w_step + r.d_step + 8.0 \
 			and (s.uid + _step_n) % (2 if (r.engaged or r.chasing()) else 3) == 0:
@@ -893,7 +952,7 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 		if s.is_general:
 			radius = 2.4
 		if not melee_ok:
-			radius = 1.9
+			radius = 1.9 if not s.is_general else 0.0
 		var e: BattleSoldier = _nearest_enemy(s.pos, radius, s.side)
 		if e != null:
 			s.target = e
@@ -1026,7 +1085,8 @@ func _strike(a: BattleSoldier, d: BattleSoldier) -> void:
 	elif dreg.role != "general":
 		aspect = dreg.aspect_of(a.pos)
 	var skill: float = ais[a.side].skill
-	var chance: float = 0.5 + (a.attack - d.defense) * 0.022 + (skill - 0.5) * 0.12
+	var chance: float = 0.5 + (a.attack - d.defense) * 0.022 + (skill - 0.5) * 0.12 \
+			- (1.0 - a.regiment.wind) * 0.16 + (1.0 - dreg.wind) * 0.08
 	if aspect == 1:
 		chance += 0.1
 	elif aspect == 2:
@@ -1034,19 +1094,26 @@ func _strike(a: BattleSoldier, d: BattleSoldier) -> void:
 	if dreg.formation == BattleRegiment.Formation.SHIELD_WALL and aspect == 0:
 		chance -= 0.12
 	var elev: float = clampf((a.pos.y - d.pos.y) / 2.0, -1.0, 1.0)
-	chance = clampf(chance + elev * 0.06, 0.12, 0.93)
+	chance = clampf(chance + elev * 0.075, 0.12, 0.93)
 	var dir: Vector3 = BattleGeneralAI._flat(d.pos - a.pos).normalized()
 	var contact: Vector3 = a.pos.lerp(d.pos, 0.6) + Vector3(0, 1.15, 0)
 	var charging: bool = a.charge_t > 0.0
 	if rng.randf() < chance:
 		var dmg: float = a.attack * rng.randf_range(0.75, 1.25) * DMG_MUL * 10.0 / (10.0 + d.defense * 0.7)
 		dmg *= ASPECT_DMG[aspect]
-		dmg *= 1.0 + elev * 0.15
+		dmg *= 1.0 + elev * 0.2
 		if a.strike_heavy:
 			dmg *= 1.2
 		if charging:
-			dmg *= 1.9 if a.role == "shock" else 1.5
-			dreg.morale -= 3.5 if a.role == "shock" else 2.0
+			# A braced front (shield wall, levelled spears) or a charge up a
+			# slope blunts the impact; a charge downhill hits harder.
+			var braced: bool = aspect == 0 and d.state != BattleSoldier.State.ROUTING \
+					and (dreg.formation == BattleRegiment.Formation.SHIELD_WALL or d.kit == BattleSoldier.Kit.SPEAR)
+			var punch: float = (0.9 if a.role == "shock" else 0.5) * clampf(1.0 + elev * 0.35, 0.5, 1.35)
+			if braced:
+				punch *= 0.35
+			dmg *= 1.0 + punch
+			dreg.morale -= (3.5 if a.role == "shock" else 2.0) * (0.4 if braced else 1.0)
 		var heavy: bool = charging or a.strike_heavy
 		d.vel += dir * (2.6 if charging else (1.4 if heavy else 0.8))
 		_damage(d, dmg, a.side, aspect, a.regiment, heavy)
@@ -1075,7 +1142,7 @@ func _strike(a: BattleSoldier, d: BattleSoldier) -> void:
 	_sfx(&"clash", d.pos, 0.18)
 
 const ASPECT_DMG: Array[float] = [1.0, 1.4, 1.9]
-const ASPECT_MORALE: Array[float] = [0.12, 0.7, 1.4]
+const ASPECT_MORALE: Array[float] = [0.12, 0.8, 1.6]
 
 func _damage(d: BattleSoldier, dmg: float, from_side: int, aspect: int, by: BattleRegiment, heavy: bool = false) -> void:
 	if d.gone():
@@ -1504,7 +1571,12 @@ func emit_result() -> void:
 
 # =================================================================== feedback
 
+## Every dispatch, timestamped (for tests and tuning tools).
+var dispatch_log: Array[String] = []
+
 func dispatch(text: String, good_side: int) -> void:
+	if dispatch_log.size() < 400:
+		dispatch_log.append("%d %s" % [int(time), text])
 	if hud != null:
 		hud.dispatch(text, good_side == 0)
 
