@@ -22,6 +22,8 @@ const PLASTER: Dictionary = {"W": "Wall_Plaster_Straight", "D": "Wall_Plaster_Do
 	"N": "Wall_Plaster_Window_Wide_Round", "T": "Wall_Plaster_Window_Thin_Round",
 	"G": "Wall_Plaster_WoodGrid", "A": "Wall_Arch", "corner": "Corner_Exterior_Wood"}
 const GEN: String = "res://assets/buildings/generated/"
+const CONE: String = "res://assets/buildings/materials/MI_RoofCone.tres"
+const SLATE: String = "res://assets/buildings/materials/MI_RoofSlate.tres"
 ## Village Pack models are authored at roughly 1/3 scale.
 const VS: float = 2.5
 const INSERTS: Dictionary = {"N": "Window_Wide_Round1", "T": "Window_Thin_Round1", "D": "Door_1_Round"}
@@ -72,6 +74,38 @@ func _piece(name: String, pos: Vector3, yaw_deg: float = 0.0, scl: Vector3 = Vec
 	n.owner = _root
 	n.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw_deg)).scaled(scl), pos)
 	return n
+
+## A piece rebuilt as plain MeshInstance3D nodes whose round-tile surfaces get
+## another material (the keep's slate, the towers' darker cone tiles), so the
+## override is saved in the prefab.
+func _piece_mat(name: String, pos: Vector3, yaw_deg: float, scl: Vector3, parent: Node3D, mat: String) -> Node3D:
+	var src: Node3D = (load(MK + name + ".gltf") as PackedScene).instantiate() as Node3D
+	var g := Node3D.new()
+	_count[name] = int(_count.get(name, 0)) + 1
+	g.name = "%s_%d" % [name, _count[name]]
+	(parent if parent != null else _root).add_child(g)
+	g.owner = _root
+	g.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw_deg)).scaled(scl), pos)
+	var m: Material = load(mat) as Material
+	for n: Node in src.find_children("*", "MeshInstance3D", true, false):
+		var src_mi := n as MeshInstance3D
+		var mi := MeshInstance3D.new()
+		mi.name = src_mi.name
+		mi.mesh = src_mi.mesh
+		for si: int in src_mi.mesh.get_surface_count():
+			var sm: Material = src_mi.mesh.surface_get_material(si)
+			if sm != null and sm.resource_path.ends_with("MI_RoundTiles.tres"):
+				mi.set_surface_override_material(si, m)
+		var xf := Transform3D.IDENTITY
+		var k: Node = src_mi
+		while k != null and k != src:
+			xf = (k as Node3D).transform * xf
+			k = k.get_parent()
+		mi.transform = xf
+		g.add_child(mi)
+		mi.owner = _root
+	src.free()
+	return g
 
 func _group(name: String, pos: Vector3 = Vector3.ZERO, yaw_deg: float = 0.0) -> Node3D:
 	var g := Node3D.new()
@@ -127,7 +161,7 @@ func _tower_block(name: String, pos: Vector3, floors: int, style_low: Dictionary
 		var sides: String = "TW" if f % 2 == 1 else "WW"
 		_storey(g, 4, 4, f * STOREY, st, fr, sides, sides, "WT" if f > 1 else "WW")
 	if top == "roof":
-		_piece("Roof_Tower_RoundTiles", Vector3(0, floors * STOREY, 0), 0.0, Vector3.ONE, g)
+		_piece_mat("Roof_Tower_RoundTiles", Vector3(0, floors * STOREY, 0), 0.0, Vector3.ONE, g, CONE)
 	else:
 		_parapet(g, 4.0, 4.0, floors * STOREY)
 	return g
@@ -223,13 +257,17 @@ func _barracks() -> Array:
 	return [Vector2(10, 16), STOREY * 2.0 + 6.0]
 
 func _chapel() -> Array:
+	# Long nave (6 x 16 m, two 8 m roof runs) with the bell tower at the west door.
 	var nave: Node3D = _group("Nave", Vector3(0, 0, -2.0))
-	_storey(nave, 6, 12, 0.0, BRICK, "WWW", "WTW", "WTWTWT", "TWTWTW")
-	_storey(nave, 6, 12, STOREY, BRICK, "WWW", "WNW", "WNWNWN", "NWNWNW")
-	_roof(nave, 6, 12, STOREY * 2.0)
-	var tower: Node3D = _tower_block("BellTower", Vector3(0, 0, 6.0), 4, BRICK, BRICK)
+	_storey(nave, 6, 16, 0.0, BRICK, "WWW", "WTW", "WTWTWTWT", "TWTWTWTW")
+	_storey(nave, 6, 16, STOREY, BRICK, "WWW", "WNW", "WNWNWNWN", "NWNWNWNW")
+	for z: float in [-4.0, 4.0]:
+		_piece("Roof_RoundTiles_6x8", Vector3(0, STOREY * 2.0, z), 0.0, Vector3.ONE, nave)
+	_piece("Roof_Front_Brick6", Vector3(0, STOREY * 2.0, 8.0), 0.0, Vector3.ONE, nave)
+	_piece("Roof_Front_Brick6", Vector3(0, STOREY * 2.0, -8.0), 180.0, Vector3.ONE, nave)
+	var tower: Node3D = _tower_block("BellTower", Vector3(0, 0, 8.0), 4, BRICK, BRICK)
 	tower.name = "BellTower"
-	return [Vector2(8, 18), STOREY * 4.0 + 6.8]
+	return [Vector2(8, 20), STOREY * 4.0 + 6.8]
 
 func _tower() -> Array:
 	_tower_block("Tower", Vector3.ZERO, 5, BRICK, BRICK)
@@ -237,11 +275,15 @@ func _tower() -> Array:
 
 func _keep() -> Array:
 	# Square donjon on a walled 16 x 16 m court with four corner towers.
+	# Heavy five-storey donjon: blind lower walls, arrow slits, a crenellated
+	# wall-walk and a steep slate roof inside it.
 	var d: Node3D = _group("Donjon")
-	for f: int in 4:
-		var fr: String = "TDDT" if f == 0 else ("TNNT" if f < 3 else "NTTN")
-		_storey(d, 8, 8, f * STOREY, BRICK, fr, "TWWT" if f == 0 else "NTTN", "TWWT" if f == 0 else "NTTN", "TWWT" if f == 0 else "NTTN")
-	_piece("Roof_Tower_RoundTiles", Vector3(0, 4 * STOREY, 0), 0.0, Vector3(1.9, 1.5, 1.9), d)
+	for f: int in 5:
+		var fr: String = "WDDW" if f == 0 else ("WTTW" if f < 3 else "TNNT")
+		var sd: String = "WWWW" if f == 0 else ("WTTW" if f < 4 else "TNNT")
+		_storey(d, 8, 8, f * STOREY, BRICK, fr, sd, sd, sd)
+	_parapet(d, 8.0, 8.0, 5 * STOREY)
+	_piece_mat("Roof_Tower_RoundTiles", Vector3(0, 5 * STOREY, 0), 0.0, Vector3(1.75, 1.7, 1.75), d, SLATE)
 	for c: Array in [[1, 1], [1, -1], [-1, -1], [-1, 1]]:
 		_tower_block("CornerTower", Vector3(6.0 * float(c[0]), 0, 6.0 * float(c[1])), 4, BRICK, BRICK, "none", "crenel")
 	# Curtain walls between towers (two-faced), gate arch in the front wall.
@@ -251,7 +293,7 @@ func _keep() -> Array:
 			_side(wg, BRICK, String(s[3]) if f == 0 else "WWW", Vector3(0, f * STOREY, 0.2), 0.0, 6.0)
 			_side(wg, BRICK, "W-W" if (f == 0 and String(s[3]).contains("A")) else "WWW", Vector3(0, f * STOREY, -0.2), 180.0, 6.0)
 		_parapet(wg, 6.0, 0.4, 2.0 * STOREY, false, [0])
-	return [Vector2(16, 16), STOREY * 4.0 + 6.8 * 1.5]
+	return [Vector2(16, 16), STOREY * 5.0 + 6.8 * 1.7]
 
 func _wall_segment() -> Array:
 	# 8 m run of town wall, 6 m high, faced both sides.

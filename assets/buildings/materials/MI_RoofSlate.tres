@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+
+[ext_resource type="Shader" path="res://scenes/shared/building_triplanar.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/buildings/megakit/textures/roundtiles_albedo.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/buildings/megakit/textures/roundtiles_normal.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/buildings/megakit/textures/roundtiles_rough.jpg" id="4"]
+
+[resource]
+resource_name = "MI_RoofSlate"
+shader = ExtResource("1")
+shader_parameter/albedo_tex = ExtResource("2")
+shader_parameter/normal_tex = ExtResource("3")
+shader_parameter/rough_tex = ExtResource("4")
+shader_parameter/tint = Color(0.3, 0.37, 0.5, 1)
+shader_parameter/tex_scale = 1.0
+shader_parameter/rough_mul = 1.0
+shader_parameter/normal_strength = 1.0
+shader_parameter/use_normal = true
+shader_parameter/use_uv = true
+shader_parameter/desaturate = 1.0
+shader_parameter/moss_amount = 0.3
+shader_parameter/moss_color = Color(0.3, 0.32, 0.2, 1)
+shader_parameter/grime = 0.7

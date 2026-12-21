@@ -3,7 +3,7 @@
 [ext_resource type="PackedScene" path="res://assets/buildings/village/Well.glb" id="1_2vkh5"]
 [ext_resource type="PackedScene" path="res://assets/buildings/village/Barrel.glb" id="2_2n0k1"]
 
-[node name="Well" type="Node3D" unique_id=1578959410]
+[node name="Well" type="Node3D" unique_id=683324867]
 metadata/footprint = Vector2(3, 3)
 metadata/height = 3.2
 
