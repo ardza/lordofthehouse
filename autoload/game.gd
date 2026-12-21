@@ -272,13 +272,14 @@ func get_pending_petition() -> Dictionary:
 			continue
 		var h: Dictionary = SimDocket.hearing(c, String(it["id"]))
 		return {"id": String(h["id"]), "petition_id": String(h["petition_id"]), "title": String(h["title"]),
-			"petitioner": String((h["petitioner"] as Dictionary)["name"]),
-			"portrait": String((h["petitioner"] as Dictionary)["portrait"]), "lines": h["lines"], "choices": h["verdicts"]}
+			"petitioner": String(h["petitioner"]),
+			"portrait": String(h["portrait"]), "lines": h["lines"], "choices": h["verdicts"]}
 	return {}
 
 ## Returns {"message": String (<=3 lines), "effects_text": String}
 func resolve_petition(petition_id: String, choice_index: int) -> Dictionary:
-	return resolve_hearing(petition_id, choice_index)
+	var r: Dictionary = resolve_hearing(petition_id, choice_index)
+	return {"message": String(r.get("full_message", r.get("message", ""))), "effects_text": String(r.get("effects_text", ""))}
 
 # ---------------------------------------------------------------- docket & hall
 ## Sealed letters awaiting judgement (max 5):
@@ -302,21 +303,49 @@ func docket_action(item_id: String, action: StringName, char_id: String = "") ->
 func get_hearing(item_id: String) -> Dictionary:
 	return SimDocket.hearing(_campaign(), item_id) if _campaign().active() else {}
 
-## choice: verdict index (int) or gambit id (String/StringName).
-## -> {message (<=3 lines), effects_text, verdict?, duel?: {crown_champion, petitioner_champion, winner}}
-func resolve_hearing(item_id: String, choice: Variant) -> Dictionary:
+## choice: verdict index (int) or gambit id (String/StringName). The UI form
+## resolve_hearing(id, -1, "trial_by_combat") also works (gambit wins when given).
+## -> {ok, message (first line), lines (rest, <=2), effects_text, reactions:[{faction, delta, text}],
+##     crowd: "cheer"|"murmur"|"jeer", chronicle_text, epithet (name if just earned), verdict?,
+##     duel?: {a:{name, model} (petitioner's man), b:{name, model} (crown's), winner "a"|"b", crown_won}}
+func resolve_hearing(item_id: String, choice: Variant, gambit: String = "") -> Dictionary:
 	var c: SimCampaign = _campaign()
 	if not c.active():
-		return {"message": "", "effects_text": ""}
+		return {"ok": false, "message": "", "effects_text": ""}
+	var ch: Variant = choice
+	if gambit != "":
+		ch = gambit
+	elif choice is StringName:
+		ch = String(choice)
 	var iid: String = SimDocket.resolve_id(c, item_id)
-	if iid != "" and str(choice) != "defer":
+	if iid != "" and str(ch) != "defer":
 		var d: Dictionary = SimDocket.pdef(c, SimDocket.item(c, iid))
 		if bool(d.get("major", false)):
 			SaveSystem.autosave("Before: %s" % c.fmt(String(d.get("title", "a judgement"))))
-	var ch: Variant = choice
-	if choice is StringName:
-		ch = String(choice)
+	var before: Dictionary = {}
+	for fid: String in SimCampaign.FACTION_IDS:
+		before[fid] = c.approval(fid)
+	var chron_n: int = (SimDocket.st(c)["chronicle"] as Array).size()
+	var was_named: bool = SimEpithets.is_named(c)
 	var r: Dictionary = SimDocket.resolve(c, item_id, ch)
+	var ok: bool = iid != "" and (SimDocket.item(c, iid).is_empty() or bool(SimDocket.item(c, iid).get("deferred", false)))
+	var reactions: Array[Dictionary] = []
+	var total: float = 0.0
+	for fid: String in SimCampaign.FACTION_IDS:
+		var dv: float = c.approval(fid) - float(before[fid])
+		total += dv
+		if absf(dv) >= 0.5:
+			reactions.append({"faction": fid, "delta": snappedf(dv, 0.1), "text": ""})
+	var lines: PackedStringArray = String(r.get("message", "")).split("\n", false)
+	r["full_message"] = String(r.get("message", ""))
+	r["message"] = lines[0] if not lines.is_empty() else ""
+	r["lines"] = Array(lines.slice(1, 3))
+	r["ok"] = ok
+	r["reactions"] = reactions
+	r["crowd"] = "cheer" if total >= 3.0 else ("jeer" if total <= -3.0 else "murmur")
+	var chron: Array = SimDocket.st(c)["chronicle"]
+	r["chronicle_text"] = String((chron[chron.size() - 1] as Dictionary)["text"]) if chron.size() > chron_n else ""
+	r["epithet"] = String(SimEpithets.current(c).get("name", "")) if not was_named and SimEpithets.is_named(c) else ""
 	_flush()
 	return r
 
@@ -332,7 +361,9 @@ func get_chronicle() -> Array[Dictionary]:
 		return out
 	for e: Variant in SimDocket.st(c)["chronicle"]:
 		var ed: Dictionary = e
-		out.append({"day": int(ed["day"]), "date": _date_of(int(ed["day"])), "text": String(ed["text"])})
+		var dt: String = _date_of(int(ed["day"]))
+		out.append({"id": "ch%d" % out.size(), "day": int(ed["day"]), "date": dt, "date_text": dt,
+			"text": String(ed["text"]), "title": "", "lines": [String(ed["text"])]})
 	return out
 
 func _date_of(day: int) -> String:
@@ -343,7 +374,16 @@ func _date_of(day: int) -> String:
 ## The ruler's one permanent earned name: {} until named, else
 ## {id, name, flavor, effect_text, earned_day, reason}.
 func get_epithet() -> Dictionary:
-	return SimEpithets.current(_campaign()) if _campaign().active() else {}
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return {}
+	var e: Dictionary = SimEpithets.current(c)
+	if e.is_empty():
+		return e
+	e["date_text"] = _date_of(int(e["earned_day"]))
+	e["effects"] = [String(e["effect_text"])] if String(e["effect_text"]) != "" else []
+	e["styled"] = _display_title(c)
+	return e
 
 ## All names earned by the current ruler (at most one).
 func get_epithets_earned() -> Array[Dictionary]:

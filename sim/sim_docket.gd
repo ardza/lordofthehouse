@@ -232,8 +232,55 @@ static func docket_view(c: SimCampaign) -> Array[Dictionary]:
 			"urgency": String(itd["urgency"]), "days_left": maxi(0, int(itd["deadline"]) - c.day()),
 			"summary": c.fmt(String(d.get("summary", ""))), "status": String(itd["status"]),
 			"major": bool(d.get("major", false)), "echo": bool(d.get("echo", false)),
-			"portrait": String(d.get("portrait", "rogue_hooded"))})
+			"portrait": String(d.get("portrait", "rogue_hooded")),
+			"sender": c.fmt(String(d.get("from", ""))), "seal_id": String(d.get("seal", "")),
+			"faction": _seal_faction(String(d.get("seal", ""))), "house_id": _seal_house(String(d.get("seal", ""))),
+			"seal_colors": _seal_colors(c, String(d.get("seal", ""))), "delegates": _delegates(c, itd)})
+		out[out.size() - 1]["seal"] = _seal_colors(c, String(d.get("seal", "")))
 	return out
+
+static func _seal_faction(seal: String) -> String:
+	return seal.trim_prefix("faction:") if seal.begins_with("faction:") else ""
+
+static func _seal_house(seal: String) -> String:
+	return seal.trim_prefix("house:") if seal.begins_with("house:") else ""
+
+const SEAL_COLORS: Dictionary = {
+	"nobles": ["#5b1f2a", "#d8c48a", "crown"], "commoners": ["#6b4a26", "#e6d6a8", "wheat"],
+	"merchants": ["#1f5c60", "#e6dcb8", "key"], "clergy": ["#d9d4c4", "#5a1414", "rose"],
+	"army": ["#3b3f45", "#c9b27a", "sword"],
+}
+
+## Wax seal for the UI: {primary: Color, secondary: Color, emblem}.
+static func _seal_colors(c: SimCampaign, seal: String) -> Dictionary:
+	var fid: String = _seal_faction(seal)
+	if SEAL_COLORS.has(fid):
+		var a: Array = SEAL_COLORS[fid]
+		return {"primary": Color(String(a[0])), "secondary": Color(String(a[1])), "emblem": String(a[2])}
+	var hid: String = _seal_house(seal)
+	if hid != "":
+		var hd: Dictionary = c.defs.ref("houses", hid)
+		var cols: Dictionary = hd.get("colors", {})
+		return {"primary": Color(String(cols.get("primary", "#2a2626"))), "secondary": Color(String(cols.get("secondary", "#b8b0a0"))),
+			"emblem": String(hd.get("sigil", "raven"))}
+	return {"primary": Color("#4a3a2a"), "secondary": Color("#d8c8a0"), "emblem": ""}
+
+## Seated councillors who could judge in the King's stead.
+static func _delegates(c: SimCampaign, it: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var d: Dictionary = pdef(c, it)
+	var vs: Array = _verdicts(d)
+	for seat: String in SimCampaign.SEATS:
+		var cid: String = c.seat_holder(seat)
+		if cid == "" or String(c.ch(cid)["status"]) != "free":
+			continue
+		var a: Dictionary = advice(c, d, seat, cid)
+		var b: int = int(a["backs"])
+		var hint: String = "Would likely rule: %s" % c.fmt(String((vs[b] as Dictionary)["label"])) if b >= 0 and b < vs.size() else ""
+		out.append({"char_id": cid, "name": String(c.ch(cid)["name"]), "seat": seat, "hint": hint})
+	return out
+
+const CROWD_MODELS: Dictionary = {"nobles": "knight", "commoners": "rogue_hooded", "merchants": "rogue", "clergy": "mage", "army": "barbarian"}
 
 static func _verdicts(d: Dictionary) -> Array:
 	return d.get("verdicts", [])
@@ -349,8 +396,8 @@ static func gambits(c: SimCampaign, it: Dictionary) -> Array[Dictionary]:
 			reason = "No Royal Wit left this season."
 		if g == "split_the_difference" and _verdicts(pdef(c, it)).size() < 2:
 			reason = "Nothing to split."
-		out.append({"id": g, "label": String(info[0]), "hint": String(info[1]), "cost_text": cost,
-			"enabled": reason == "", "reason": reason})
+		out.append({"id": g, "label": String(info[0]), "hint": String(info[1]), "desc": String(info[1]), "cost_text": cost,
+			"cost": 0 if g == "defer" else 1, "enabled": reason == "", "reason": reason})
 	return out
 
 static func hearing(c: SimCampaign, id: String) -> Dictionary:
@@ -376,12 +423,28 @@ static func hearing(c: SimCampaign, id: String) -> Dictionary:
 			"advice": String(a["line"]), "backs_verdict": int(a["backs"]), "motive_text": String(a["motive_text"])})
 	var seal: String = String(d.get("seal", ""))
 	var cr: Dictionary = crowd(c, d)
+	var council: Array[Dictionary] = []
+	for w: Dictionary in whispers:
+		council.append({"char_id": w["char_id"], "name": w["name"], "seat": w["seat"],
+			"portrait": String(c.ch(String(w["char_id"])).get("portrait", "knight")), "line": w["advice"],
+			"backs": w["backs_verdict"], "motive": w["motive_text"]})
+	var crowd_rows: Array[Dictionary] = []
+	for fid: String in SimCampaign.FACTION_IDS:
+		var leans: Array[float] = []
+		var any: bool = false
+		for v: Variant in _verdicts(d):
+			var dv: float = float((((v as Dictionary).get("effects", {}) as Dictionary).get("factions", {}) as Dictionary).get(fid, 0.0))
+			any = any or dv != 0.0
+			leans.append(clampf(dv / 6.0, -1.0, 1.0))
+		crowd_rows.append({"faction": fid, "name": String(c.defs.ref("factions", fid).get("name", fid.capitalize())),
+			"model": String(CROWD_MODELS.get(fid, "rogue_hooded")), "leans": leans, "silent": not any})
 	return {"id": iid, "petition_id": String(it["petition_id"]), "title": c.fmt(String(d.get("title", ""))),
-		"petitioner": {"name": c.fmt(String(d.get("from", ""))), "portrait": String(d.get("portrait", "rogue_hooded")),
-			"house": _seal_name(c, seal) if seal.begins_with("house:") else ""},
+		"petitioner": c.fmt(String(d.get("from", ""))), "portrait": String(d.get("portrait", "rogue_hooded")),
+		"petitioner_house": _seal_name(c, seal) if seal.begins_with("house:") else "", "letter_id": iid,
+		"council": council, "crowd_lean": cr["lean"], "wit_max": int(MAX_WIT),
 		"lines": lines.slice(0, 3), "verdicts": verdicts, "whispers": whispers,
-		"crowd": cr["lean"], "crowd_wants": cr["wants"], "gambits": gambits(c, it),
-		"major": bool(d.get("major", false)), "wit": wit(c), "urgency": String(it["urgency"]),
+		"crowd": crowd_rows, "crowd_wants": cr["wants"], "gambits": gambits(c, it),
+		"major": bool(d.get("major", false)), "wit": int(wit(c)), "urgency": String(it["urgency"]),
 		"days_left": maxi(0, int(it["deadline"]) - c.day())}
 
 # ------------------------------------------------------------------ actions
@@ -394,6 +457,9 @@ static func action(c: SimCampaign, id: String, act: StringName, cid: String) -> 
 		&"hear":
 			it["status"] = "heard"
 			return {"ok": true, "message": "The Hall is summoned. The petitioner is shown in."}
+		&"rot":
+			_rot(c, it)
+			return {"ok": true, "message": "The letter curls in the damp. What it asked for, it will now demand."}
 		&"ignore":
 			it["status"] = "ignored"
 			return {"ok": true, "message": "The letter goes on the pile. It will not stay quiet."}
@@ -493,7 +559,10 @@ static func resolve(c: SimCampaign, id: String, choice: Variant) -> Dictionary:
 				line = "%s dies on the sand. %s stands over him." % [String(champ["name"]), foe]
 				c.emit("character_changed", [String(champ["id"])])
 			var r: Dictionary = _verdict(c, it, idx, 1.0, [line], "trial")
-			r["duel"] = {"crown_champion": String(champ["name"]), "petitioner_champion": foe, "winner": "crown" if crown_wins else "petitioner"}
+			var cm: String = String(c.ch(String(champ["id"])).get("portrait", "knight")) if String(champ["id"]) != "" else "knight"
+			r["duel"] = {"crown_champion": String(champ["name"]), "petitioner_champion": foe, "crown_won": crown_wins,
+				"a": {"name": foe.capitalize() if foe.begins_with("the ") else foe, "model": "barbarian"},
+				"b": {"name": String(champ["name"]), "model": cm}, "winner": "b" if crown_wins else "a"}
 			return r
 		"ask_the_crowd":
 			var best: int = 0
