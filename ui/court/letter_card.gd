@@ -23,7 +23,11 @@ func _init(l: Dictionary = {}) -> void:
 	t.max_lines_visible = 2
 	v.add_child(t)
 	if UiStyle.s(l, "sender") != "":
-		var s := _ink("From " + UiStyle.s(l, "sender"), 28, Color(0.36, 0.26, 0.17))
+		var from: String = "From " + UiStyle.s(l, "sender")
+		var sn: String = UiStyle.s(l, "seal_name")
+		if sn != "" and not from.contains(sn):
+			from += "  ·  " + sn
+		var s := _ink(from, 28, Color(0.36, 0.26, 0.17))
 		s.add_theme_font_override(&"font", UiStyle.FONT_BOLD)
 		v.add_child(s)
 	if UiStyle.s(l, "summary") != "":
@@ -43,6 +47,12 @@ func _init(l: Dictionary = {}) -> void:
 		rl.add_theme_font_override(&"font", UiStyle.FONT_BOLD)
 		rib.add_child(rl)
 		side.add_child(rib)
+	if UiStyle.s(l, "status") == "ignored":
+		modulate = Color(0.82, 0.78, 0.72)
+		var al := _ink("Set aside", 28, Color(0.40, 0.29, 0.18))
+		al.add_theme_font_override(&"font", UiStyle.FONT_BOLD)
+		al.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		side.add_child(al)
 	var days: int = int(UiStyle.f(l, "days_left", -1.0))
 	if days >= 0:
 		var dl := _ink("Today!" if days == 0 else ("%d day left" % days if days == 1 else "%d days left" % days), 28,

@@ -160,9 +160,9 @@ func _shot(s: String) -> void:
 					await _wait(0.8)
 				"epithet", "epithet_shame":
 					var info: Dictionary = {"name": "the Unbowed", "styled": "Lord Lambert Varn the Unbowed", "reason": "You held the Greywood against three-to-one odds.",
-						"date_text": "Autumn, Year 2 — Day 14", "effects": ["Army morale +10%", "Nobles +5"], "tone": "glory"}
+						"flavor": "Your walls held when all hope said otherwise.", "date_text": "Autumn, Year 2 — Day 14", "effects": ["Army morale +10%", "Nobles +5"], "tone": "glory"}
 					if s == "epithet_shame":
-						info = {"name": "the Craven", "styled": "Lord Lambert Varn the Craven", "reason": "You fled Blackmere while your men still held the walls.",
+						info = {"name": "the Craven", "styled": "Lord Lambert Varn the Craven", "reason": "You fled Blackmere while your men still held the walls.", "flavor": "Ran from the field. The songs remember.",
 							"effects": ["Army morale -10%", "Rival aggression +10"], "tone": "shame", "forced": true}
 					var eo: Node = _ov().call("open", &"epithet", {"epithet": info})
 					await _wait(0.3)
