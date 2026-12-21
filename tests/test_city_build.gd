@@ -40,7 +40,9 @@ func run(tree: SceneTree) -> Array[String]:
 	if not builder.snap:
 		f.append("Square should switch back to Grid Snap")
 
-	# Find a free, valid plot for a house and place it.
+	# Find a free, valid plot for a house and place it; its door gets a lane.
+	var roads: CityRoads = city.get(&"roads") as CityRoads
+	var nodes0: int = roads.nodes.size()
 	var placed: int = -1
 	for r: float in [22.0, 26.0, 30.0, 34.0]:
 		for i: int in 16:
@@ -56,6 +58,21 @@ func run(tree: SceneTree) -> Array[String]:
 		f.append("could not place a house anywhere in the sandbox")
 	elif int(city.call(&"building_count")) != before + 1:
 		f.append("building count did not increase after placing")
+	elif roads.nodes.size() <= nodes0:
+		f.append("a new house should be joined to the streets by a lane")
+	if placed > 0:
+		var info0: Dictionary = city.call(&"building_info", placed) as Dictionary
+		var door: Vector2 = CityRoads.PLAZA.get_center()
+		var dn: int = roads.nearest_node(info0["c"] as Vector2)
+		if roads.find_path_ids(dn, roads.nearest_node(door)).is_empty():
+			f.append("the new house's lane should reach the market square")
+	# Wear: walking a lane wears it from dirt toward gravel.
+	if roads.nodes.size() >= 2 and not roads.adj[0].is_empty():
+		var nb: int = roads.adj[0][0]
+		var w0: float = roads.edge_wear(0, nb)
+		roads.wear_path(PackedInt32Array([0, nb]), 5.0)
+		if roads.edge_wear(0, nb) <= w0 and w0 < 100.0:
+			f.append("walking a road should wear it")
 
 	# Overlap must be refused.
 	if placed > 0:
@@ -72,7 +89,7 @@ func run(tree: SceneTree) -> Array[String]:
 	if far > 0:
 		f.append("placing outside the buildable radius should fail")
 
-	# Wall drag: hold Cross, move the cursor ~13 m, release -> 2 segments.
+	# Wall drag: hold Cross, move the cursor ~18 m, release -> 2 segments (8 m each).
 	city.call(&"enter_build_mode", "wall")
 	var cam: CityCamera = city.get(&"cam") as CityCamera
 	var start: Vector2 = Vector2.ZERO
@@ -81,7 +98,7 @@ func run(tree: SceneTree) -> Array[String]:
 			var a: float = TAU * float(i) / 24.0
 			var c: Vector2 = Vector2(cos(a), sin(a)) * r
 			var ok: bool = true
-			for k: float in [3.0, 9.0, 15.0]:
+			for k: float in [4.0, 12.0, 20.0]:
 				if builder.check_def("wall", c + Vector2(k, 0), 0.0) != "":
 					ok = false
 			if ok:
@@ -93,7 +110,7 @@ func run(tree: SceneTree) -> Array[String]:
 	await tree.process_frame
 	var walls0: int = int(city.call(&"count_of", "wall"))
 	builder.press_confirm()
-	for step: int in 14:
+	for step: int in 19:
 		cam.frame(Vector3(start.x + float(step + 1), 0, start.y), cam.distance, cam.yaw, cam.pitch)
 		await tree.process_frame
 	builder.release_confirm()
@@ -108,6 +125,12 @@ func run(tree: SceneTree) -> Array[String]:
 	city.call(&"exit_build_mode")
 	if builder.active:
 		f.append("build mode should close")
+
+	# Upgrade swaps the prefab in place: same uid, new def.
+	if placed > 0:
+		var up: Dictionary = city.call(&"upgrade", placed) as Dictionary
+		if bool(up.get("ok", false)) and String(city.call(&"def_id_of", placed)) != "townhouse":
+			f.append("upgrading a house should rebuild it as a townhouse in place")
 
 	if placed > 0:
 		var n: int = int(city.call(&"building_count"))

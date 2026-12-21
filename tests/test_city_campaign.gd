@@ -18,11 +18,12 @@ func run(tree: SceneTree) -> Array[String]:
 	await tree.process_frame
 	if bool(city.get(&"sandbox")):
 		f.append("city should not be in sandbox mode during a campaign")
-	if String(city.get(&"kit_color")) != "red":
-		f.append("a red house should get red KayKit buildings, got " + String(city.get(&"kit_color")))
 	var n0: int = Game.get_buildings().size()
 	if int(city.call(&"building_count")) != n0:
 		f.append("city shows %d buildings, Game has %d" % [int(city.call(&"building_count")), n0])
+	var batch: CityBatch = city.get(&"batch") as CityBatch
+	if batch == null or batch.entry_count() < n0:
+		f.append("every building should be drawn from its prefab batch")
 	var builder: CityBuilder = city.get(&"builder") as CityBuilder
 	city.call(&"enter_build_mode", "house")
 	var placed: int = -1

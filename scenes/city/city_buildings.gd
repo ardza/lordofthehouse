@@ -1,11 +1,25 @@
 class_name CityBuildings
 extends RefCounted
-## Builds building visuals from defs: toned KayKit model (+ variants, decor),
-## chimney smoke, translucent ghosts, and the "rise + dust puff" construction
-## effect. All particle/ghost materials are shared statics.
+## Building visuals from defs. Every def names a prefab scene under
+## scenes/shared/buildings/ (`model`, optional `model_variants`, `model_scale`,
+## `model_look`). Prefabs are drawn at real-world scale (a cottage is 6 x 8 m,
+## the keep 16 x 16 m).
+##
+## In the town every placed building is flattened into "pieces" (mesh + local
+## transform) and drawn through CityBatch MultiMeshes: the whole town costs one
+## draw per unique piece mesh, not one per wall panel. A full node tree is only
+## instanced for ghosts, the rise-from-the-ground animation and thumbnails.
+##
+## Looks: "hovel" swaps the tiled roof for a thatch-coloured one and the
+## plaster for a rougher, dirtier render (scaled-down cottage).
 
-const SMOKE_IDS: Array[String] = ["house", "smithy", "tavern", "keep", "barracks"]
+const SMOKE_IDS: Array[String] = ["hovel", "house", "townhouse", "smithy", "tavern", "keep", "barracks"]
+const DEFAULT_FP: Vector2 = Vector2(6.0, 6.0)
 
+static var _scenes: Dictionary = {}       # path -> PackedScene
+static var _pieces: Dictionary = {}       # "path|look" -> Array[Dictionary]
+static var _mesh_copies: Dictionary = {}  # "mesh id|mat ids" -> Mesh
+static var _look_mats: Dictionary = {}    # "look|material id" -> Material
 static var _smoke_pm: ParticleProcessMaterial
 static var _smoke_mesh: QuadMesh
 static var _dust_pm: ParticleProcessMaterial
@@ -13,86 +27,225 @@ static var _dust_mesh: QuadMesh
 static var _ghost_ok: ShaderMaterial
 static var _ghost_bad: ShaderMaterial
 
-static func resolve_path(path: String, color: String) -> String:
-	return path.replace("{color}", color)
-
-static func model_path_for(def: Dictionary, color: String, uid: int) -> String:
-	var variants: Array = def.get("model_variants", []) as Array
-	var p: String = String(def.get("model", ""))
-	if not variants.is_empty():
-		p = String(variants[absi(uid * 7919) % variants.size()])
-	return resolve_path(p, color)
-
+# ------------------------------------------------------------------ defs
 static func footprint_of(def: Dictionary) -> Vector2:
-	var fp: Variant = def.get("footprint", [4.0, 4.0])
+	var fp: Variant = def.get("footprint", [DEFAULT_FP.x, DEFAULT_FP.y])
 	if fp is Vector2:
 		return fp as Vector2
 	if fp is Array and (fp as Array).size() >= 2:
 		var a: Array = fp as Array
 		return Vector2(float(a[0]), float(a[1]))
-	return Vector2(4.0, 4.0)
+	return DEFAULT_FP
 
-## Full building node (model + decor + smoke). `uid` picks a stable variant.
-static func make(def: Dictionary, color: String, uid: int) -> Node3D:
+static func prefab_path(def: Dictionary, uid: int) -> String:
+	var variants: Array = def.get("model_variants", []) as Array
+	if not variants.is_empty():
+		return String(variants[absi(uid * 7919 + 3) % variants.size()])
+	return String(def.get("model", ""))
+
+static func model_scale(def: Dictionary) -> float:
+	return float(def.get("model_scale", 1.0))
+
+static func look_of(def: Dictionary) -> String:
+	return String(def.get("model_look", ""))
+
+static func scene(path: String) -> PackedScene:
+	if _scenes.has(path):
+		return _scenes[path] as PackedScene
+	var ps: PackedScene = null
+	if path != "" and ResourceLoader.exists(path):
+		ps = load(path) as PackedScene
+	if ps == null:
+		push_warning("CityBuildings: missing prefab " + path)
+	_scenes[path] = ps
+	return ps
+
+## Prefab footprint metadata (metres, unscaled).
+static func prefab_footprint(path: String) -> Vector2:
+	var ps: PackedScene = scene(path)
+	if ps == null:
+		return DEFAULT_FP
+	var st: SceneState = ps.get_state()
+	for i: int in st.get_node_property_count(0):
+		if st.get_node_property_name(0, i) == &"metadata/footprint":
+			return st.get_node_property_value(0, i) as Vector2
+	return DEFAULT_FP
+
+static func prefab_height(path: String) -> float:
+	var ps: PackedScene = scene(path)
+	if ps == null:
+		return 3.0
+	var st: SceneState = ps.get_state()
+	for i: int in st.get_node_property_count(0):
+		if st.get_node_property_name(0, i) == &"metadata/height":
+			return float(st.get_node_property_value(0, i))
+	return 6.0
+
+## Local transform of the prefab inside the building's plot: scaled, and
+## pushed forward so a smaller variant (6 x 6 house on a 6 x 9 plot) keeps
+## its door on the street with a yard behind.
+static func model_xform(def: Dictionary, path: String) -> Transform3D:
+	var sc: float = model_scale(def)
+	var fp: Vector2 = footprint_of(def)
+	var pf: Vector2 = prefab_footprint(path) * sc
+	var dz: float = maxf((fp.y - pf.y) * 0.5, 0.0)
+	return Transform3D(Basis().scaled(Vector3.ONE * sc), Vector3(0.0, 0.0, dz))
+
+static func height_of(def: Dictionary, uid: int) -> float:
+	return prefab_height(prefab_path(def, uid)) * model_scale(def)
+
+# ------------------------------------------------------------------ pieces
+## Flattened [{mesh, xform}] of a prefab with its look applied, cached.
+static func pieces(path: String, look: String = "") -> Array[Dictionary]:
+	var key: String = path + "|" + look
+	if _pieces.has(key):
+		var cached: Array[Dictionary] = []
+		cached.assign(_pieces[key] as Array)
+		return cached
+	var out: Array[Dictionary] = []
+	var ps: PackedScene = scene(path)
+	if ps != null:
+		var n: Node = ps.instantiate()
+		_collect(n, Transform3D.IDENTITY, look, out, true)
+		n.free()
+	_pieces[key] = out
+	return out
+
+## Pieces for a building def at uid (variant), in plot space.
+static func def_pieces(def: Dictionary, uid: int) -> Array[Dictionary]:
+	var path: String = prefab_path(def, uid)
+	var xf: Transform3D = model_xform(def, path)
+	var out: Array[Dictionary] = []
+	for p: Dictionary in pieces(path, look_of(def)):
+		out.append({"mesh": p["mesh"], "xform": xf * (p["xform"] as Transform3D)})
+	return out
+
+static func _collect(n: Node, parent_xf: Transform3D, look: String, out: Array[Dictionary], is_root: bool) -> void:
+	var xf: Transform3D = parent_xf
+	if n is Node3D and not is_root:
+		xf = parent_xf * (n as Node3D).transform
+	if n is MeshInstance3D:
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi.mesh != null and mi.visible:
+			out.append({"mesh": _resolved_mesh(mi, look), "xform": xf})
+	for c: Node in n.get_children():
+		_collect(c, xf, look, out, false)
+
+## The MeshInstance's mesh with its active materials (overrides + look) baked
+## into a shared copy, so a MultiMesh can draw it without overrides.
+static func _resolved_mesh(mi: MeshInstance3D, look: String) -> Mesh:
+	var mesh: Mesh = mi.mesh
+	var mats: Array[Material] = []
+	var changed: bool = false
+	for s: int in mesh.get_surface_count():
+		var own: Material = mesh.surface_get_material(s)
+		var m: Material = mi.material_override
+		if m == null:
+			m = mi.get_surface_override_material(s)
+		if m == null:
+			m = own
+		m = look_material(m, look)
+		if m != own:
+			changed = true
+		mats.append(m)
+	if not changed or not (mesh is ArrayMesh):
+		return mesh
+	var key: String = str(mesh.get_instance_id())
+	for m: Material in mats:
+		key += "|" + (str(m.get_instance_id()) if m != null else "0")
+	if _mesh_copies.has(key):
+		return _mesh_copies[key] as Mesh
+	var copy: ArrayMesh = (mesh as ArrayMesh).duplicate(false) as ArrayMesh
+	for s: int in copy.get_surface_count():
+		copy.surface_set_material(s, mats[s])
+	_mesh_copies[key] = copy
+	return copy
+
+## Material swap for a look ("" = unchanged).
+static func look_material(m: Material, look: String) -> Material:
+	if look == "" or m == null:
+		return m
+	var key: String = look + "|" + str(m.get_instance_id())
+	if _look_mats.has(key):
+		return _look_mats[key] as Material
+	if m is ShaderMaterial:
+		var sm: ShaderMaterial = m as ShaderMaterial
+		var sn: String = (sm.resource_name + " " + sm.resource_path.get_file()).to_lower()
+		var so: Material = m
+		if look == "hovel" and sm.shader != null and sm.shader.resource_path.ends_with("building_triplanar.gdshader"):
+			var d: ShaderMaterial = sm.duplicate() as ShaderMaterial
+			if sn.contains("roundtiles") or sn.contains("roof"):
+				# Old thatch: straw-brown, matte, mossy.
+				d.set_shader_parameter(&"tint", Color(0.78, 0.64, 0.42))
+				d.set_shader_parameter(&"desaturate", 0.85)
+				d.set_shader_parameter(&"moss_amount", 0.55)
+				d.set_shader_parameter(&"rough_mul", 1.3)
+				so = d
+			elif sn.contains("plaster"):
+				d.set_shader_parameter(&"tint", Color(0.74, 0.66, 0.55))
+				d.set_shader_parameter(&"normal_strength", 1.8)
+				d.set_shader_parameter(&"grime", 0.8)
+				so = d
+			elif sn.contains("wood"):
+				d.set_shader_parameter(&"tint", Color(0.72, 0.66, 0.6))
+				d.set_shader_parameter(&"grime", 0.7)
+				so = d
+		_look_mats[key] = so
+		return so
+	if not (m is StandardMaterial3D):
+		return m
+	var src: StandardMaterial3D = m as StandardMaterial3D
+	var nm: String = (src.resource_name + " " + src.resource_path.get_file()).to_lower()
+	var out: Material = m
+	if look == "hovel":
+		if nm.contains("roundtiles") or nm.contains("roof"):
+			# Old thatch: straw-brown, matte, dark in the hollows.
+			var t: StandardMaterial3D = src.duplicate() as StandardMaterial3D
+			if t.albedo_texture != null:
+				t.albedo_texture = CityLook.toned_texture(t.albedo_texture, 0.05)
+			t.albedo_color = Color(0.78, 0.66, 0.44)
+			t.roughness = 1.0
+			t.metallic_specular = 0.2
+			out = t
+		elif nm.contains("plaster"):
+			var p: StandardMaterial3D = src.duplicate() as StandardMaterial3D
+			p.albedo_color = Color(0.74, 0.66, 0.55)
+			p.normal_scale = 1.8
+			p.roughness = 1.0
+			out = p
+		elif nm.contains("wood"):
+			var w: StandardMaterial3D = src.duplicate() as StandardMaterial3D
+			w.albedo_color = Color(0.72, 0.66, 0.6)
+			out = w
+	_look_mats[key] = out
+	return out
+
+# ------------------------------------------------------------------ nodes
+## Full node tree of a building (ghosts, construction, thumbnails). The root
+## origin is the plot centre at ground level; meta "height" = roof top.
+static func make(def: Dictionary, uid: int) -> Node3D:
 	var root: Node3D = Node3D.new()
 	root.name = "Building_%d" % uid
 	var model_root: Node3D = Node3D.new()
 	model_root.name = "Model"
 	root.add_child(model_root)
-	var sc: float = float(def.get("model_scale", 3.0))
-	var model: Node3D = _substitute(model_path_for(def, color, uid), footprint_of(def), sc, uid)
-	if model != null:
-		sc = 1.0
-	else:
-		model = CityLook.instance(model_path_for(def, color, uid))
+	var path: String = prefab_path(def, uid)
+	var model: Node3D = null
+	var ps: PackedScene = scene(path)
+	if ps != null:
+		model = ps.instantiate() as Node3D
 	if model == null:
 		model = _placeholder(footprint_of(def))
-		sc = 1.0
-	model.scale = Vector3.ONE * sc
-	var mpath: String = model_path_for(def, color, uid)
-	if not model.has_meta(&"composed"):
-		model.position.y = -CityLook.plinth_height(mpath) * sc - 0.02
+	model.transform = model_xform(def, path)
+	var look: String = look_of(def)
+	if look != "":
+		for c: Node in model.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = c as MeshInstance3D
+			if mi.mesh != null:
+				mi.mesh = _resolved_mesh(mi, look)
+				mi.material_override = null
 	model_root.add_child(model)
-	var fp: Vector2 = footprint_of(def)
-	var decor: Array = def.get("decor", []) as Array
-	var corners: Array[Vector3] = [Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5), Vector3(0.5, 0, -0.5), Vector3(-0.5, 0, -0.5)]
-	var slot: int = 0
-	for i: int in decor.size():
-		var dpath: String = resolve_path(String(decor[i]), color)
-		if is_field_decor(dpath):
-			# KayKit grain/dirt plots are hexagon tiles: replace them with a
-			# rectangular crop field and move the main model to a back corner.
-			var ma: AABB = CityLook.local_aabb(model)
-			var mhalf: Vector2 = Vector2(ma.size.x, ma.size.z) * sc * 0.5
-			model.position.x = maxf(fp.x * 0.5 - mhalf.x - 0.3, 0.0)
-			model.position.z = minf(-fp.y * 0.5 + mhalf.y + 0.3, 0.0)
-			var field: MultiMeshInstance3D = make_field(fp, Rect2(Vector2(model.position.x - mhalf.x - 0.4, model.position.z - mhalf.y - 0.4), mhalf * 2.0 + Vector2(0.8, 0.8)), uid)
-			model_root.add_child(field)
-			root.set_meta(&"field", true)
-			continue
-		var d: Node3D = CityLook.instance(dpath)
-		if d == null:
-			continue
-		d.scale = Vector3.ONE * sc
-		d.position.y = -CityLook.plinth_height(dpath) * sc
-		var c: Vector3 = corners[slot % corners.size()]
-		slot += 1
-		d.position.x = c.x * maxf(fp.x - 1.0, 0.5)
-		d.position.z = c.z * maxf(fp.y - 1.0, 0.5)
-		d.rotation.y = float(uid % 5) * 0.7 + float(i)
-		for gi: Node in d.find_children("*", "GeometryInstance3D", true, false):
-			var g: GeometryInstance3D = gi as GeometryInstance3D
-			g.visibility_range_end = 90.0
-		model_root.add_child(d)
-	var aabb: AABB = CityLook.local_aabb(model)
-	var top: float = (aabb.position.y + aabb.size.y) * model.scale.y + model.position.y
-	root.set_meta(&"height", top)
-	if SMOKE_IDS.has(String(def.get("id", ""))):
-		var smoke: GPUParticles3D = make_smoke()
-		var cx: float = (aabb.position.x + aabb.size.x * 0.72) * model.scale.x
-		var cz: float = (aabb.position.z + aabb.size.z * 0.35) * model.scale.z
-		smoke.position = Vector3(cx, top * 0.92, cz) + model.position
-		root.add_child(smoke)
+	root.set_meta(&"height", height_of(def, uid))
 	return root
 
 static func _placeholder(fp: Vector2) -> Node3D:
@@ -105,100 +258,30 @@ static func _placeholder(fp: Vector2) -> Node3D:
 	holder.add_child(mi)
 	return holder
 
-## Models whose silhouette is a hexagon tile (KayKit mine = hex rock mound)
-## are rebuilt from loose rocks and props. Returns null when no substitute.
-static func _substitute(path: String, fp: Vector2, sc: float, uid: int) -> Node3D:
-	var f: String = path.get_file()
-	if not f.begins_with("building_mine"):
-		return null
-	const NAT: String = "res://assets/kaykit/medieval/decoration/nature/"
-	const PROPS: String = "res://assets/kaykit/medieval/decoration/props/"
-	var root: Node3D = Node3D.new()
-	root.set_meta(&"composed", true)
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = uid * 13 + 5
-	var rocks: Array[String] = ["rock_single_B", "rock_single_C", "rock_single_D", "rock_single_E"]
-	var spots: Array[Vector3] = [Vector3(-0.22, 0, -0.28), Vector3(0.2, 0, -0.3), Vector3(-0.32, 0, 0.0), Vector3(0.0, 0, -0.08), Vector3(0.3, 0, -0.05), Vector3(-0.05, 0, -0.34), Vector3(0.36, 0, -0.32)]
-	for i: int in spots.size():
-		var r: Node3D = CityLook.instance(NAT + rocks[i % rocks.size()] + ".gltf", Color(0.6, 0.58, 0.54))
-		if r == null:
+## Chimney smoke position (plot space) for a def, or Vector3.INF.
+static func smoke_spot(def: Dictionary, uid: int) -> Vector3:
+	if not SMOKE_IDS.has(String(def.get("id", ""))):
+		return Vector3.INF
+	var path: String = prefab_path(def, uid)
+	var xf: Transform3D = model_xform(def, path)
+	var best: Vector3 = Vector3.INF
+	var best_y: float = -INF
+	for p: Dictionary in pieces(path, look_of(def)):
+		var mesh: Mesh = p["mesh"]
+		var nm: String = mesh.resource_name.to_lower()
+		if not nm.contains("chimney"):
 			continue
-		var k: float = sc * rng.randf_range(2.4, 3.6) * (1.2 if i < 2 else 0.85)
-		r.scale = Vector3(k, k * rng.randf_range(0.9, 1.7), k * rng.randf_range(0.8, 1.2))
-		r.rotation.y = rng.randf() * TAU
-		r.position = Vector3(spots[i].x * fp.x, -0.1, spots[i].z * fp.y)
-		root.add_child(r)
-	var props: Array[Array] = [["resource_stone", Vector3(0.18, 0, 0.28)], ["resource_stone", Vector3(-0.12, 0, 0.32)], ["wheelbarrow", Vector3(0.35, 0, 0.3)], ["pallet", Vector3(-0.35, 0, 0.32)], ["crate_A_big", Vector3(0.38, 0, 0.12)]]
-	for pr: Array in props:
-		var n: Node3D = CityLook.instance(PROPS + String(pr[0]) + ".gltf")
-		if n == null:
-			continue
-		var pos: Vector3 = pr[1]
-		n.scale = Vector3.ONE * sc
-		n.rotation.y = rng.randf() * TAU
-		n.position = Vector3(pos.x * fp.x, 0.0, pos.z * fp.y)
-		root.add_child(n)
-	return root
-
-static func is_field_decor(path: String) -> bool:
-	var f: String = path.get_file()
-	return f.begins_with("building_grain") or f.begins_with("building_dirt") or f.contains("hex")
-
-# ------------------------------------------------------------------ crop fields
-static var _wheat_mesh: ArrayMesh
-static var _wheat_mat: ShaderMaterial
-
-## Rows of wheat filling the footprint (minus the `skip` rect, local xz).
-static func make_field(fp: Vector2, skip: Rect2, seed_value: int) -> MultiMeshInstance3D:
-	if _wheat_mesh == null:
-		var st: SurfaceTool = SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var rng0: RandomNumberGenerator = RandomNumberGenerator.new()
-		rng0.seed = 11
-		for b: int in 7:
-			var a: float = rng0.randf() * TAU
-			var off: Vector3 = Vector3(rng0.randf_range(-0.12, 0.12), 0.0, rng0.randf_range(-0.12, 0.12))
-			var h: float = rng0.randf_range(0.75, 1.0)
-			var side: Vector3 = Vector3(cos(a), 0.0, sin(a)) * 0.05
-			var tip: Vector3 = off + Vector3(rng0.randf_range(-0.06, 0.06), h, rng0.randf_range(-0.06, 0.06))
-			for vv: Array in [[off - side, Vector2(0, 1)], [off + side, Vector2(1, 1)], [tip, Vector2(0.5, 0)]]:
-				st.set_normal(Vector3.UP)
-				st.set_uv(vv[1] as Vector2)
-				st.add_vertex(vv[0] as Vector3)
-		_wheat_mesh = st.commit()
-		_wheat_mat = ShaderMaterial.new()
-		_wheat_mat.shader = load("res://scenes/city/grass.gdshader") as Shader
-		_wheat_mat.set_shader_parameter(&"root_col", Color(0.30, 0.27, 0.12))
-		_wheat_mat.set_shader_parameter(&"tip_lush", Color(0.62, 0.52, 0.26))
-		_wheat_mat.set_shader_parameter(&"tip_dry", Color(0.70, 0.60, 0.33))
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = seed_value * 31 + 7
-	var xforms: Array[Transform3D] = []
-	var half: Vector2 = fp * 0.5 - Vector2(0.4, 0.4)
-	var z: float = -half.y
-	while z <= half.y:
-		var x: float = -half.x
-		while x <= half.x:
-			var p: Vector2 = Vector2(x + rng.randf_range(-0.08, 0.08), z + rng.randf_range(-0.06, 0.06))
-			x += 0.32
-			if skip.has_point(p):
-				continue
-			var sc: float = rng.randf_range(0.8, 1.15)
-			xforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(p.x, -0.05, p.y)))
-		z += 0.62
-	var mm: MultiMesh = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _wheat_mesh
-	mm.instance_count = xforms.size()
-	for i: int in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-	mmi.name = "Field"
-	mmi.multimesh = mm
-	mmi.material_override = _wheat_mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = 160.0
-	return mmi
+		var a: AABB = (p["xform"] as Transform3D) * mesh.get_aabb()
+		var top: Vector3 = Vector3(a.get_center().x, a.end.y + 0.3, a.get_center().z)
+		if top.y > best_y:
+			best_y = top.y
+			best = top
+	if best == Vector3.INF:
+		# No chimney piece: a vent near the ridge, toward the back.
+		var fp: Vector2 = footprint_of(def)
+		best = Vector3(fp.x * 0.22, prefab_height(path) * 0.9, -fp.y * 0.2)
+		return best * Vector3(1.0, model_scale(def), 1.0)
+	return xf * best
 
 # ------------------------------------------------------------------ ghosts
 static func ghost_material(ok: bool) -> ShaderMaterial:
@@ -212,18 +295,9 @@ static func ghost_material(ok: bool) -> ShaderMaterial:
 		_ghost_bad.set_shader_parameter(&"tint", Color(1.0, 0.28, 0.2))
 	return _ghost_ok if ok else _ghost_bad
 
-static func make_ghost(def: Dictionary, color: String) -> Node3D:
-	var root: Node3D = Node3D.new()
+static func make_ghost(def: Dictionary) -> Node3D:
+	var root: Node3D = make(def, 0)
 	root.name = "Ghost"
-	var sc: float = float(def.get("model_scale", 3.0))
-	var model: Node3D = _substitute(model_path_for(def, color, 0), footprint_of(def), sc, 0)
-	if model == null:
-		var ps: PackedScene = CityLook.scene(model_path_for(def, color, 0))
-		model = ps.instantiate() as Node3D if ps != null else _placeholder(footprint_of(def))
-		model.scale = Vector3.ONE * (sc if ps != null else 1.0)
-		if ps != null:
-			model.position.y = -CityLook.plinth_height(model_path_for(def, color, 0)) * sc
-	root.add_child(model)
 	set_ghost_state(root, true)
 	return root
 
@@ -281,8 +355,8 @@ static func make_smoke() -> GPUParticles3D:
 		var ramp: Gradient = Gradient.new()
 		ramp.set_color(0, Color(0.55, 0.53, 0.5, 0.0))
 		ramp.set_color(1, Color(0.7, 0.68, 0.66, 0.0))
-		ramp.add_point(0.15, Color(0.5, 0.48, 0.46, 0.38))
-		ramp.add_point(0.6, Color(0.62, 0.6, 0.58, 0.2))
+		ramp.add_point(0.15, Color(0.5, 0.48, 0.46, 0.3))
+		ramp.add_point(0.6, Color(0.62, 0.6, 0.58, 0.14))
 		var rt: GradientTexture1D = GradientTexture1D.new()
 		rt.gradient = ramp
 		_smoke_pm.color_ramp = rt
@@ -293,14 +367,14 @@ static func make_smoke() -> GPUParticles3D:
 		_smoke_mesh.material = _billboard_mat(_soft_dot())
 	var p: GPUParticles3D = GPUParticles3D.new()
 	p.name = "Smoke"
-	p.amount = 12
+	p.amount = 10
 	p.lifetime = 5.5
 	p.preprocess = 5.0
 	p.process_material = _smoke_pm
 	p.draw_pass_1 = _smoke_mesh
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 12, 8))
-	p.visibility_range_end = 120.0
+	p.visibility_range_end = 110.0
 	return p
 
 static func make_dust(fp: Vector2) -> GPUParticles3D:
@@ -328,6 +402,7 @@ static func make_dust(fp: Vector2) -> GPUParticles3D:
 		var rt: GradientTexture1D = GradientTexture1D.new()
 		rt.gradient = ramp
 		_dust_pm.color_ramp = rt
+		_dust_pm.emission_box_extents = Vector3(2.0, 0.2, 2.0)
 		_dust_mesh = QuadMesh.new()
 		_dust_mesh.size = Vector2(1.2, 1.2)
 		_dust_mesh.material = _billboard_mat(_soft_dot())
@@ -342,14 +417,15 @@ static func make_dust(fp: Vector2) -> GPUParticles3D:
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-10, -1, -10), Vector3(20, 8, 20))
 	# Emission box size is per-material; scale the node instead for big footprints.
-	_dust_pm.emission_box_extents = Vector3(2.0, 0.2, 2.0)
 	p.scale = Vector3(maxf(fp.x / 4.0, 0.6), 1.0, maxf(fp.y / 4.0, 0.6))
 	return p
 
-## Construction: the model rises out of the ground with a dust puff.
-static func play_construct(root: Node3D, fp: Vector2) -> void:
+## Construction: the model rises out of the ground with a dust puff. Calls
+## `done` when finished.
+static func play_construct(root: Node3D, fp: Vector2, done: Callable) -> void:
 	var model: Node3D = root.get_node_or_null(^"Model") as Node3D
 	if model == null:
+		done.call()
 		return
 	var h: float = float(root.get_meta(&"height", 3.0))
 	model.position.y = -h * 0.85
@@ -358,6 +434,7 @@ static func play_construct(root: Node3D, fp: Vector2) -> void:
 	tw.set_parallel(true)
 	tw.tween_property(model, ^"position:y", 0.0, 0.75).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(model, ^"scale", Vector3.ONE, 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(done)
 	var dust: GPUParticles3D = make_dust(fp)
 	dust.position.y = 0.3
 	root.add_child(dust)

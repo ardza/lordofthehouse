@@ -1,15 +1,19 @@
 class_name CityBuilder
 extends Node3D
-## Build mode: translucent ghost of the real model at the screen-centre
-## cursor, Grid Snap (2 m grid, 90° steps, flush to nearest road / building
-## edge) or Free-form (smooth position, smooth or 15° rotation), validity
-## (overlap, buildable radius, slope/water, affordability, uniqueness) and
-## wall drag-laying. Placement itself goes through `city.request_place()`.
+## Build mode: translucent ghost of the real prefab at the screen-centre
+## cursor, Grid Snap (1 m grid, 90° steps, flush to the nearest street or
+## neighbour with a narrow gap, front door to the street) or Free-form (smooth
+## position, smooth or 15° rotation), validity (overlap, streets, buildable
+## radius, slope/water, a lane to the street, affordability, uniqueness), the
+## preview of the lane that will be built from the door, and wall
+## drag-laying. Placement itself goes through `city.request_place()`.
 
 signal state_changed
 
-const GRID: float = 2.0
+const GRID: float = 1.0
 const SNAP_REACH: float = 3.0
+const SIDE_GAP: float = 0.8      ## metres between snapped neighbours
+const ROAD_GAP: float = 0.5      ## metres between a snapped front and the street edge
 const MAX_RISE: float = 1.6
 const HOLD_DELAY: float = 0.28
 const FREE_ROT_SPEED: float = 1.8   ## rad/s while L1/R1 held
@@ -17,6 +21,7 @@ const FREE_ROT_SPEED: float = 1.8   ## rad/s while L1/R1 held
 var city: Node   ## the City root (city.gd); typed loosely to avoid a cycle
 var terrain: CityTerrain
 var roads: CityRoads
+var road_mesh: CityRoadMesh
 var cam: CityCamera
 
 var active: bool = false
@@ -41,6 +46,9 @@ var _drag_active: bool = false
 var _drag_anchor: Vector2 = Vector2.ZERO
 var _drag_count: int = 0
 var _last_key: String = ""
+var route: Dictionary = {}       ## planned lane from the ghost's door
+var _route_dirty: bool = false
+var _route_t: float = 0.0
 
 func _ready() -> void:
 	_fp_mat = ShaderMaterial.new()
@@ -64,6 +72,8 @@ func exit() -> void:
 		_ghost.queue_free()
 		_ghost = null
 	_fp_mesh.visible = false
+	if road_mesh != null:
+		road_mesh.hide_preview()
 	state_changed.emit()
 
 func set_def(id: String) -> void:
@@ -72,7 +82,7 @@ func set_def(id: String) -> void:
 	_fp = CityBuildings.footprint_of(_def)
 	if _ghost != null:
 		_ghost.queue_free()
-	_ghost = CityBuildings.make_ghost(_def, String(city.get(&"kit_color")))
+	_ghost = CityBuildings.make_ghost(_def)
 	add_child(_ghost)
 	_ghost_ok = true
 	_last_key = ""
@@ -117,6 +127,11 @@ func _process(delta: float) -> void:
 		if _hold_t > HOLD_DELAY and (Input.is_action_pressed(&"tab_prev") or Input.is_action_pressed(&"tab_next")):
 			_free_rot = wrapf(_free_rot - float(_hold_dir) * FREE_ROT_SPEED * delta, -PI, PI)
 	_compute(false)
+	_route_t -= delta
+	if _route_dirty and _route_t <= 0.0:
+		_route_t = 0.12
+		_validate(true)
+		state_changed.emit()
 	if _drag_active:
 		_drag_step()
 	_update_visuals(delta)
@@ -139,22 +154,19 @@ func _compute(force: bool) -> void:
 	var key: String = "%.2f|%.2f|%.3f|%s|%s" % [p.x, p.y, rot, def_id, str(snap)]
 	if key != _last_key or force:
 		_last_key = key
-		_validate()
+		_validate(force)
 		state_changed.emit()
 
-## Height to seat a building: lowest corner so nothing floats.
+## Height the pad will be levelled to (see CityTerrain.flatten_rect).
 func _base_height(p: Vector2, rot: float) -> float:
-	var lo: float = terrain.height_at(p.x, p.y)
-	for c: Vector2 in corners(p, _fp, rot):
-		lo = minf(lo, terrain.height_at(c.x, c.y))
-	return lo - 0.05
+	return terrain.pad_height(p, _fp, rot)
 
 # ------------------------------------------------------------------ snapping
 func _snap_placement(cursor: Vector2) -> Dictionary:
 	var quarter: float = PI * 0.5 * float(_rot_steps)
 	var best: Dictionary = {"pos": cursor.snapped(Vector2(GRID, GRID)), "rot": quarter, "d": INF}
 	# 1) Flush to the nearest road edge, facing the road.
-	var e: Dictionary = roads.nearest_edge(cursor)
+	var e: Dictionary = roads.nearest_edge(cursor, CityRoads.LANE_W - 0.1)
 	if not e.is_empty() and not is_wall():
 		var half_w: float = float(e["width"]) * 0.5
 		var d_road: float = float(e["dist"])
@@ -170,7 +182,7 @@ func _snap_placement(cursor: Vector2) -> Dictionary:
 			var base_rot: float = atan2(front.x, front.y)
 			var a: Vector2 = roads.nodes[int(e["a"])]
 			var along: float = snappedf((cursor - a).dot(dir), GRID)
-			var p: Vector2 = a + dir * along + nrm * side * (half_w + depth + 0.5)
+			var p: Vector2 = a + dir * along + nrm * side * (half_w + depth + ROAD_GAP)
 			best = {"pos": p, "rot": wrapf(base_rot + quarter, -PI, PI), "d": d_road - half_w - depth}
 	# 2) Flush to the nearest building edge, matching its orientation.
 	var nb: Dictionary = _nearest_building(cursor)
@@ -182,7 +194,7 @@ func _snap_placement(cursor: Vector2) -> Dictionary:
 		var az: Vector2 = Vector2(sin(brot), cos(brot))
 		var local: Vector2 = Vector2((cursor - bc).dot(ax), (cursor - bc).dot(az))
 		var my_half: Vector2 = (_fp if _rot_steps % 2 == 0 else Vector2(_fp.y, _fp.x)) * 0.5
-		var gap: float = 0.6 if not is_wall() else 0.0
+		var gap: float = SIDE_GAP if not is_wall() else 0.0
 		var lx: float = snappedf(local.x, GRID)
 		var lz: float = snappedf(local.y, GRID)
 		var edge_d: float = INF
@@ -259,6 +271,8 @@ func check_at(c: Vector2, rot: float) -> String:
 			continue
 		if rects_overlap(c, _fp - shrink, rot, f["c"] as Vector2, (f["fp"] as Vector2) - shrink, float(f["rot"])):
 			return "Overlaps %s" % String(f["name"])
+	if roads.rect_hits_road(c, _fp, rot):
+		return "Would block a street"
 	if bool(_def.get("unique", false)) and int(city.call(&"count_of", def_id)) > 0:
 		return "Only one %s allowed" % String(_def.get("name", def_id))
 	var cost: Dictionary = _def.get("cost", {}) as Dictionary
@@ -278,9 +292,40 @@ func check_def(id: String, c: Vector2, rot: float) -> String:
 	_fp = saved[2]
 	return r
 
-func _validate() -> void:
-	reason = check_at(Vector2(place_pos.x, place_pos.z), place_rot)
-	valid = reason == ""
+## plan: route the door lane now (A* is throttled while the ghost moves).
+func _validate(plan: bool = true) -> void:
+	var c: Vector2 = Vector2(place_pos.x, place_pos.z)
+	reason = check_at(c, place_rot)
+	if is_wall():
+		route = {}
+	elif plan or route.is_empty():
+		route = plan_lane(c, place_rot) if reason == "" else {}
+		_route_dirty = false
+	else:
+		_route_dirty = true
+	if reason == "" and not is_wall() and not route.is_empty() and not bool(route.get("ok", false)):
+		reason = String(route.get("reason", "No way to a street"))
+	valid = reason == "" and (is_wall() or not _route_dirty)
+	if road_mesh != null and active:
+		if is_wall() or route.is_empty():
+			road_mesh.hide_preview()
+		else:
+			road_mesh.show_preview(route.get("points", PackedVector2Array()) as PackedVector2Array, valid)
+
+## plan_lane() for an arbitrary def (sandbox town layout).
+func plan_def(id: String, c: Vector2, rot: float) -> Dictionary:
+	var saved: Vector2 = _fp
+	_fp = CityBuildings.footprint_of(city.call(&"get_def", id) as Dictionary)
+	var r: Dictionary = plan_lane(c, rot)
+	_fp = saved
+	return r
+
+## The lane this building would get from its door (see CityRoads.plan_route).
+func plan_lane(c: Vector2, rot: float) -> Dictionary:
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	var door: Vector2 = c + az * (_fp.y * 0.5 + 0.15)
+	var porch: Vector2 = c + az * (_fp.y * 0.5 + 1.7)
+	return roads.plan_route(door, porch, -1, c, _fp, rot)
 
 # ------------------------------------------------------------------ visuals
 func _update_visuals(delta: float) -> void:

@@ -403,11 +403,13 @@ func _build_info_card() -> void:
 	v.add_child(_info_prompts)
 	_info.visible = false
 
-func show_info(title: String, body: String, can_demolish: bool) -> void:
+func show_info(title: String, body: String, can_demolish: bool, upgrade_label: String = "") -> void:
 	_info_title.text = title
 	_info_body.text = body
 	for c: Node in _info_prompts.get_children():
 		c.queue_free()
+	if upgrade_label != "":
+		_info_prompts.add_child(_prompt(&"triangle", upgrade_label, 38.0))
 	if can_demolish:
 		_info_prompts.add_child(_prompt(&"square", "Demolish", 38.0))
 	_info_prompts.add_child(_prompt(&"circle", "Close", 38.0))
