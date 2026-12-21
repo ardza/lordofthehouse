@@ -1,0 +1,72 @@
+{
+  "capitals": {
+    "player": {"name": "The Royal Seat", "map_pos": [30, 60]},
+    "rival": {"name": "Blackmere", "map_pos": [75, 30]}
+  },
+  "items": [
+    {
+      "id": "iron_highlands",
+      "name": "The Iron Highlands",
+      "lore": "Cold hills, deep mines, and men who answer to whoever pays in iron.",
+      "specialty": "iron",
+      "specialty_text": "Heavy armour and iron. Men-at-arms cost half the iron.",
+      "map_pos": [50, 20],
+      "start_loyalty": 35, "start_rival_loyalty": 45,
+      "garrison": 46,
+      "garrison_mix": {"levy_spear": 0.4, "men_at_arms": 0.45, "archers": 0.15},
+      "captain": {"name": "Thane Brannoc of the Highlands", "doctrine": "ridge_holder", "skill": 0.55},
+      "loyalty_benefits": {"tariff_gold": 20, "shipment": {"iron": 10}, "auxiliaries": {"men_at_arms": 2}, "backing": 4},
+      "absorption_benefits": {"tax_gold": 40, "produces": {"iron": 30}, "troop_discounts": {"men_at_arms": {"iron": 0.5}}, "radius": 15, "garrison_upkeep": 15},
+      "benefits_text": "Loyal: iron shipments, men-at-arms. Absorbed: iron mines, cheaper heavy armour.",
+      "battle_sites": ["Greyford Crossing", "The Cold Steps", "Brannoc's Cairn"]
+    },
+    {
+      "id": "horse_plains",
+      "name": "The Horse Plains",
+      "lore": "Endless grass, wild horses, and lords who measure wealth in hooves.",
+      "specialty": "cavalry",
+      "specialty_text": "Cavalry and grain. Unlocks knights once absorbed.",
+      "map_pos": [52, 62],
+      "start_loyalty": 50, "start_rival_loyalty": 38,
+      "garrison": 44,
+      "garrison_mix": {"levy_spear": 0.5, "archers": 0.2, "knights": 0.3},
+      "captain": {"name": "Marshal Oswin of the Plains", "doctrine": "flanker", "skill": 0.5},
+      "loyalty_benefits": {"tariff_gold": 15, "shipment": {"food": 40}, "auxiliaries": {"levy_spear": 3}, "backing": 4},
+      "absorption_benefits": {"tax_gold": 35, "produces": {"food": 90}, "unlock_troops": ["knights"], "radius": 15, "garrison_upkeep": 15},
+      "benefits_text": "Loyal: grain shipments, levies. Absorbed: knights, great harvests.",
+      "battle_sites": ["Wending Downs", "The Long Furrow", "Hoofmarch Field"]
+    },
+    {
+      "id": "saltmere_coast",
+      "name": "The Saltmere Coast",
+      "lore": "Harbour towns, salt pans and merchants who bribe the tide.",
+      "specialty": "trade",
+      "specialty_text": "Sea trade and gold. Doubles your trade income once absorbed.",
+      "map_pos": [82, 72],
+      "start_loyalty": 32, "start_rival_loyalty": 50,
+      "garrison": 42,
+      "garrison_mix": {"levy_spear": 0.5, "men_at_arms": 0.2, "archers": 0.3},
+      "captain": {"name": "Harbour-Reeve Calloway", "doctrine": "brawler", "skill": 0.45},
+      "loyalty_benefits": {"tariff_gold": 35, "shipment": {"gold": 10}, "auxiliaries": {"archers": 1}, "backing": 3},
+      "absorption_benefits": {"tax_gold": 70, "produces": {"gold": 30}, "trade_bonus": 0.25, "radius": 15, "garrison_upkeep": 18},
+      "benefits_text": "Loyal: rich tariffs. Absorbed: harbour taxes and better trade.",
+      "battle_sites": ["Saltmere Strand", "The Gull Steps", "Wreckers' Point"]
+    },
+    {
+      "id": "greywood",
+      "name": "The Greywood",
+      "lore": "Old trees, older ruins. Woodsmen say the stones hum on still nights.",
+      "specialty": "lumber",
+      "specialty_text": "Lumber and archers. Archers cost less once absorbed.",
+      "map_pos": [18, 30],
+      "start_loyalty": 55, "start_rival_loyalty": 25,
+      "garrison": 40,
+      "garrison_mix": {"levy_spear": 0.4, "archers": 0.6},
+      "captain": {"name": "Warden Ailith of the Greywood", "doctrine": "tactician", "skill": 0.55},
+      "loyalty_benefits": {"tariff_gold": 10, "shipment": {"lumber": 30}, "auxiliaries": {"archers": 2}, "backing": 4},
+      "absorption_benefits": {"tax_gold": 30, "produces": {"lumber": 60}, "troop_discounts": {"archers": {"gold": 0.4}}, "radius": 15, "garrison_upkeep": 12},
+      "benefits_text": "Loyal: timber, archers. Absorbed: great lumber yards, cheap bowmen.",
+      "battle_sites": ["The Hollow Oaks", "Ruin of Saint Wend", "Ashpole Ride"]
+    }
+  ]
+}

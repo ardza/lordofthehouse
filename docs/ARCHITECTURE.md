@@ -160,3 +160,41 @@ docs/            this file
 - No `print()` spam in shipped code paths; use `push_warning` for real problems.
 - No untyped declarations. No `get_node("../../..")` chains across scenes — use
   `%UniqueName` inside a scene and EventBus/Game across scenes.
+
+## Game API additions
+
+Owned by Simulation. The contract methods in `autoload/game.gd` are unchanged; these are extras.
+Logic lives in `sim/` (`SimCampaign` state hub + `SimSetup`, `SimEconomy`, `SimCourt`,
+`SimPetitions`, `SimRealm`, `SimWar`, `SimTime`, `SimSave`, `SimDefs`). Signals are queued by
+the sim and flushed to `EventBus` by `Game` after every call.
+
+| Method | Returns / notes |
+|---|---|
+| `can_place_building(def_id, pos, rot_y=0)` | `{ok, reason}`: same checks as `place_building` (unique, radius, overlap, cost). Use to tint the ghost. |
+| `get_army()` | `[{troop_id, name, role, count, model}]` raised troops (counts are individual soldiers). |
+| `get_recruit_options()` | `[{troop_id, name, cost{gold,iron,manpower}, cost_text, unlocked, reason}]` with discounts applied. |
+| `recruit(troop_id, count)` / `dismiss_troops(troop_id, count)` | `{ok, message}`. Recruits leave the workforce (production drops); dismissed men return to it. |
+| `set_field_general(char_id)` / `get_field_general()` | Who leads the next battle (`""` = Marshal, else any free general, else the ruler). |
+| `get_capitals()` | `{"player": {id:"capital", name, map_pos:Vector2}, "rival": {id:"rival_capital", name, map_pos, defeated}}` |
+| `province_action("rival_capital", &"attack")` | Besiege Blackmere (needs 40 soldiers). Winning = `is_victory()`. |
+| `get_crisis()` | `{id, name, lines, active, days_left}` of the randomised opening crisis. |
+| `get_log()` | Last 40 notifications `[{day, text, kind}]`. |
+| `is_victory()` | True once the rival capital has fallen (campaign continues). |
+| `quick_resolve_battle(setup)` | Auto-resolve: returns a §6 `result` (not applied). Useful for an "auto-resolve" button. |
+| `clear_campaign()` | Drops the current campaign (main menu). |
+| `battle_requests_enabled` (var) | Tests set `false`: no `battle_requested` emitted; rival attacks auto-resolve; the setup is kept in `last_battle_setup`. |
+| `sim()` | The `SimCampaign` (tests only). |
+
+`SaveSystem` additions: `restore(slot)` (load without changing scene), `read_slot(slot)`, `save_dir` (tests redirect it), `last_autosave_reason`.
+
+**Extra keys in contract dictionaries** (additive, safe to ignore):
+- Battle `setup`: `"kind"` (`"province"|"capital"|"rival_capital"`), `"modifiers"` (`"walls"`, `"no_walls"`, `"garrison"`, `"traitor_gates"`), `"traitor_gates": bool` (a traitor opened a postern; show it), and per side `"troop_models": {troop_id: CharacterVisual model id}` (rival levies/men-at-arms use `"barbarian"`). Each side holds 40–80 soldiers; small armies are padded with `levy_spear` militia, big ones are trimmed.
+- Battle `result`: losses are per `troop_id` in soldiers. Pass `province_id` back unchanged (`"capital"` / `"rival_capital"` too).
+- Character view: `side` (`"player"|"rival"`), `trait_names`, `has_secret`, `ambition_text` (only once the secret is known), `plotting` (a known active plot), `bio`, `titles`, `friends`, `rivals`, `ransom_value`. `portrait` is a CharacterVisual model id (`knight`, `rogue`, `rogue_hooded`, `mage`, `barbarian`). Roles also include `"rival_lord"`.
+- Province view: `lore`, `benefits_text`, `warden_name`, `protected`, `bandits`, `loyal` (pays you tariffs), `status_text`.
+- Petition view: `major` (autosaves before resolving).
+- `get_population()` also has `jobs` and `manpower`. `get_rival()` also has `aggression`, `claimant_name`, `lore`, `sigil`, `seat`, `defeated`.
+
+**Data notes for other engineers**: building `model` paths contain `{color}` (blue/red/green/yellow); also `model_scale` (3.0), optional `model_variants` and `decor` (house, farm), `removable: false` on the keep. `data/crises.json` lists the opening crises. Tutorial hints emitted by the sim: `first_realm` (new campaign), `throne_room` (first petition), `province_loyalty`, `council`, `edicts` (months 1–3), `dispatch_general` (first battle setup). Scenes emit `first_city`, `build_snap`, `battle_camera` themselves.
+
+**Time**: `Game.advance_days()` emits `day_passed` each day and `month_passed` every 30 days. Seasons are 90 days; a year is 360.

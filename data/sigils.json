@@ -1,0 +1,14 @@
+{
+  "items": [
+    {"id": "stag", "name": "The Stag"},
+    {"id": "wolf", "name": "The Wolf"},
+    {"id": "tower", "name": "The Tower"},
+    {"id": "crown", "name": "The Crown"},
+    {"id": "raven", "name": "The Raven"},
+    {"id": "sun", "name": "The Sun"},
+    {"id": "boar", "name": "The Boar"},
+    {"id": "rose", "name": "The Rose"},
+    {"id": "key", "name": "The Key"},
+    {"id": "tree", "name": "The Tree"}
+  ]
+}

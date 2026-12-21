@@ -1,0 +1,24 @@
+{
+  "items": [
+    {"id": "ridge_holder", "name": "Ridge Holder",
+     "style_text": "Takes the high ground, digs in, and lets the enemy climb to him.",
+     "flaw_text": "Slow to seize a chance. Can be starved out or outflanked.",
+     "aggression": 0.2, "flank_bias": 0.15, "ranged_patience": 0.7, "hold_high_ground": 0.95, "discipline": 0.85, "rout_threshold_mod": -0.1,
+     "preferred_formation": "shield_wall"},
+    {"id": "flanker", "name": "Flanker",
+     "style_text": "Pins the centre and sends his wings wide to strike the rear.",
+     "flaw_text": "Thins his centre. A hard push through the middle can break him.",
+     "aggression": 0.65, "flank_bias": 0.9, "ranged_patience": 0.35, "hold_high_ground": 0.3, "discipline": 0.65, "rout_threshold_mod": 0.0,
+     "preferred_formation": "wedge"},
+    {"id": "tactician", "name": "Tactician",
+     "style_text": "Fights from treelines and dead ground. Volleys first, steel only when you are worn.",
+     "flaw_text": "Hates melee. Fast cavalry that closes the distance unsettles him.",
+     "aggression": 0.3, "flank_bias": 0.45, "ranged_patience": 0.95, "hold_high_ground": 0.6, "discipline": 0.75, "rout_threshold_mod": 0.05,
+     "preferred_formation": "skirmish"},
+    {"id": "brawler", "name": "Brawler",
+     "style_text": "Charges straight in. Hits like a falling tower.",
+     "flaw_text": "Poor discipline. Feints and ambushes drag his men out of line.",
+     "aggression": 0.95, "flank_bias": 0.1, "ranged_patience": 0.1, "hold_high_ground": 0.1, "discipline": 0.35, "rout_threshold_mod": 0.1,
+     "melee_bonus": 0.2, "preferred_formation": "line"}
+  ]
+}
