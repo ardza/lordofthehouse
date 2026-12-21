@@ -1,0 +1,68 @@
+{
+  "items": [
+    {
+      "id": "player",
+      "template": true,
+      "active": true,
+      "name": "House Varn",
+      "seat": "Varnhold",
+      "colors": {"primary": "#2f4f8a", "secondary": "#d8c48a"},
+      "sigil": "stag",
+      "lore": "A lesser house that kept its oaths when greater ones sold theirs.",
+      "troop_models": {}
+    },
+    {
+      "id": "morcant",
+      "active": true,
+      "rival": true,
+      "name": "House Morcant",
+      "seat": "Blackmere",
+      "sigil": "raven",
+      "colors": {"primary": "#7a1f24", "secondary": "#1c1a1a"},
+      "motto": "We Remember.",
+      "lore": [
+        "Lords of Blackmere since the drowning of the old abbey.",
+        "Their grandmother wore the crown for nine days. They never forgot it.",
+        "They pay in silver, and they collect in blood."
+      ],
+      "claimant_id": "edric_morcant",
+      "general_id": "hagen_morcant",
+      "capital_name": "Blackmere",
+      "capital_map_pos": [75, 30],
+      "troop_models": {"levy_spear": "barbarian", "men_at_arms": "barbarian"},
+      "start_army": {"levy_spear": 30, "men_at_arms": 18, "archers": 12, "knights": 6},
+      "start_treasury": 400,
+      "start_aggression": 30
+    },
+    {
+      "id": "aldermere",
+      "active": false,
+      "name": "House Aldermere",
+      "seat": "Gullhaven",
+      "sigil": "key",
+      "colors": {"primary": "#1f5f63", "secondary": "#e3dcc2"},
+      "lore": ["Sea lords who lend the crown ships and charge it interest.", "Loyal to the tide, and to whoever owns the harbour."],
+      "troop_models": {}
+    },
+    {
+      "id": "caddoc",
+      "active": false,
+      "name": "House Caddoc",
+      "seat": "Hollowcrag",
+      "sigil": "boar",
+      "colors": {"primary": "#5a4632", "secondary": "#c9a14a"},
+      "lore": ["Mountain clans who bend the knee only when it is cold enough.", "They count wealth in cattle and grudges."],
+      "troop_models": {"levy_spear": "barbarian"}
+    },
+    {
+      "id": "sabine",
+      "active": false,
+      "name": "House Sabine",
+      "seat": "Rosewater",
+      "sigil": "rose",
+      "colors": {"primary": "#8a3a5c", "secondary": "#efe6d2"},
+      "lore": ["River merchant-princes. Their poisoners have better manners than most knights.", "They have never lost a war, mostly by never fighting one."],
+      "troop_models": {}
+    }
+  ]
+}

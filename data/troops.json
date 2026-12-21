@@ -1,0 +1,25 @@
+{
+  "items": [
+    {"id": "levy_spear", "name": "Levy Spearmen", "role": "infantry", "model": "rogue_hooded",
+     "desc": "Farmers with sharp sticks. Brave in numbers, briefly.",
+     "hp": 80, "attack": 8, "defense": 7, "range": 2.2, "speed": 4.5, "morale": 45,
+     "cost": {"gold": 4, "iron": 0, "manpower": 1}, "upkeep_gold": 0.25,
+     "formations": ["shield_wall", "line"]},
+    {"id": "men_at_arms", "name": "Men-at-Arms", "role": "infantry", "model": "knight",
+     "desc": "Paid professionals in mail. The spine of any army.",
+     "hp": 120, "attack": 14, "defense": 14, "range": 2.0, "speed": 4.0, "morale": 70,
+     "cost": {"gold": 12, "iron": 4, "manpower": 1}, "upkeep_gold": 0.6,
+     "formations": ["shield_wall", "line", "wedge"]},
+    {"id": "archers", "name": "Archers", "role": "ranged", "model": "rogue",
+     "desc": "Yew bows, leather jerkins, low opinions of knights.",
+     "hp": 70, "attack": 10, "defense": 5, "range": 45, "speed": 4.8, "morale": 50,
+     "cost": {"gold": 8, "iron": 1, "manpower": 1}, "upkeep_gold": 0.4,
+     "formations": ["line", "skirmish"]},
+    {"id": "knights", "name": "Knights", "role": "shock", "model": "knight",
+     "desc": "Lances, warhorses and a firm belief in their own legend.",
+     "hp": 160, "attack": 20, "defense": 16, "range": 2.5, "speed": 8.0, "morale": 85,
+     "cost": {"gold": 30, "iron": 8, "manpower": 1}, "upkeep_gold": 1.5,
+     "requires_province": "horse_plains",
+     "formations": ["wedge", "line"]}
+  ]
+}

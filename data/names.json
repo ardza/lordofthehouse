@@ -1,0 +1,12 @@
+{
+  "house_parts": {
+    "prefix": ["Ash", "Black", "Grey", "Hollow", "Iron", "Raven", "Stone", "Thorn", "Wolf", "Wyn", "Mar", "Hart", "Brack", "Oak", "Fen", "Gold", "Red", "Wex", "Dun", "Ald"],
+    "suffix": ["ford", "wood", "mere", "crest", "holt", "ley", "wick", "moor", "brook", "vale", "ridge", "hollow", "stead", "worth", "combe", "mont", "ton", "ham"]
+  },
+  "house_whole": ["House Varn", "House Corwin", "House Lisle", "House Ravel", "House Strand", "House Aubrey", "House Kestrel", "House Harlow", "House Pell", "House Tarrant"],
+  "first_names_male": ["Aldous", "Bram", "Cuthbert", "Edmund", "Geoffrey", "Hugh", "Ivo", "Lambert", "Osric", "Piers", "Ranulf", "Roger", "Simon", "Tristan", "Walter", "Warin", "Alard", "Baldwin", "Conrad", "Everard"],
+  "first_names_female": ["Adela", "Beatrice", "Cecily", "Edith", "Emma", "Gisela", "Hawise", "Isabel", "Joan", "Margery", "Matilda", "Petronel", "Sibyl", "Agnes", "Alys", "Eleanor"],
+  "epithets": ["the Bold", "the Just", "the Grim", "the Pious", "the Unready", "the Patient", "the Lean", "Ironhand", "the Cautious", "the Lame", "Longshanks", "the Quiet", "the Fair", "the Wolf"],
+  "ruler_titles": {"male": "Lord", "female": "Lady"},
+  "heir_titles": {"male": "Young Lord", "female": "Young Lady"}
+}

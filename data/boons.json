@@ -1,0 +1,47 @@
+{
+  "items": [
+    {
+      "id": "coin_charter",
+      "name": "The Coin Charter",
+      "desc": "Your grandfather lent the old king money. The debt was never repaid. The favours were.",
+      "effects_text": "+250 gold at start. +25% trade and tariff income.",
+      "start_resources": {"gold": 650, "lumber": 260, "stone": 160, "food": 220, "iron": 30},
+      "trade_mult": 1.25,
+      "factions": {"merchants": 12, "nobles": 3}
+    },
+    {
+      "id": "iron_oath",
+      "name": "The Iron Oath",
+      "desc": "Old soldiers swore to your father. They have not yet been told he is dead.",
+      "effects_text": "Starts with Ser Gareth Holloway, veteran Marshal. Iron and recruits cost 25% less.",
+      "start_resources": {"gold": 400, "lumber": 260, "stone": 160, "food": 220, "iron": 80},
+      "recruit_discount": 0.25,
+      "bonus_character": "gareth_holloway",
+      "bonus_seat": "marshal",
+      "bonus_army": {"men_at_arms": 10, "knights": 4},
+      "factions": {"army": 15}
+    },
+    {
+      "id": "hearth_harvest",
+      "name": "Hearth and Harvest",
+      "desc": "Your lands are fat, your granaries full, and your peasants suspiciously cheerful.",
+      "effects_text": "Extra food, lumber and stone. +20% farm, mill and quarry output. Commoners love you.",
+      "start_resources": {"gold": 400, "lumber": 380, "stone": 260, "food": 420, "iron": 30},
+      "production_mult": {"food": 1.2, "lumber": 1.2, "stone": 1.2},
+      "factions": {"commoners": 15}
+    },
+    {
+      "id": "shadows_whispers",
+      "name": "Shadows and Whispers",
+      "desc": "You know which lords cheat at dice, and which cheat at marriage. So do they.",
+      "effects_text": "Starts with Silas Crane, elite Spymaster. Provinces start friendlier; envoys cost less.",
+      "start_resources": {"gold": 420, "lumber": 260, "stone": 160, "food": 220, "iron": 30},
+      "bonus_character": "silas_crane",
+      "bonus_seat": "spymaster",
+      "province_loyalty_bonus": 10,
+      "envoy_discount": 0.5,
+      "start_secrets_known": 1,
+      "factions": {"nobles": 5}
+    }
+  ]
+}

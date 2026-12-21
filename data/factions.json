@@ -1,0 +1,14 @@
+{
+  "items": [
+    {"id": "nobles", "name": "Nobles", "baseline": 50, "desc": "Old blood, old land, old grievances.",
+     "moods": ["They sharpen knives and quills.", "They mutter in their halls.", "They bow, and watch.", "They toast your name.", "They would ride to hell for you."]},
+    {"id": "commoners", "name": "Commoners", "baseline": 50, "desc": "They plough, pay and occasionally riot.",
+     "moods": ["Pitchforks are being sharpened.", "Bread is short and tempers shorter.", "They grumble, and work.", "They sing in the fields.", "They name their children after you."]},
+    {"id": "merchants", "name": "Merchants", "baseline": 50, "desc": "Loyal to coin. You are, at present, coin.",
+     "moods": ["Their coffers have quietly left town.", "Prices rise. So do complaints.", "They trade, and keep ledgers.", "They lend freely, at a fair rate.", "They would mint your face on gold."]},
+    {"id": "clergy", "name": "Clergy", "baseline": 50, "desc": "They speak for heaven, and charge for it.",
+     "moods": ["Sermons name you a tyrant.", "The bells ring slow and sour.", "They pray for you, with caveats.", "They bless your banners.", "They call you heaven's own hand."]},
+    {"id": "army", "name": "Army", "baseline": 50, "desc": "Steel that obeys. Usually.", 
+     "moods": ["Officers meet at night.", "Pay is late and boots are thin.", "They drill and they grumble.", "They cheer when you ride past.", "They would storm hell's gate."]}
+  ]
+}

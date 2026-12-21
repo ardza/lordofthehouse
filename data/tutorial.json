@@ -1,0 +1,11 @@
+{
+  "first_realm": {"title": "Your Realm", "lines": ["Four provinces lie between you and House Morcant.", "Win their loyalty, or take them by the sword.", "D-pad sets the speed of time. Options pauses."]},
+  "first_city": {"title": "Your Capital", "lines": ["Build houses for people, farms to feed them.", "Workers fill jobs; idle men can be raised as soldiers.", "Watch food, fun and order at the top."]},
+  "build_snap": {"title": "Placing Buildings", "lines": ["Square toggles Grid Snap and Free-form.", "L1 and R1 rotate. Cross places, Circle cancels."]},
+  "council": {"title": "The Royal Council", "lines": ["Four seats: Marshal, Coin, Spymaster, Steward.", "Skill helps. Loyalty matters more.", "Every judgement you pass is watched by the factions."]},
+  "province_loyalty": {"title": "Loyalty and Absorption", "lines": ["Loyal provinces pay tariffs and send men.", "At 75 loyalty you may absorb one: full taxes, but upkeep.", "Morcant notices every province you take."]},
+  "dispatch_general": {"title": "Your Generals", "lines": ["Each general fights in his own style.", "Choose one whose doctrine suits the ground.", "A general's death is a hole in your court."]},
+  "throne_room": {"title": "The Throne Room", "lines": ["Petitioners bring problems, large and absurd.", "Every choice pleases someone and angers someone else."]},
+  "edicts": {"title": "Edicts", "lines": ["Edicts shape the realm every month.", "Each has a price. Read it before you seal it."]},
+  "battle_camera": {"title": "Command the Field", "lines": ["Left stick moves the view; right stick turns it.", "Select a company and give it ground to take.", "Keep your general alive. The men watch him."]}
+}

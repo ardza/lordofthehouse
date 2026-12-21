@@ -1,0 +1,22 @@
+{
+  "items": [
+    {"id": "veteran", "name": "Veteran", "desc": "Has seen thirty winters of war.", "skill_mod": 0.1, "loyalty_drift": 0.0, "ambition_drift": 0.0},
+    {"id": "stubborn", "name": "Stubborn", "desc": "Changes his mind as often as his boots.", "skill_mod": 0.0, "loyalty_drift": 0.0, "ambition_drift": 0.0, "reaction_mult": 1.3},
+    {"id": "greedy", "name": "Greedy", "desc": "A purse with legs.", "skill_mod": 0.0, "loyalty_drift": -0.5, "ambition_drift": 0.5, "embezzles": 0.04},
+    {"id": "shrewd", "name": "Shrewd", "desc": "Can see a swindle coming from three counties away.", "skill_mod": 0.1, "loyalty_drift": 0.0, "ambition_drift": 0.0},
+    {"id": "cunning", "name": "Cunning", "desc": "Smiles at everyone. Trusts no one.", "skill_mod": 0.1, "loyalty_drift": 0.0, "ambition_drift": 0.3},
+    {"id": "discreet", "name": "Discreet", "desc": "Hears everything. Says nothing.", "skill_mod": 0.05, "loyalty_drift": 0.2, "ambition_drift": 0.0},
+    {"id": "pious", "name": "Pious", "desc": "Prays before meals, battles and arguments.", "skill_mod": 0.0, "loyalty_drift": 0.3, "ambition_drift": -0.3, "faction": "clergy"},
+    {"id": "meticulous", "name": "Meticulous", "desc": "Counts the sheep, then counts them again.", "skill_mod": 0.1, "loyalty_drift": 0.0, "ambition_drift": 0.0},
+    {"id": "ambitious", "name": "Ambitious", "desc": "Wants more. Always more.", "skill_mod": 0.05, "loyalty_drift": -0.5, "ambition_drift": 1.5},
+    {"id": "craven", "name": "Craven", "desc": "Brave as a mouse in a cattery.", "skill_mod": -0.1, "loyalty_drift": 0.0, "ambition_drift": -0.5},
+    {"id": "proud", "name": "Proud", "desc": "Would rather die than be seated below the salt.", "skill_mod": 0.0, "loyalty_drift": -0.3, "ambition_drift": 0.5, "reaction_mult": 1.5},
+    {"id": "popular", "name": "Popular", "desc": "The soldiers drink to his health.", "skill_mod": 0.0, "loyalty_drift": 0.0, "ambition_drift": 0.3, "faction": "army"},
+    {"id": "cruel", "name": "Cruel", "desc": "Enjoys the gallows a little too much.", "skill_mod": 0.05, "loyalty_drift": 0.0, "ambition_drift": 0.3},
+    {"id": "honest", "name": "Honest", "desc": "A rare and inconvenient virtue.", "skill_mod": 0.0, "loyalty_drift": 0.5, "ambition_drift": -0.5},
+    {"id": "drunkard", "name": "Drunkard", "desc": "Wise at noon. Useless by vespers.", "skill_mod": -0.1, "loyalty_drift": 0.0, "ambition_drift": -0.2},
+    {"id": "pompous", "name": "Pompous", "desc": "Owns three portraits of himself. Wants a fourth.", "skill_mod": -0.05, "loyalty_drift": -0.2, "ambition_drift": 0.3, "reaction_mult": 1.4},
+    {"id": "loyal", "name": "Steadfast", "desc": "Swore an oath once, and meant it.", "skill_mod": 0.0, "loyalty_drift": 1.0, "ambition_drift": -0.5},
+    {"id": "young", "name": "Young", "desc": "All promise, little sense.", "skill_mod": -0.1, "loyalty_drift": 0.0, "ambition_drift": 0.3}
+  ]
+}

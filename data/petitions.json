@@ -1,0 +1,122 @@
+{
+  "items": [
+    {"id": "goose_dispute", "title": "The Matter of the Goose", "petitioner": "Two Farmers and a Goose", "portrait": "rogue_hooded",
+     "lines": ["Two farmers both claim one goose. The goose has declined to testify.", "They have walked two days to put this before the crown."],
+     "choices": [
+       {"label": "Award it to the elder", "hint": "Commoners approve of tradition",
+        "effects": {"factions": {"commoners": 3}}, "result": ["The elder leaves with the goose. The younger leaves with a grudge."]},
+       {"label": "Split the goose", "hint": "Wisdom, of a kind",
+        "effects": {"factions": {"commoners": -2}, "resources": {"fun": 6}}, "result": ["The court laughs. The goose does not.", "Neither farmer is satisfied, which is how you know it was fair."]},
+       {"label": "Confiscate it for the royal table", "hint": "Food +5. Commoners sneer",
+        "effects": {"resources": {"food": 5}, "factions": {"commoners": -5, "nobles": 1}}, "result": ["The goose is roasted. The story is told in every tavern.", "In it, you are the villain."]}
+     ]},
+    {"id": "dunmore_portrait", "title": "A Portrait for Posterity", "petitioner": "Lord Humphrey Dunmore", "portrait": "mage", "requires_free": "humphrey_dunmore",
+     "lines": ["Lord Dunmore wishes the crown to fund his portrait for the great hall.", "Mounted. Heroic. Considerably slimmer."],
+     "choices": [
+       {"label": "Pay for the portrait", "hint": "-40 gold. Dunmore delighted",
+        "effects": {"resources": {"gold": -40}, "characters": {"humphrey_dunmore": 15}, "factions": {"nobles": 2}}, "result": ["The painter makes him twelve hands tall.", "Dunmore weeps openly at the unveiling."]},
+       {"label": "Refuse politely", "hint": "Dunmore sulks",
+        "effects": {"characters": {"humphrey_dunmore": -8}}, "result": ["Dunmore bows stiffly and leaves.", "He will mention this at every supper for a year."]},
+       {"label": "Hang it in the privy", "hint": "Fun +8. Nobles offended",
+        "effects": {"resources": {"fun": 8}, "characters": {"humphrey_dunmore": -22}, "factions": {"nobles": -4}}, "result": ["The servants call it the most-visited painting in the realm.", "Dunmore has stopped speaking to you."]}
+     ]},
+    {"id": "abbey_roof", "title": "The Leaking Abbey", "petitioner": "Lady Elinor Fairfax", "portrait": "mage",
+     "lines": ["The abbey roof leaks onto the altar. The faithful take it as an omen.", "The abbess asks for sixty gold. She mentions heaven twice."],
+     "choices": [
+       {"label": "Pay for the roof", "hint": "-60 gold. Clergy pleased",
+        "effects": {"resources": {"gold": -60}, "factions": {"clergy": 10}, "characters": {"elinor_fairfax": 6}}, "result": ["The roof is mended. The bells ring your name on feast days."]},
+       {"label": "Send timber, not coin", "hint": "-40 lumber. Clergy content",
+        "effects": {"resources": {"lumber": -40}, "factions": {"clergy": 5}}, "result": ["The monks grumble about splinters, then pray for you anyway."]},
+       {"label": "Suggest they pray harder", "hint": "Clergy angered. Court amused",
+        "effects": {"factions": {"clergy": -10}, "resources": {"fun": 3}, "characters": {"elinor_fairfax": -10}}, "result": ["The abbess goes white, then red.", "Next Sunday's sermon is about proud kings and floods."]}
+     ]},
+    {"id": "poachers_widow", "title": "The Poacher's Widow", "petitioner": "Widow Agnes of Mallow Fen", "portrait": "rogue_hooded",
+     "lines": ["Lord Mallory hanged her husband for taking a hare from his woods.", "She has three children and no bread. She asks for justice."],
+     "choices": [
+       {"label": "Pay her from the treasury", "hint": "-30 gold. Commoners grateful",
+        "effects": {"resources": {"gold": -30}, "factions": {"commoners": 6}, "characters": {"cedric_mallory": -4}}, "result": ["She takes the purse without a word.", "In the fens, they say the crown remembers the small folk."]},
+       {"label": "Uphold Mallory's right", "hint": "Nobles approve. Commoners bitter",
+        "effects": {"factions": {"nobles": 5, "commoners": -7}, "characters": {"cedric_mallory": 8}}, "result": ["Law is law. The widow is shown out.", "Mallory sends you a hare. It feels like a message."]},
+       {"label": "Strip Mallory's forest rights", "hint": "Commoners cheer. Mallory furious",
+        "effects": {"factions": {"nobles": -8, "commoners": 12}, "characters": {"cedric_mallory": -25}, "resources": {"food": 20}}, "result": ["The woods of Mallow Fen are opened to all.", "Mallory leaves court without asking leave."]}
+     ]},
+    {"id": "envoy_in_black", "title": "The Envoy in Black", "petitioner": "A Herald of House Morcant", "portrait": "barbarian", "major": true,
+     "lines": ["Morcant's herald offers a truce for one year.", "The price: you yield your claim on the Saltmere Coast.", "He waits, smiling, with his hand near his knife."],
+     "choices": [
+       {"label": "Accept the truce", "hint": "Peace for now. Saltmere drifts to Morcant",
+        "effects": {"rival_aggression": -35, "rival_loyalty": {"saltmere_coast": 20}, "province_loyalty": {"saltmere_coast": -15}, "factions": {"nobles": -6, "merchants": 4}}, "result": ["The truce is sealed in red wax.", "The Saltmere harbour-reeves take note of who blinked."]},
+       {"label": "Refuse with courtesy", "hint": "Nothing gained, nothing lost",
+        "effects": {"rival_aggression": 5}, "result": ["The herald bows exactly as low as courtesy requires.", "Not an inch lower."]},
+       {"label": "Send back his head", "hint": "Army roars. Morcant will come",
+        "effects": {"rival_aggression": 35, "factions": {"army": 10, "clergy": -8, "nobles": 3}, "resources": {"order": 3}}, "result": ["The head goes back in a salt barrel.", "The army cheers. Somewhere in Blackmere, so does Hagen."]}
+     ]},
+    {"id": "bread_or_blood", "title": "Bread or Blood", "petitioner": "The Bakers' Guild", "portrait": "rogue", "major": true,
+     "lines": ["The grain merchants are hoarding. Bread has tripled in price.", "There are crowds outside the granary doors. Some carry torches."],
+     "choices": [
+       {"label": "Seize the granaries", "hint": "+80 food. Merchants outraged",
+        "effects": {"resources": {"food": 80}, "factions": {"merchants": -15, "commoners": 10}}, "result": ["Soldiers break the granary doors. The bread is handed out.", "The merchants start writing letters. Some to Blackmere."]},
+       {"label": "Let the market decide", "hint": "+30 gold. Commoners suffer",
+        "effects": {"resources": {"gold": 30, "order": -8}, "factions": {"merchants": 8, "commoners": -12}}, "result": ["Bread stays dear. Three warehouses burn that night.", "The guild sends its thanks, in coin."]},
+       {"label": "Hang one hoarder as a lesson", "hint": "+40 food. Fear and order",
+        "effects": {"resources": {"food": 40, "order": 5}, "factions": {"merchants": -8, "commoners": 6, "clergy": -4}}, "result": ["One merchant swings at dawn. By noon, granaries open everywhere.", "Funny how that works."]}
+     ]},
+    {"id": "lights_in_the_mill", "title": "Lights in the Drowned Mill", "petitioner": "Villagers of Saint Wend", "portrait": "rogue_hooded",
+     "lines": ["Pale lights move in the ruined mill below the old abbey.", "The villagers say the drowned monks are counting again."],
+     "choices": [
+       {"label": "Send a priest", "hint": "-10 gold. Clergy pleased",
+        "effects": {"resources": {"gold": -10}, "factions": {"clergy": 5}}, "result": ["The priest blesses the stones. The lights stop.", "He will not say what he saw. He has taken to sleeping with a candle."]},
+       {"label": "Send soldiers", "hint": "They may find something",
+        "effects": {"resources": {"gold": 35, "order": 3}, "factions": {"army": -2}}, "result": ["The soldiers find smugglers, lanterns and a cellar of silver.", "Ghosts, it seems, pay no tariffs."]},
+       {"label": "Leave the dead alone", "hint": "Order slips. Nothing else",
+        "effects": {"resources": {"order": -4}}, "result": ["The lights continue. Fewer people walk that road at night.", "Fewer people walk it by day, either."]}
+     ]},
+    {"id": "chandlers_monopoly", "title": "A Modest Monopoly", "petitioner": "The Guild of Chandlers", "portrait": "rogue",
+     "lines": ["The chandlers ask for the sole right to sell candles in the capital.", "They offer a generous gift. They mention it is generous."],
+     "choices": [
+       {"label": "Grant the monopoly", "hint": "+50 gold. Commoners pay more",
+        "effects": {"resources": {"gold": 50}, "factions": {"merchants": 5, "commoners": -5}}, "result": ["The chandlers bow. Candles double in price by Sunday.", "The clergy, who buy a great many candles, are not amused."]},
+       {"label": "Refuse", "hint": "Merchants mildly annoyed",
+        "effects": {"factions": {"merchants": -4, "commoners": 2}}, "result": ["The chandlers depart, taking their generosity with them."]}
+     ]},
+    {"id": "back_pay", "title": "Soldiers' Back Pay", "petitioner": "A Sergeant of the Guard", "portrait": "knight",
+     "lines": ["The garrison has not been paid in two months.", "The sergeant is polite. The forty men behind him are less so."],
+     "choices": [
+       {"label": "Pay them in full", "hint": "-50 gold. Army loyal",
+        "effects": {"resources": {"gold": -50}, "factions": {"army": 10}}, "result": ["Coin is counted out on the drill yard.", "The men drink to your health, and to theirs."]},
+       {"label": "Promise payment at harvest", "hint": "Army grumbles",
+        "effects": {"factions": {"army": -5}}, "result": ["The sergeant salutes. He does not believe you.", "Neither, frankly, do you."]},
+       {"label": "Flog the spokesman", "hint": "Order +4. Army seethes",
+        "effects": {"factions": {"army": -14}, "resources": {"order": 4}}, "result": ["The sergeant takes twenty lashes without a sound.", "The men watch in silence. They will remember it."]}
+     ]},
+    {"id": "jesters_tongue", "title": "The Jester's Tongue", "petitioner": "{marshal_name}", "portrait": "knight", "requires_seat": "marshal",
+     "lines": ["The court fool called your Marshal a horse in a borrowed helmet.", "The Marshal demands the fool's tongue. The fool demands a better audience."],
+     "choices": [
+       {"label": "Laugh", "hint": "Fun +8. The Marshal is hurt",
+        "effects": {"resources": {"fun": 8}, "characters": {"seat:marshal": -10}}, "result": ["You laugh. The court laughs. The Marshal does not.", "The horse joke is now in three languages."]},
+       {"label": "Banish the fool", "hint": "Marshal pleased. Court duller",
+        "effects": {"resources": {"fun": -6}, "characters": {"seat:marshal": 6}}, "result": ["The fool leaves, juggling. The court has never been so quiet."]},
+       {"label": "Make the fool apologise in verse", "hint": "Fun +4. Honour roughly intact",
+        "effects": {"resources": {"fun": 4}, "characters": {"seat:marshal": 1}}, "result": ["The apology rhymes 'Marshal' with 'partial'.", "Everyone agrees it could have been worse."]}
+     ]},
+    {"id": "bandit_ransom", "title": "The Bandit's Letter", "petitioner": "A Greywood Woodward", "portrait": "rogue",
+     "lines": ["A bandit lord holds a cartload of your timber in the Greywood.", "He offers it back. For a fee, and a pardon."],
+     "choices": [
+       {"label": "Pay and pardon him", "hint": "-40 gold, +60 lumber",
+        "effects": {"resources": {"gold": -40, "lumber": 60}, "factions": {"nobles": -3}, "province_loyalty": {"greywood": -3}}, "result": ["The timber returns. So, next season, will the bandit."]},
+       {"label": "Send riders to hang him", "hint": "Army +3. Greywood grateful",
+        "effects": {"factions": {"army": 3}, "province_loyalty": {"greywood": 8}, "population": -2}, "result": ["Two riders do not come back. The bandit does not either.", "The woodsmen leave a gift of venison at your gate."]},
+       {"label": "Offer him a commission", "hint": "Gain 8 archers. Nobles scandalised",
+        "effects": {"army": {"archers": 8}, "factions": {"nobles": -6, "army": -2}}, "result": ["The bandit swears an oath. He even spells your name right.", "The nobles count their spoons."]}
+     ]},
+    {"id": "noble_wedding", "title": "A Wedding Without Leave", "petitioner": "Lady Rowena Beauclerc", "portrait": "rogue_hooded", "major": true, "requires_free": "rowena_beauclerc",
+     "lines": ["Lady Rowena has married her son to a Morcant cousin. Without asking.", "She says it binds the houses. Your council says it binds her to Blackmere."],
+     "choices": [
+       {"label": "Bless the match", "hint": "Rowena grateful. Rival less hostile",
+        "effects": {"characters": {"rowena_beauclerc": 15}, "rival_aggression": -10, "factions": {"nobles": -3}}, "result": ["You send a silver cup. Rowena sends a very warm letter.", "Whose side the grandchildren take is a question for later."]},
+       {"label": "Annul it", "hint": "Clergy and nobles approve. Rowena seethes",
+        "effects": {"characters": {"rowena_beauclerc": -25}, "factions": {"clergy": 6, "nobles": 4}, "rival_aggression": 8}, "result": ["The bishop annuls the match with relish.", "Rowena smiles at you across the hall. It is not a nice smile."]},
+       {"label": "Fine her a year's rents", "hint": "+90 gold. Rowena humiliated",
+        "effects": {"resources": {"gold": 90}, "characters": {"rowena_beauclerc": -15}, "factions": {"nobles": -5}}, "result": ["Rowena pays in full, in coin still warm from Blackmere."]}
+     ]}
+  ]
+}
