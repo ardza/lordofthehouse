@@ -30,18 +30,18 @@ const OMENS: Array[String] = [
 	"A raven drops a ring at your feet. It is not one of yours.",
 ]
 const ADVICE: Dictionary = {
-	"marshal": ["'%s', Majesty. Soldiers respect a firm hand. Eventually, so do petitioners.",
-		"'%s'. I have buried men for less. Let us not bury more.",
-		"'%s'. Decide quickly. Indecision is a wound that festers."],
-	"coin": ["'%s'. It is the cheapest answer, and cheap answers are usually right.",
-		"'%s', Majesty. The treasury has feelings too.",
-		"'%s'. I have done the sums. Twice. Once for you, once for me."],
-	"spymaster": ["'%s'. Whatever you decide, I will learn who complains.",
-		"'%s'. Quietly, Majesty. Quiet rulings have long memories.",
-		"'%s'. The petitioner's friends are watching. So am I."],
-	"steward": ["'%s'. The granaries and the ledgers both prefer it.",
-		"'%s'. Think of the harvest, Majesty. I always do.",
-		"'%s'. The people will remember bread longer than speeches."],
+	"marshal": ["%s, Majesty. Soldiers respect a firm hand. Eventually, so do petitioners.",
+		"%s. I have buried men for less. Let us not bury more.",
+		"%s. Decide quickly. Indecision is a wound that festers."],
+	"coin": ["%s. It is the cheapest answer, and cheap answers are usually right.",
+		"%s, Majesty. The treasury has feelings too.",
+		"%s. I have done the sums. Twice. Once for you, once for me."],
+	"spymaster": ["%s. Whatever you decide, I will learn who complains.",
+		"%s. Quietly, Majesty. Quiet rulings have long memories.",
+		"%s. The petitioner's friends are watching. So am I."],
+	"steward": ["%s. The granaries and the ledgers both prefer it.",
+		"%s. Think of the harvest, Majesty. I always do.",
+		"%s. The people will remember bread longer than speeches."],
 }
 
 static func st(c: SimCampaign) -> Dictionary:
@@ -55,6 +55,29 @@ static func chronicle(c: SimCampaign, text: String) -> void:
 	ch.append({"day": c.day(), "text": text})
 	while ch.size() > 80:
 		ch.pop_front()
+
+## Text with petition tokens filled ({house}, {ruler}...) plus the letter's own vars ({lord}, {castle}...).
+static func _t(c: SimCampaign, it: Dictionary, text: String) -> String:
+	var out: String = c.fmt(text)
+	var vars: Dictionary = it.get("vars", {})
+	for k: Variant in vars:
+		out = out.replace("{%s}" % String(k), String(vars[k]))
+	return out
+
+## Effects with the letter's vars substituted (e.g. "characters": {"{lord_a_id}": 5}).
+static func _fx(it: Dictionary, fx: Dictionary) -> Dictionary:
+	var vars: Dictionary = it.get("vars", {})
+	if vars.is_empty() or fx.is_empty():
+		return fx
+	var txt: String = JSON.stringify(fx)
+	for k: Variant in vars:
+		txt = txt.replace("{%s}" % String(k), String(vars[k]))
+	var parsed: Variant = JSON.parse_string(txt)
+	return parsed if parsed is Dictionary else fx
+
+static func drop(c: SimCampaign, id: String) -> void:
+	_remove(c, id)
+	c.emit("petition_resolved", [id, -2])
 
 static func has_flag(c: SimCampaign, f: String) -> bool:
 	return (st(c)["flags"] as Array).has(f)
@@ -112,6 +135,12 @@ static func _eligible(c: SimCampaign, d: Dictionary) -> bool:
 	for f: Variant in req.get("flags", []):
 		if not has_flag(c, String(f)):
 			return false
+	if bool(d.get("dynamic", false)):
+		return false   # only raised by the sim (castle names, feuds)
+	if req.has("shanties") and SimEconomy.shanties(c)["severity"] < float(req["shanties"]):
+		return false
+	if req.has("fiefs") and SimLand.fief_ids(c).size() < int(req["fiefs"]):
+		return false
 	var anyf: Array = req.get("any_flags", [])
 	if not anyf.is_empty():
 		var ok: bool = false
@@ -131,9 +160,11 @@ static func daily(c: SimCampaign) -> void:
 	var court: Dictionary = st(c)
 	if c.day() % WIT_EVERY_DAYS == 0:
 		add_wit(c, 1.0)
-	# Expiry
+	# Letters riding to a travelling King; expiry
 	for it: Variant in (court["docket"] as Array).duplicate():
 		var itd: Dictionary = it
+		if String(itd["status"]) == "en_route" and c.day() >= int(itd.get("reaches", 0)):
+			deliver_letter(c, String(itd["id"]))
 		if int(itd["deadline"]) <= c.day():
 			_rot(c, itd)
 	# Arrival
@@ -169,7 +200,8 @@ static func daily(c: SimCampaign) -> void:
 	add_letter(c, String(c.pick(pick_from)))
 
 ## Puts a sealed letter for petition `pid` on the docket. Returns its docket id.
-static func add_letter(c: SimCampaign, pid: String) -> String:
+## vars fill {tokens} in the letter's text and effects (dynamic letters).
+static func add_letter(c: SimCampaign, pid: String, vars: Dictionary = {}) -> String:
 	var court: Dictionary = st(c)
 	var seen: Array = court["seen"]
 	var d: Dictionary = c.defs.ref("petitions", pid)
@@ -180,29 +212,46 @@ static func add_letter(c: SimCampaign, pid: String) -> String:
 	var urgency: String = String(d.get("urgency", "normal"))
 	var days: int = int(d.get("deadline_days", URGENCY_DAYS.get(urgency, 30)))
 	var it: Dictionary = {"id": "d%d" % n, "petition_id": pid, "arrived": c.day(), "deadline": c.day() + days,
-		"urgency": urgency, "status": "new", "deferred": false}
+		"urgency": urgency, "status": "new", "deferred": false, "vars": vars.duplicate(), "reaches": 0}
 	(court["docket"] as Array).append(it)
 	if not seen.has(pid):
 		seen.append(pid)
-	c.emit("petition_arrived", [String(it["id"])])
-	c.notify("A sealed letter arrives: %s." % c.fmt(String(d.get("title", ""))), "info")
-	c.hint("throne_room")
+	var delay: int = SimArmies.letter_delay(c)
+	if delay > 0:
+		# The King is on progress: the letter must ride to him first.
+		it["status"] = "en_route"
+		it["reaches"] = c.day() + delay
+		return String(it["id"])
+	_announce(c, it)
 	return String(it["id"])
+
+static func _announce(c: SimCampaign, it: Dictionary) -> void:
+	c.emit("petition_arrived", [String(it["id"])])
+	c.notify("A sealed letter arrives: %s." % _t(c, it, String(pdef(c, it).get("title", ""))), "info")
+	c.hint("throne_room")
+
+static func deliver_letter(c: SimCampaign, id: String) -> void:
+	var it: Dictionary = item(c, id)
+	if it.is_empty() or String(it["status"]) != "en_route":
+		return
+	it["status"] = "new"
+	_announce(c, it)
 
 static func _rot(c: SimCampaign, it: Dictionary) -> void:
 	var d: Dictionary = pdef(c, it)
 	var rot: Dictionary = d.get("rot", {})
-	SimPetitions.apply_effects(c, rot.get("effects", {}))
+	SimPetitions.apply_effects(c, _fx(it, rot.get("effects", {})))
 	_add_flags(c, rot.get("flags", []))
 	_remove(c, String(it["id"]))
+	SimLand.on_letter(c, it, -1)
 	_mark_resolved(c, String(it["petition_id"]))
 	SimEpithets.bump(c, "neglect")
 	if String(it.get("urgency", "")) == "urgent":
 		SimEpithets.bump(c, "emergencies")
 	var lines: Array = rot.get("result", [])
 	var first: String = String(lines[0]) if not lines.is_empty() else "The matter rots."
-	c.notify("Left to rot, %s: %s" % [c.fmt(String(d.get("title", ""))), first], "bad")
-	chronicle(c, "Let '%s' rot. %s" % [c.fmt(String(d.get("title", ""))), first])
+	c.notify("Left to rot, %s: %s" % [_t(c, it, String(d.get("title", ""))), first], "bad")
+	chronicle(c, "Let '%s' rot. %s" % [_t(c, it, String(d.get("title", ""))), first])
 	c.emit("petition_resolved", [String(it["id"]), -1])
 	c.emit("resources_changed")
 	c.emit("factions_changed")
@@ -225,15 +274,17 @@ static func docket_view(c: SimCampaign) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for it: Variant in st(c)["docket"]:
 		var itd: Dictionary = it
+		if String(itd["status"]) == "en_route":
+			continue
 		var d: Dictionary = pdef(c, itd)
 		out.append({"id": String(itd["id"]), "petition_id": String(itd["petition_id"]),
-			"title": c.fmt(String(d.get("title", ""))), "from": c.fmt(String(d.get("from", ""))),
+			"title": _t(c, itd, String(d.get("title", ""))), "from": _t(c, itd, String(d.get("from", ""))),
 			"seal": String(d.get("seal", "")), "seal_name": _seal_name(c, String(d.get("seal", ""))),
 			"urgency": String(itd["urgency"]), "days_left": maxi(0, int(itd["deadline"]) - c.day()),
-			"summary": c.fmt(String(d.get("summary", ""))), "status": String(itd["status"]),
+			"summary": _t(c, itd, String(d.get("summary", ""))), "status": String(itd["status"]),
 			"major": bool(d.get("major", false)), "echo": bool(d.get("echo", false)),
 			"portrait": String(d.get("portrait", "rogue_hooded")),
-			"sender": c.fmt(String(d.get("from", ""))), "seal_id": String(d.get("seal", "")),
+			"sender": _t(c, itd, String(d.get("from", ""))), "seal_id": String(d.get("seal", "")),
 			"faction": _seal_faction(String(d.get("seal", ""))), "house_id": _seal_house(String(d.get("seal", ""))),
 			"seal_colors": _seal_colors(c, String(d.get("seal", ""))), "delegates": _delegates(c, itd)})
 		out[out.size() - 1]["seal"] = _seal_colors(c, String(d.get("seal", "")))
@@ -345,7 +396,7 @@ static func advice(c: SimCampaign, d: Dictionary, seat: String, cid: String) -> 
 		var plot_known: bool = bool((ch.get("plot", {}) as Dictionary).get("known", false))
 		if plot_known or spy >= 0.6:
 			motive_text = "%s's loyalty is in doubt. This advice may be poison." % String(ch["name"])
-	var lines: Array = ADVICE.get(seat, ["'%s'."])
+	var lines: Array = ADVICE.get(seat, ["%s."])
 	var idx: int = absi(hash(String(d.get("id", "")) + seat)) % lines.size()
 	var label: String = String((vs[backs] as Dictionary)["label"]) if not vs.is_empty() else "As you will"
 	return {"backs": backs, "line": String(lines[idx]) % label, "motive_text": motive_text}
@@ -408,11 +459,15 @@ static func hearing(c: SimCampaign, id: String) -> Dictionary:
 	var d: Dictionary = pdef(c, it)
 	var lines: Array[String] = []
 	for l: Variant in d.get("lines", []):
-		lines.append(c.fmt(String(l)))
+		lines.append(_t(c, it, String(l)))
 	var verdicts: Array[Dictionary] = []
 	for v: Variant in _verdicts(d):
 		var vd: Dictionary = v
-		verdicts.append({"label": c.fmt(String(vd["label"])), "hint": c.fmt(String(vd.get("hint", "")))})
+		var vf: Dictionary = {}
+		var fa: Dictionary = ((vd.get("effects", {}) as Dictionary).get("factions", {}) as Dictionary)
+		for fid: String in fa:
+			vf[fid] = float(fa[fid])
+		verdicts.append({"label": _t(c, it, String(vd["label"])), "hint": _t(c, it, String(vd.get("hint", ""))), "factions": vf})
 	var whispers: Array[Dictionary] = []
 	for seat: String in SimCampaign.SEATS:
 		var cid: String = c.seat_holder(seat)
@@ -438,12 +493,14 @@ static func hearing(c: SimCampaign, id: String) -> Dictionary:
 			leans.append(clampf(dv / 6.0, -1.0, 1.0))
 		crowd_rows.append({"faction": fid, "name": String(c.defs.ref("factions", fid).get("name", fid.capitalize())),
 			"model": String(CROWD_MODELS.get(fid, "rogue_hooded")), "leans": leans, "silent": not any})
-	return {"id": iid, "petition_id": String(it["petition_id"]), "title": c.fmt(String(d.get("title", ""))),
-		"petitioner": c.fmt(String(d.get("from", ""))), "portrait": String(d.get("portrait", "rogue_hooded")),
+	return {"id": iid, "petition_id": String(it["petition_id"]), "title": _t(c, it, String(d.get("title", ""))),
+		"petitioner": _t(c, it, String(d.get("from", ""))), "portrait": String(d.get("portrait", "rogue_hooded")),
 		"petitioner_house": _seal_name(c, seal) if seal.begins_with("house:") else "", "letter_id": iid,
 		"council": council, "crowd_lean": cr["lean"], "wit_max": int(MAX_WIT),
 		"lines": lines.slice(0, 3), "verdicts": verdicts, "whispers": whispers,
 		"crowd": crowd_rows, "crowd_wants": cr["wants"], "gambits": gambits(c, it),
+		"castle_name": {"fief_id": String((it.get("vars", {}) as Dictionary).get("fief_id", "")),
+			"proposed": String((it.get("vars", {}) as Dictionary).get("castle", ""))} if String(it["petition_id"]) == "castle_name" else {},
 		"major": bool(d.get("major", false)), "wit": int(wit(c)), "urgency": String(it["urgency"]),
 		"days_left": maxi(0, int(it["deadline"]) - c.day())}
 
@@ -497,21 +554,22 @@ static func _delegate(c: SimCampaign, it: Dictionary, cid: String) -> Dictionary
 				choice = i
 		scale = 0.8 + c.seat_skill(seat) * 0.4
 	var vd: Dictionary = vs[choice]
-	var parts: Array[String] = SimPetitions.apply_effects(c, vd.get("effects", {}), scale)
+	var parts: Array[String] = SimPetitions.apply_effects(c, _fx(it, vd.get("effects", {})), scale)
 	_add_flags(c, vd.get("flags", []))
 	(st(c)["delegations"] as Array).append({"day": c.day(), "char_id": cid, "petition_id": String(it["petition_id"]),
 		"verdict": choice, "bent": bent, "known": false})
 	SimEpithets.bump(c, "neglect")
-	_finish(c, it)
+	_finish(c, it, choice)
 	var res: Array = vd.get("result", [])
-	var first: String = c.fmt(String(res[0])) if not res.is_empty() else ""
+	var first: String = _t(c, it, String(res[0])) if not res.is_empty() else ""
 	var tail: String = "He seems pleased with himself." if bent and c.has_trait(cid, "greedy") else first
-	chronicle(c, "%s judged '%s' in the crown's name." % [String(ch["name"]), c.fmt(String(d.get("title", "")))])
+	chronicle(c, "%s judged '%s' in the crown's name." % [String(ch["name"]), _t(c, it, String(d.get("title", "")))])
 	return {"ok": true, "message": "%s hears the matter in your stead.\n%s" % [String(ch["name"]), tail],
 		"effects_text": ", ".join(parts), "verdict": choice}
 
-static func _finish(c: SimCampaign, it: Dictionary) -> void:
+static func _finish(c: SimCampaign, it: Dictionary, verdict: int = 0) -> void:
 	_remove(c, String(it["id"]))
+	SimLand.on_letter(c, it, verdict)
 	_mark_resolved(c, String(it["petition_id"]))
 	c.emit("petition_resolved", [String(it["id"]), 0])
 	c.emit("resources_changed")
@@ -618,7 +676,7 @@ static func resolve(c: SimCampaign, id: String, choice: Variant) -> Dictionary:
 			_tag(c, d, ["split"])
 			SimEpithets.bump(c, "heard")
 			SimEpithets.bump(c, "_hearings_this_month")
-			chronicle(c, "Split the difference on '%s'. Nobody was pleased." % c.fmt(String(d.get("title", ""))))
+			chronicle(c, "Split the difference on '%s'. Nobody was pleased." % _t(c, it, String(d.get("title", ""))))
 			_finish(c, it)
 			return {"message": "Everyone gets half. Nobody is pleased.\nThat, your councillors say, is the point.", "effects_text": ", ".join(parts)}
 		"defer":
@@ -645,7 +703,7 @@ static func resolve(c: SimCampaign, id: String, choice: Variant) -> Dictionary:
 			_add_flags(c, ["jested_" + String(d.get("id", ""))])
 			SimEpithets.bump(c, "heard")
 			SimEpithets.bump(c, "_hearings_this_month")
-			chronicle(c, "Dismissed '%s' with a jest. The court laughed." % c.fmt(String(d.get("title", ""))))
+			chronicle(c, "Dismissed '%s' with a jest. The court laughed." % _t(c, it, String(d.get("title", ""))))
 			_finish(c, it)
 			return {"message": "You answer with a jest so sharp the Hall gasps, then laughs.\nThe petitioner leaves with nothing but the story.", "effects_text": ", ".join(txt)}
 	return {"message": "", "effects_text": ""}
@@ -668,7 +726,7 @@ static func _tag(c: SimCampaign, d: Dictionary, tags: Array) -> void:
 static func _verdict(c: SimCampaign, it: Dictionary, i: int, scale: float, pre: Array[String], via: String) -> Dictionary:
 	var d: Dictionary = pdef(c, it)
 	var vd: Dictionary = _verdicts(d)[i]
-	var parts: Array[String] = SimPetitions.apply_effects(c, vd.get("effects", {}), scale)
+	var parts: Array[String] = SimPetitions.apply_effects(c, _fx(it, vd.get("effects", {})), scale)
 	_add_flags(c, vd.get("flags", []))
 	_tag(c, d, vd.get("tags", []))
 	# Councillors who backed this verdict gain standing; those who argued otherwise sulk.
@@ -696,11 +754,11 @@ static func _verdict(c: SimCampaign, it: Dictionary, i: int, scale: float, pre: 
 	SimEpithets.bump(c, "_hearings_this_month")
 	var lines: Array[String] = pre.duplicate()
 	for l: Variant in vd.get("result", []):
-		lines.append(c.fmt(String(l)))
+		lines.append(_t(c, it, String(l)))
 	var chron: String = String(vd.get("chronicle", ""))
 	if chron != "":
-		chronicle(c, c.fmt(chron))
-	_finish(c, it)
+		chronicle(c, _t(c, it, chron))
+	_finish(c, it, i)
 	return {"message": "\n".join(lines.slice(0, 3)), "effects_text": ", ".join(parts), "verdict": i}
 
 # ------------------------------------------------------------------ monthly

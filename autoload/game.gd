@@ -415,7 +415,8 @@ func get_province(province_id: String) -> Dictionary:
 	return SimRealm.view(_campaign(), province_id) if _campaign().active() else {}
 
 ## action: &"trade", &"gift", &"envoy", &"protect", &"absorb", &"demand", &"attack"
-## Returns {"ok": bool, "message": String}. &"attack" emits EventBus.battle_requested.
+## Returns {"ok", "message", "eta_days"?, "en_route"?}. Envoys/gifts/trade/demands/protection
+## ride there first (effect lands on arrival). &"attack" dispatches an army (get_armies()).
 func province_action(province_id: String, action: StringName) -> Dictionary:
 	if not _campaign().active():
 		return {"ok": false, "message": ""}
@@ -591,6 +592,112 @@ func intel_action(house_id: String, action: StringName) -> Dictionary:
 	var r: Dictionary = SimIntel.action(_campaign(), house_id, action)
 	_flush()
 	return r
+
+# ---------------------------------------------------------------- land: parcels & fiefs
+## Parcels of the realm (province_id "" = all). See ARCHITECTURE.md "Parcels & fiefs".
+func get_parcels(province_id: String = "") -> Array[Dictionary]:
+	return SimLand.parcels_view(_campaign(), province_id) if _campaign().active() else _empty()
+
+func get_fiefs() -> Array[Dictionary]:
+	return SimLand.fiefs_view(_campaign()) if _campaign().active() else _empty()
+
+func get_fief(fief_id: String) -> Dictionary:
+	return SimLand.fief_view(_campaign(), fief_id) if _campaign().active() else {}
+
+## Carve crown parcels into a new, lordless fief. {ok, message, fief_id}
+func create_fief(parcel_ids: Array) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.create(_campaign(), parcel_ids))
+
+func edit_fief(fief_id: String, parcel_ids: Array) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.edit(_campaign(), fief_id, parcel_ids))
+
+## Only a fief without a lord can be dissolved.
+func dissolve_fief(fief_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.dissolve(_campaign(), fief_id))
+
+## Who could hold it: [{id, name, kind council|general|noble|commoner, traits, loyalty, ambition, text, portrait}]
+func get_lord_candidates(fief_id: String = "") -> Array[Dictionary]:
+	return SimLand.candidates(_campaign(), fief_id) if _campaign().active() else _empty()
+
+## contract {tax_share 0..0.5, levy_share 0..0.5, title}. char_id may be "commoner:N". {ok, message, reactions}
+func grant_fief(fief_id: String, char_id: String, contract: Dictionary = {}) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.grant(_campaign(), fief_id, char_id, contract))
+
+func revoke_fief(fief_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.revoke(_campaign(), fief_id))
+
+func set_fief_contract(fief_id: String, contract: Dictionary) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.set_contract(_campaign(), fief_id, contract))
+
+func get_castle(fief_id: String) -> Dictionary:
+	return SimLand.castle_view(_campaign(), fief_id) if _campaign().active() else {}
+
+## The King names (or renames) a castle directly.
+func name_castle(fief_id: String, castle_name: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.rename_castle(_campaign(), fief_id, castle_name))
+
+## Answer the lord's proposed name. accept=false + new_name = the crown names it.
+func approve_castle_name(fief_id: String, accept: bool, new_name: String = "") -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.approve_name(_campaign(), fief_id, accept, new_name))
+
+func _land_call(f: Callable) -> Dictionary:
+	if not _campaign().active():
+		return {"ok": false, "message": ""}
+	var r: Dictionary = f.call()
+	_flush()
+	return r
+
+# ---------------------------------------------------------------- housing
+## hovel -> house (Cottage) -> townhouse. Pays the cost difference. {ok, message}
+func upgrade_building(uid: int) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimEconomy.upgrade(_campaign(), uid))
+
+## Squatters beyond housing: {count:int (shacks), people:int, severity:0..1}
+func get_shanties() -> Dictionary:
+	if not _campaign().active():
+		return {"count": 0, "people": 0, "severity": 0.0}
+	return SimEconomy.shanties(_campaign())
+
+# ---------------------------------------------------------------- roads & travel
+## [{a, b, a_pos, b_pos, wear 0..100, level 0..3, level_name, old_way}]
+func get_roads() -> Array[Dictionary]:
+	return SimRoads.roads_view(_campaign()) if _campaign().active() else _empty()
+
+## Visible movers: [{id, kind army|caravan|travelers|convoy|courier|progress, owner, from_pos, to_pos,
+##   pos, path:[Vector2], progress 0..1, size}]
+func get_travelers() -> Array[Dictionary]:
+	return SimRoads.travelers_view(_campaign()) if _campaign().active() else _empty()
+
+## Days to travel between two places (province ids, "capital", "rival_capital", parcel ids, "fief:<id>").
+func travel_days(from_id: String, to_id: String) -> float:
+	if not _campaign().active():
+		return 0.0
+	return snappedf(SimRoads.days_between(_campaign(), from_id, to_id), 0.1)
+
+## Armies on the map (yours, seen/rumoured enemies, your home garrison). See ARCHITECTURE.md.
+func get_armies() -> Array[Dictionary]:
+	return SimArmies.armies_view(_campaign()) if _campaign().active() else _empty()
+
+## troops {} = everyone at home. {ok, message, eta_days, army_id}
+func dispatch_army(general_id: String, troops: Dictionary, dest_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.dispatch(_campaign(), general_id, troops, dest_id))
+
+func redirect_army(army_id: String, dest_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.redirect(_campaign(), army_id, dest_id))
+
+func recall_army(army_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.recall(_campaign(), army_id))
+
+## The King tours a friendly province. {ok, message, eta_days}
+func royal_progress(province_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.start_progress(_campaign(), province_id))
+
+func end_progress() -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.end_progress(_campaign()))
+
+## {active:false} or {active, state, dest, dest_name, pos, eta_days, days_left, letter_delay_days}
+func get_progress() -> Dictionary:
+	return SimArmies.progress_view(_campaign()) if _campaign().active() else {"active": false}
 
 func _empty() -> Array[Dictionary]:
 	var a: Array[Dictionary] = []

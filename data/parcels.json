@@ -1,0 +1,1133 @@
+{
+ "_note": "Generated deterministically: Voronoi cells of the province seats (0..100 map space), split into parcels by k-means. map_pos = parcel centre (seat parcels sit on the seat). Neighbors share a border.",
+ "items": [
+  {
+   "id": "crown_1",
+   "name": "Tarnby",
+   "province_id": "capital",
+   "map_pos": [
+    30,
+    60
+   ],
+   "terrain": "village",
+   "area": 233,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 67,
+   "seat": true,
+   "neighbors": [
+    "crown_3",
+    "crown_6",
+    "crown_7",
+    "crown_8",
+    "horse_plains_1",
+    "horse_plains_5",
+    "horse_plains_8"
+   ]
+  },
+  {
+   "id": "crown_2",
+   "name": "Wrenacre",
+   "province_id": "capital",
+   "map_pos": [
+    7.1,
+    62.5
+   ],
+   "terrain": "farmland",
+   "area": 246,
+   "yields": {
+    "food": 6,
+    "gold": 1
+   },
+   "population": 45,
+   "seat": false,
+   "neighbors": [
+    "crown_3",
+    "crown_5",
+    "crown_7",
+    "greywood_7"
+   ]
+  },
+  {
+   "id": "crown_3",
+   "name": "Kelstow",
+   "province_id": "capital",
+   "map_pos": [
+    18.6,
+    54.4
+   ],
+   "terrain": "village",
+   "area": 216,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 70,
+   "seat": false,
+   "neighbors": [
+    "crown_1",
+    "crown_2",
+    "crown_6",
+    "crown_7",
+    "greywood_5",
+    "greywood_7"
+   ]
+  },
+  {
+   "id": "crown_4",
+   "name": "Woldford",
+   "province_id": "capital",
+   "map_pos": [
+    10.2,
+    93.0
+   ],
+   "terrain": "river",
+   "area": 274,
+   "yields": {
+    "food": 4,
+    "gold": 2
+   },
+   "population": 49,
+   "seat": false,
+   "neighbors": [
+    "crown_5",
+    "crown_7",
+    "crown_9"
+   ]
+  },
+  {
+   "id": "crown_5",
+   "name": "Fendon",
+   "province_id": "capital",
+   "map_pos": [
+    6.5,
+    79.1
+   ],
+   "terrain": "hills",
+   "area": 207,
+   "yields": {
+    "stone": 3,
+    "food": 1
+   },
+   "population": 27,
+   "seat": false,
+   "neighbors": [
+    "crown_2",
+    "crown_4",
+    "crown_7"
+   ]
+  },
+  {
+   "id": "crown_6",
+   "name": "Thistleacre",
+   "province_id": "capital",
+   "map_pos": [
+    35.1,
+    47.8
+   ],
+   "terrain": "farmland",
+   "area": 215,
+   "yields": {
+    "food": 6,
+    "gold": 1
+   },
+   "population": 38,
+   "seat": false,
+   "neighbors": [
+    "crown_1",
+    "crown_3",
+    "greywood_5",
+    "greywood_6",
+    "horse_plains_8",
+    "iron_highlands_5"
+   ]
+  },
+  {
+   "id": "crown_7",
+   "name": "Rushhurst",
+   "province_id": "capital",
+   "map_pos": [
+    19.9,
+    75.3
+   ],
+   "terrain": "woods",
+   "area": 248,
+   "yields": {
+    "lumber": 4,
+    "food": 1
+   },
+   "population": 28,
+   "seat": false,
+   "neighbors": [
+    "crown_1",
+    "crown_2",
+    "crown_3",
+    "crown_4",
+    "crown_5",
+    "crown_8",
+    "crown_9"
+   ]
+  },
+  {
+   "id": "crown_8",
+   "name": "Wexbury",
+   "province_id": "capital",
+   "map_pos": [
+    33.8,
+    75.7
+   ],
+   "terrain": "village",
+   "area": 215,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 67,
+   "seat": false,
+   "neighbors": [
+    "crown_1",
+    "crown_7",
+    "crown_9",
+    "horse_plains_2",
+    "horse_plains_5"
+   ]
+  },
+  {
+   "id": "crown_9",
+   "name": "Iverwade",
+   "province_id": "capital",
+   "map_pos": [
+    28.9,
+    91.9
+   ],
+   "terrain": "river",
+   "area": 294,
+   "yields": {
+    "food": 4,
+    "gold": 2
+   },
+   "population": 48,
+   "seat": false,
+   "neighbors": [
+    "crown_4",
+    "crown_7",
+    "crown_8",
+    "horse_plains_2",
+    "horse_plains_7"
+   ]
+  },
+  {
+   "id": "blackmere_1",
+   "name": "Netherton",
+   "province_id": "rival_capital",
+   "map_pos": [
+    75,
+    30
+   ],
+   "terrain": "village",
+   "area": 269,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 66,
+   "seat": true,
+   "neighbors": [
+    "blackmere_2",
+    "blackmere_3",
+    "blackmere_4",
+    "blackmere_5",
+    "blackmere_7",
+    "iron_highlands_7"
+   ]
+  },
+  {
+   "id": "blackmere_2",
+   "name": "Gil Hill",
+   "province_id": "rival_capital",
+   "map_pos": [
+    64.3,
+    37.0
+   ],
+   "terrain": "hills",
+   "area": 206,
+   "yields": {
+    "stone": 3,
+    "food": 1
+   },
+   "population": 29,
+   "seat": false,
+   "neighbors": [
+    "blackmere_1",
+    "blackmere_4",
+    "horse_plains_4",
+    "iron_highlands_5",
+    "iron_highlands_7"
+   ]
+  },
+  {
+   "id": "blackmere_3",
+   "name": "Ald Moor",
+   "province_id": "rival_capital",
+   "map_pos": [
+    91.5,
+    22.9
+   ],
+   "terrain": "moor",
+   "area": 271,
+   "yields": {
+    "food": 1,
+    "gold": 1
+   },
+   "population": 21,
+   "seat": false,
+   "neighbors": [
+    "blackmere_1",
+    "blackmere_5",
+    "blackmere_6",
+    "blackmere_7"
+   ]
+  },
+  {
+   "id": "blackmere_4",
+   "name": "Rushstow",
+   "province_id": "rival_capital",
+   "map_pos": [
+    77.0,
+    44.9
+   ],
+   "terrain": "village",
+   "area": 217,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 76,
+   "seat": false,
+   "neighbors": [
+    "blackmere_1",
+    "blackmere_2",
+    "blackmere_7",
+    "horse_plains_3",
+    "horse_plains_4",
+    "saltmere_coast_2",
+    "saltmere_coast_6"
+   ]
+  },
+  {
+   "id": "blackmere_5",
+   "name": "Sedge Fen",
+   "province_id": "rival_capital",
+   "map_pos": [
+    75.4,
+    11.7
+   ],
+   "terrain": "marsh",
+   "area": 307,
+   "yields": {
+    "food": 2
+   },
+   "population": 15,
+   "seat": false,
+   "neighbors": [
+    "blackmere_1",
+    "blackmere_3",
+    "blackmere_6",
+    "iron_highlands_2",
+    "iron_highlands_7"
+   ]
+  },
+  {
+   "id": "blackmere_6",
+   "name": "Elderheath",
+   "province_id": "rival_capital",
+   "map_pos": [
+    91.3,
+    7.2
+   ],
+   "terrain": "moor",
+   "area": 259,
+   "yields": {
+    "food": 1,
+    "gold": 1
+   },
+   "population": 22,
+   "seat": false,
+   "neighbors": [
+    "blackmere_3",
+    "blackmere_5"
+   ]
+  },
+  {
+   "id": "blackmere_7",
+   "name": "Wexhurst",
+   "province_id": "rival_capital",
+   "map_pos": [
+    92.1,
+    39.6
+   ],
+   "terrain": "woods",
+   "area": 273,
+   "yields": {
+    "lumber": 4,
+    "food": 1
+   },
+   "population": 22,
+   "seat": false,
+   "neighbors": [
+    "blackmere_1",
+    "blackmere_3",
+    "blackmere_4",
+    "saltmere_coast_6"
+   ]
+  },
+  {
+   "id": "iron_highlands_1",
+   "name": "Wex Crag",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    50,
+    20
+   ],
+   "terrain": "mountains",
+   "area": 142,
+   "yields": {
+    "stone": 4,
+    "iron": 2
+   },
+   "population": 19,
+   "seat": true,
+   "neighbors": [
+    "iron_highlands_3",
+    "iron_highlands_4",
+    "iron_highlands_5",
+    "iron_highlands_7",
+    "iron_highlands_8"
+   ]
+  },
+  {
+   "id": "iron_highlands_2",
+   "name": "Brack Hill",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    64.4,
+    6.9
+   ],
+   "terrain": "hills",
+   "area": 158,
+   "yields": {
+    "stone": 3,
+    "food": 1
+   },
+   "population": 25,
+   "seat": false,
+   "neighbors": [
+    "blackmere_5",
+    "iron_highlands_3",
+    "iron_highlands_7"
+   ]
+  },
+  {
+   "id": "iron_highlands_3",
+   "name": "Fen Crag",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    53.8,
+    6.8
+   ],
+   "terrain": "mountains",
+   "area": 148,
+   "yields": {
+    "stone": 4,
+    "iron": 2
+   },
+   "population": 7,
+   "seat": false,
+   "neighbors": [
+    "iron_highlands_1",
+    "iron_highlands_2",
+    "iron_highlands_4",
+    "iron_highlands_7"
+   ]
+  },
+  {
+   "id": "iron_highlands_4",
+   "name": "Mar Hill",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    43.0,
+    7.5
+   ],
+   "terrain": "hills",
+   "area": 152,
+   "yields": {
+    "stone": 3,
+    "food": 1
+   },
+   "population": 22,
+   "seat": false,
+   "neighbors": [
+    "iron_highlands_1",
+    "iron_highlands_3",
+    "iron_highlands_6",
+    "iron_highlands_8"
+   ]
+  },
+  {
+   "id": "iron_highlands_5",
+   "name": "Dunbury",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    48.0,
+    34.9
+   ],
+   "terrain": "village",
+   "area": 225,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 75,
+   "seat": false,
+   "neighbors": [
+    "blackmere_2",
+    "crown_6",
+    "greywood_6",
+    "horse_plains_4",
+    "horse_plains_8",
+    "iron_highlands_1",
+    "iron_highlands_7",
+    "iron_highlands_8"
+   ]
+  },
+  {
+   "id": "iron_highlands_6",
+   "name": "Hart Pike",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    33.2,
+    7.2
+   ],
+   "terrain": "mountains",
+   "area": 147,
+   "yields": {
+    "stone": 4,
+    "iron": 2
+   },
+   "population": 17,
+   "seat": false,
+   "neighbors": [
+    "greywood_2",
+    "greywood_3",
+    "iron_highlands_4",
+    "iron_highlands_8"
+   ]
+  },
+  {
+   "id": "iron_highlands_7",
+   "name": "Wychdon",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    58.7,
+    23.0
+   ],
+   "terrain": "hills",
+   "area": 149,
+   "yields": {
+    "stone": 3,
+    "food": 1
+   },
+   "population": 28,
+   "seat": false,
+   "neighbors": [
+    "blackmere_1",
+    "blackmere_2",
+    "blackmere_5",
+    "iron_highlands_1",
+    "iron_highlands_2",
+    "iron_highlands_3",
+    "iron_highlands_5"
+   ]
+  },
+  {
+   "id": "iron_highlands_8",
+   "name": "Rush Vale",
+   "province_id": "iron_highlands",
+   "map_pos": [
+    38.8,
+    23.2
+   ],
+   "terrain": "valley",
+   "area": 172,
+   "yields": {
+    "food": 4,
+    "iron": 1
+   },
+   "population": 40,
+   "seat": false,
+   "neighbors": [
+    "greywood_3",
+    "greywood_6",
+    "iron_highlands_1",
+    "iron_highlands_4",
+    "iron_highlands_5",
+    "iron_highlands_6"
+   ]
+  },
+  {
+   "id": "horse_plains_1",
+   "name": "Lark Wold",
+   "province_id": "horse_plains",
+   "map_pos": [
+    52,
+    62
+   ],
+   "terrain": "plains",
+   "area": 167,
+   "yields": {
+    "food": 4,
+    "manpower": 1
+   },
+   "population": 39,
+   "seat": true,
+   "neighbors": [
+    "crown_1",
+    "horse_plains_3",
+    "horse_plains_4",
+    "horse_plains_5",
+    "horse_plains_6",
+    "horse_plains_8"
+   ]
+  },
+  {
+   "id": "horse_plains_2",
+   "name": "Woldfield",
+   "province_id": "horse_plains",
+   "map_pos": [
+    45.7,
+    82.7
+   ],
+   "terrain": "plains",
+   "area": 177,
+   "yields": {
+    "food": 4,
+    "manpower": 1
+   },
+   "population": 31,
+   "seat": false,
+   "neighbors": [
+    "crown_8",
+    "crown_9",
+    "horse_plains_5",
+    "horse_plains_6",
+    "horse_plains_7"
+   ]
+  },
+  {
+   "id": "horse_plains_3",
+   "name": "Dunham",
+   "province_id": "horse_plains",
+   "map_pos": [
+    64.6,
+    58.6
+   ],
+   "terrain": "village",
+   "area": 184,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 68,
+   "seat": false,
+   "neighbors": [
+    "blackmere_4",
+    "horse_plains_1",
+    "horse_plains_4",
+    "horse_plains_6",
+    "saltmere_coast_2",
+    "saltmere_coast_7"
+   ]
+  },
+  {
+   "id": "horse_plains_4",
+   "name": "Woldley",
+   "province_id": "horse_plains",
+   "map_pos": [
+    57.3,
+    48.1
+   ],
+   "terrain": "plains",
+   "area": 151,
+   "yields": {
+    "food": 4,
+    "manpower": 1
+   },
+   "population": 27,
+   "seat": false,
+   "neighbors": [
+    "blackmere_2",
+    "blackmere_4",
+    "horse_plains_1",
+    "horse_plains_3",
+    "horse_plains_8",
+    "iron_highlands_5"
+   ]
+  },
+  {
+   "id": "horse_plains_5",
+   "name": "Mereford",
+   "province_id": "horse_plains",
+   "map_pos": [
+    45.5,
+    69.8
+   ],
+   "terrain": "river",
+   "area": 141,
+   "yields": {
+    "food": 4,
+    "gold": 2
+   },
+   "population": 46,
+   "seat": false,
+   "neighbors": [
+    "crown_1",
+    "crown_8",
+    "horse_plains_1",
+    "horse_plains_2",
+    "horse_plains_6"
+   ]
+  },
+  {
+   "id": "horse_plains_6",
+   "name": "Hob Wold",
+   "province_id": "horse_plains",
+   "map_pos": [
+    58.4,
+    76.4
+   ],
+   "terrain": "plains",
+   "area": 203,
+   "yields": {
+    "food": 4,
+    "manpower": 1
+   },
+   "population": 27,
+   "seat": false,
+   "neighbors": [
+    "horse_plains_1",
+    "horse_plains_2",
+    "horse_plains_3",
+    "horse_plains_5",
+    "horse_plains_7",
+    "saltmere_coast_5",
+    "saltmere_coast_7"
+   ]
+  },
+  {
+   "id": "horse_plains_7",
+   "name": "Larkknoll",
+   "province_id": "horse_plains",
+   "map_pos": [
+    48.8,
+    93.8
+   ],
+   "terrain": "hills",
+   "area": 238,
+   "yields": {
+    "stone": 3,
+    "food": 1
+   },
+   "population": 22,
+   "seat": false,
+   "neighbors": [
+    "crown_9",
+    "horse_plains_2",
+    "horse_plains_6",
+    "saltmere_coast_5"
+   ]
+  },
+  {
+   "id": "horse_plains_8",
+   "name": "Oak Wold",
+   "province_id": "horse_plains",
+   "map_pos": [
+    46.6,
+    49.7
+   ],
+   "terrain": "plains",
+   "area": 153,
+   "yields": {
+    "food": 4,
+    "manpower": 1
+   },
+   "population": 36,
+   "seat": false,
+   "neighbors": [
+    "crown_1",
+    "crown_6",
+    "horse_plains_1",
+    "horse_plains_4",
+    "iron_highlands_5"
+   ]
+  },
+  {
+   "id": "saltmere_coast_1",
+   "name": "Hazelmouth",
+   "province_id": "saltmere_coast",
+   "map_pos": [
+    82,
+    72
+   ],
+   "terrain": "coast",
+   "area": 246,
+   "yields": {
+    "gold": 3,
+    "food": 3
+   },
+   "population": 43,
+   "seat": true,
+   "neighbors": [
+    "saltmere_coast_2",
+    "saltmere_coast_3",
+    "saltmere_coast_4",
+    "saltmere_coast_6",
+    "saltmere_coast_7"
+   ]
+  },
+  {
+   "id": "saltmere_coast_2",
+   "name": "Ivermire",
+   "province_id": "saltmere_coast",
+   "map_pos": [
+    77.8,
+    58.8
+   ],
+   "terrain": "marsh",
+   "area": 237,
+   "yields": {
+    "food": 2
+   },
+   "population": 12,
+   "seat": false,
+   "neighbors": [
+    "blackmere_4",
+    "horse_plains_3",
+    "saltmere_coast_1",
+    "saltmere_coast_6",
+    "saltmere_coast_7"
+   ]
+  },
+  {
+   "id": "saltmere_coast_3",
+   "name": "Crowsea",
+   "province_id": "saltmere_coast",
+   "map_pos": [
+    94.3,
+    86.2
+   ],
+   "terrain": "coast",
+   "area": 288,
+   "yields": {
+    "gold": 3,
+    "food": 3
+   },
+   "population": 48,
+   "seat": false,
+   "neighbors": [
+    "saltmere_coast_1",
+    "saltmere_coast_4",
+    "saltmere_coast_6"
+   ]
+  },
+  {
+   "id": "saltmere_coast_4",
+   "name": "Oxham",
+   "province_id": "saltmere_coast",
+   "map_pos": [
+    82.0,
+    92.3
+   ],
+   "terrain": "village",
+   "area": 257,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 79,
+   "seat": false,
+   "neighbors": [
+    "saltmere_coast_1",
+    "saltmere_coast_3",
+    "saltmere_coast_5",
+    "saltmere_coast_7"
+   ]
+  },
+  {
+   "id": "saltmere_coast_5",
+   "name": "Harthaven",
+   "province_id": "saltmere_coast",
+   "map_pos": [
+    66.1,
+    92.8
+   ],
+   "terrain": "coast",
+   "area": 231,
+   "yields": {
+    "gold": 3,
+    "food": 3
+   },
+   "population": 46,
+   "seat": false,
+   "neighbors": [
+    "horse_plains_6",
+    "horse_plains_7",
+    "saltmere_coast_4",
+    "saltmere_coast_7"
+   ]
+  },
+  {
+   "id": "saltmere_coast_6",
+   "name": "Wickworth",
+   "province_id": "saltmere_coast",
+   "map_pos": [
+    93.7,
+    59.5
+   ],
+   "terrain": "farmland",
+   "area": 295,
+   "yields": {
+    "food": 6,
+    "gold": 1
+   },
+   "population": 37,
+   "seat": false,
+   "neighbors": [
+    "blackmere_4",
+    "blackmere_7",
+    "saltmere_coast_1",
+    "saltmere_coast_2",
+    "saltmere_coast_3"
+   ]
+  },
+  {
+   "id": "saltmere_coast_7",
+   "name": "Meremire",
+   "province_id": "saltmere_coast",
+   "map_pos": [
+    70.6,
+    77.4
+   ],
+   "terrain": "marsh",
+   "area": 226,
+   "yields": {
+    "food": 2
+   },
+   "population": 20,
+   "seat": false,
+   "neighbors": [
+    "horse_plains_3",
+    "horse_plains_6",
+    "saltmere_coast_1",
+    "saltmere_coast_2",
+    "saltmere_coast_4",
+    "saltmere_coast_5"
+   ]
+  },
+  {
+   "id": "greywood_1",
+   "name": "Nether Weald",
+   "province_id": "greywood",
+   "map_pos": [
+    18,
+    30
+   ],
+   "terrain": "forest",
+   "area": 166,
+   "yields": {
+    "lumber": 6
+   },
+   "population": 19,
+   "seat": true,
+   "neighbors": [
+    "greywood_3",
+    "greywood_5",
+    "greywood_6",
+    "greywood_7",
+    "greywood_8"
+   ]
+  },
+  {
+   "id": "greywood_2",
+   "name": "Hollowshaw",
+   "province_id": "greywood",
+   "map_pos": [
+    20.7,
+    7.9
+   ],
+   "terrain": "forest",
+   "area": 215,
+   "yields": {
+    "lumber": 6
+   },
+   "population": 14,
+   "seat": false,
+   "neighbors": [
+    "greywood_3",
+    "greywood_4",
+    "greywood_8",
+    "iron_highlands_6"
+   ]
+  },
+  {
+   "id": "greywood_3",
+   "name": "Oxhurst",
+   "province_id": "greywood",
+   "map_pos": [
+    25.9,
+    20.7
+   ],
+   "terrain": "woods",
+   "area": 188,
+   "yields": {
+    "lumber": 4,
+    "food": 1
+   },
+   "population": 15,
+   "seat": false,
+   "neighbors": [
+    "greywood_1",
+    "greywood_2",
+    "greywood_6",
+    "greywood_8",
+    "iron_highlands_6",
+    "iron_highlands_8"
+   ]
+  },
+  {
+   "id": "greywood_4",
+   "name": "Sedgeshaw",
+   "province_id": "greywood",
+   "map_pos": [
+    7.0,
+    7.5
+   ],
+   "terrain": "forest",
+   "area": 210,
+   "yields": {
+    "lumber": 6
+   },
+   "population": 17,
+   "seat": false,
+   "neighbors": [
+    "greywood_2",
+    "greywood_8"
+   ]
+  },
+  {
+   "id": "greywood_5",
+   "name": "Rushham",
+   "province_id": "greywood",
+   "map_pos": [
+    17.4,
+    41.9
+   ],
+   "terrain": "village",
+   "area": 153,
+   "yields": {
+    "food": 3,
+    "gold": 3,
+    "manpower": 1
+   },
+   "population": 69,
+   "seat": false,
+   "neighbors": [
+    "crown_3",
+    "crown_6",
+    "greywood_1",
+    "greywood_6",
+    "greywood_7"
+   ]
+  },
+  {
+   "id": "greywood_6",
+   "name": "Dray Weald",
+   "province_id": "greywood",
+   "map_pos": [
+    30.4,
+    35.3
+   ],
+   "terrain": "forest",
+   "area": 179,
+   "yields": {
+    "lumber": 6
+   },
+   "population": 8,
+   "seat": false,
+   "neighbors": [
+    "crown_6",
+    "greywood_1",
+    "greywood_3",
+    "greywood_5",
+    "iron_highlands_5",
+    "iron_highlands_8"
+   ]
+  },
+  {
+   "id": "greywood_7",
+   "name": "Marbridge",
+   "province_id": "greywood",
+   "map_pos": [
+    5.3,
+    42.8
+   ],
+   "terrain": "river",
+   "area": 215,
+   "yields": {
+    "food": 4,
+    "gold": 2
+   },
+   "population": 49,
+   "seat": false,
+   "neighbors": [
+    "crown_2",
+    "crown_3",
+    "greywood_1",
+    "greywood_5",
+    "greywood_8"
+   ]
+  },
+  {
+   "id": "greywood_8",
+   "name": "Wexshaw",
+   "province_id": "greywood",
+   "map_pos": [
+    6.9,
+    23.1
+   ],
+   "terrain": "forest",
+   "area": 237,
+   "yields": {
+    "lumber": 6
+   },
+   "population": 12,
+   "seat": false,
+   "neighbors": [
+    "greywood_1",
+    "greywood_2",
+    "greywood_3",
+    "greywood_4",
+    "greywood_7"
+   ]
+  }
+ ]
+}

@@ -2334,6 +2334,264 @@
    "echo": true,
    "champion": "the sergeant, still with nothing to lose",
    "motives": []
+  },
+  {
+   "id": "castle_name",
+   "dynamic": true,
+   "title": "A Seat in Need of a Name",
+   "from": "{lord}",
+   "portrait": "knight",
+   "seal": "faction:nobles",
+   "urgency": "low",
+   "deadline_days": 40,
+   "summary": "{lord} asks leave to name the new seat at {fief}: {castle}.",
+   "lines": [
+    "The palisade at {fief} is up, Majesty, and the keep will follow.",
+    "I would call it {castle}, with your leave.",
+    "My mother suggested it. Do not tell her if you hate it."
+   ],
+   "verdicts": [
+    {
+     "label": "Grant the name {castle}",
+     "hint": "The lord is pleased",
+     "effects": {
+      "characters": {
+       "{lord_id}": 4
+      }
+     },
+     "result": [
+      "{castle} it is. The mason starts carving that afternoon."
+     ],
+     "tags": [
+      "generous"
+     ],
+     "chronicle": "Granted {lord} leave to name the seat {castle}."
+    },
+    {
+     "label": "The crown will name it",
+     "hint": "Your name, the lord's grudge",
+     "effects": {
+      "characters": {
+       "{lord_id}": -3
+      }
+     },
+     "result": [
+      "You give the seat a better name. Or at least a royal one.",
+      "{lord} bows, and does not say what they think of it."
+     ],
+     "tags": [
+      "harsh"
+     ]
+    },
+    {
+     "label": "Laugh at the name, then allow it",
+     "hint": "Fun +4, the lord stung",
+     "effects": {
+      "characters": {
+       "{lord_id}": -5
+      },
+      "resources": {
+       "fun": 4
+      }
+     },
+     "result": [
+      "The court laughs until it cries. The name stands.",
+      "{lord} will remember the laughing longer than the name."
+     ],
+     "tags": [
+      "jest"
+     ]
+    }
+   ],
+   "rot": {
+    "effects": {
+     "characters": {
+      "{lord_id}": -2
+     }
+    },
+    "result": [
+     "No answer comes. {lord} carves {castle} over the gate anyway."
+    ]
+   }
+  },
+  {
+   "id": "boundary_stones",
+   "dynamic": true,
+   "title": "The Boundary Stones",
+   "from": "{lord_a}",
+   "portrait": "knight",
+   "seal": "faction:nobles",
+   "urgency": "normal",
+   "deadline_days": 30,
+   "summary": "{lord_a} swears {lord_b} moved the boundary stones between {fief_a} and {fief_b}.",
+   "lines": [
+    "Majesty, {lord_b} has moved the stones between our lands. In the night.",
+    "Forty paces of good grazing, gone. The sheep are confused.",
+    "I ask the crown's judgement before I ask my sword's."
+   ],
+   "verdicts": [
+    {
+     "label": "Side with {lord_a}",
+     "hint": "{lord_a} grateful, {lord_b} sour",
+     "effects": {
+      "characters": {
+       "{lord_a_id}": 6,
+       "{lord_b_id}": -8
+      }
+     },
+     "result": [
+      "The stones go back. {lord_b} watches them go with murder in their eyes."
+     ],
+     "tags": [
+      "just"
+     ],
+     "chronicle": "Settled the boundary stones in favour of {lord_a}."
+    },
+    {
+     "label": "Side with {lord_b}",
+     "hint": "{lord_b} grateful, {lord_a} sour",
+     "effects": {
+      "characters": {
+       "{lord_a_id}": -8,
+       "{lord_b_id}": 6
+      }
+     },
+     "result": [
+      "The stones stay where they are. {lord_a} rides home very fast."
+     ],
+     "tags": [
+      "harsh"
+     ]
+    },
+    {
+     "label": "Take the disputed field for the crown",
+     "hint": "Gold +20, both lords resent it",
+     "effects": {
+      "characters": {
+       "{lord_a_id}": -5,
+       "{lord_b_id}": -5
+      },
+      "resources": {
+       "gold": 20
+      }
+     },
+     "result": [
+      "The field becomes royal pasture. Both lords agree on one thing now: you."
+     ],
+     "tags": [
+      "thrift"
+     ],
+     "chronicle": "Settled a boundary dispute by taking the field."
+    }
+   ],
+   "rot": {
+    "effects": {
+     "characters": {
+      "{lord_a_id}": -4,
+      "{lord_b_id}": -4
+     },
+     "resources": {
+      "order": -3
+     }
+    },
+    "result": [
+     "The lords settle it themselves, with cudgels. Two shepherds die."
+    ]
+   }
+  },
+  {
+   "id": "shanty_fever",
+   "title": "Fever in the Shanties",
+   "from": "Mother Hild, Midwife",
+   "portrait": "rogue_hooded",
+   "seal": "faction:commoners",
+   "urgency": "urgent",
+   "deadline_days": 15,
+   "requires": {
+    "shanties": 0.4
+   },
+   "summary": "A fever is loose among the shacks by the town ditch.",
+   "lines": [
+    "There is fever in the shacks by the ditch, Majesty.",
+    "Twelve families to a well, and the well is the ditch.",
+    "If it reaches the town proper, it will not ask whose roof it is under."
+   ],
+   "verdicts": [
+    {
+     "label": "Send physicians and bread",
+     "hint": "Gold -40, food -30, commoners love it",
+     "effects": {
+      "resources": {
+       "gold": -40,
+       "food": -30
+      },
+      "factions": {
+       "commoners": 6,
+       "clergy": 3
+      }
+     },
+     "result": [
+      "Physicians go in with bread and vinegar. The fever breaks in a fortnight."
+     ],
+     "tags": [
+      "generous",
+      "mercy"
+     ],
+     "chronicle": "Fed and physicked the shanties through the fever."
+    },
+    {
+     "label": "Burn the shacks",
+     "hint": "Order +5, commoners furious",
+     "effects": {
+      "resources": {
+       "order": 5
+      },
+      "factions": {
+       "commoners": -10
+      },
+      "population": -6
+     },
+     "result": [
+      "The shacks burn. So does whatever was in them.",
+      "The families sleep in the fields, and remember."
+     ],
+     "tags": [
+      "harsh"
+     ],
+     "chronicle": "Burned the shanty town to stop a fever."
+    },
+    {
+     "label": "Close the gates and pray",
+     "hint": "Clergy approve, the fever spreads",
+     "effects": {
+      "factions": {
+       "clergy": 3,
+       "commoners": -4
+      },
+      "population": -10
+     },
+     "result": [
+      "The bells ring for a week. The fever listens to none of them."
+     ],
+     "tags": [
+      "thrift"
+     ]
+    }
+   ],
+   "rot": {
+    "effects": {
+     "population": -14,
+     "factions": {
+      "commoners": -6
+     }
+    },
+    "result": [
+     "The fever runs its course. The carts go out every morning."
+    ],
+    "flags": [
+     "fever_ignored"
+    ]
+   }
   }
  ]
 }

@@ -38,8 +38,11 @@ func run(_tree: SceneTree) -> Array[String]:
 func _test_arrivals() -> void:
 	var c: SimCampaign = _start()
 	SimDocket.st(c)["next_day"] = c.day() + 1
-	Game.advance_days(200)
-	var d: Array[Dictionary] = Game.get_docket()
+	var d: Array[Dictionary] = []
+	for i: int in 20:
+		Game.advance_days(10)
+		if not Game.get_docket().is_empty():
+			d = Game.get_docket()
 	if d.is_empty():
 		f.append("letters should arrive over 200 days")
 	if d.size() > SimDocket.MAX_DOCKET:

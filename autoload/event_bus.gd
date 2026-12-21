@@ -42,3 +42,5 @@ signal tutorial_hint(hint_id: String)           # UI shows hint if not yet seen
 
 # --- Earned names (appended by sim) --------------------------------------------------
 signal epithet_earned(char_id: String, epithet_id: String, forced: bool)  # forced = named by a defining deed
+signal army_changed(army_id: String)            # an army marched, arrived, fought or went home
+signal fiefs_changed(fief_id: String)           # fief carved, granted, revoked, castle grew

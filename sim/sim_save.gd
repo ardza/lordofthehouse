@@ -55,10 +55,34 @@ static func from_dict(c: SimCampaign, d: Dictionary) -> void:
 	_ints(intel, ["last_wins"])
 	for hid: Variant in intel.get("houses", {}):
 		_ints((intel["houses"] as Dictionary)[hid], ["spy_since", "envoy_until"])
+	for it: Variant in court.get("docket", []):
+		_ints(it, ["reaches"])
+	var land: Dictionary = s.get("land", {})
+	_ints(land, ["next_fief", "next_lord", "pool_day"])
+	for fid: Variant in land.get("fiefs", {}):
+		var f: Dictionary = (land["fiefs"] as Dictionary)[fid]
+		_ints(f, ["granted_day", "rebel_since"])
+		_ints(f.get("castle", {}), ["stage_day"])
+	var roads: Dictionary = s.get("roads", {})
+	_ints(roads, ["next_id"])
+	for t: Variant in roads.get("travelers", []):
+		_ints(t, ["seg", "size", "day"])
+	var armies: Dictionary = s.get("armies", {})
+	_ints(armies, ["next_id"])
+	_ints(armies.get("progress", {}), ["since", "day"])
+	for a: Variant in armies.get("list", []):
+		_ints(a, ["seg", "size", "day", "stay_until", "warned_day"])
+		_int_values((a as Dictionary).get("troops", {}))
 	_fill_defaults(s)
 	c.s = s
 	if not s.has("intel"):
 		SimIntel.init(c)
+	if not s.has("land"):
+		SimLand.st(c)
+	if not s.has("roads"):
+		SimRoads.init(c)
+	if not s.has("armies"):
+		SimArmies.st(c)
 	c.events.clear()
 
 static func _ints(d: Variant, keys: Array) -> void:
