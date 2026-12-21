@@ -458,14 +458,14 @@ func _build_seat_dressing(s: Dictionary) -> void:
 	var base: Vector3 = _seat_pos(key)
 	var capital: bool = s["kind"] == &"capital"
 	var arr: Array[RealmBanner] = []
-	var offsets: Array[Vector3] = [Vector3(2.4, 0, 1.4)]
-	if capital:
-		offsets = [Vector3(3.0, 0, 1.6), Vector3(-3.0, 0, 1.6)]
-	for o: Vector3 in offsets:
+	var points: Array[Vector3] = terrain.seat_banner_points(key)
+	if points.is_empty():
+		points = [base + Vector3(2.4, 0, 1.4)]
+	for bp: Vector3 in points:
 		var b: RealmBanner = RealmBanner.new()
-		b.position = base + o
+		b.position = bp
 		b.position.y = terrain.surface_at(Vector2(b.position.x, b.position.z))
-		b.scale = Vector3.ONE * (2.2 if capital else 1.8)
+		b.scale = Vector3.ONE * (1.7 if capital else 1.5)
 		terrain.add_child(b)
 		var col: Dictionary = _colors(String(s["house"]))
 		b.set_colors(col["primary"] as Color, col["secondary"] as Color)
@@ -474,7 +474,7 @@ func _build_seat_dressing(s: Dictionary) -> void:
 
 	var name_l: Label3D = _make_label(preload("res://assets/fonts/Cinzel_700Bold.ttf"), 104, 26)
 	name_l.modulate = Color(0.97, 0.92, 0.80)
-	name_l.position = base + Vector3(0, 6.5 if capital else 4.8, 0)
+	name_l.position = base + Vector3(0, 7.2 if capital else 4.8, 0)
 	terrain.add_child(name_l)
 	var sub: Label3D = _make_label(preload("res://assets/fonts/AlegreyaSans_800ExtraBold.ttf"), 64, 18)
 	sub.position = name_l.position
