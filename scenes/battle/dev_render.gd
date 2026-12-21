@@ -110,8 +110,8 @@ func _clash_cam() -> Array:
 	dir.y = 0.0
 	var face: float = atan2(-dir.x, -dir.z)
 	# Camera beside the line (+90 deg), a little behind our men.
-	var yaw: float = face + float(_env("CLASH_YAW", "1.15"))
-	return [c + dir.normalized() * 0.8, yaw, float(_env("CLASH_PITCH", "-0.08")), float(_env("CLASH_DIST", "8.5"))]
+	var yaw: float = face + float(_env("CLASH_YAW", "1.7"))
+	return [c + dir.normalized() * 0.8, yaw, float(_env("CLASH_PITCH", "-0.12")), float(_env("CLASH_DIST", "7.5"))]
 
 func _dead() -> int:
 	var n: int = 0

@@ -118,6 +118,14 @@ main_menu ──► campaign_start ──► realm ◄──► city (RealmClock
 
 General doctrines live in `data/doctrines.json`; troop types in `data/troops.json`.
 
+Battle scene notes (`scenes/battle/`, Battle-owned):
+- Optional setup keys read if present: `army_id`, `enemy_army_id`, `fief_id`, `kind` (`"field"`/`"rebellion"`) are echoed into the result unchanged; `player/enemy.morale_mod` scales starting morale and `rout_mod` raises/lowers the rout threshold (each clamped to ±0.5).
+- The result also carries `player_fled` / `enemy_fled` (`{troop_id: n}`, every army troop present, 0 if none): men who routed or left the field alive. Generals are not counted.
+- Soldiers use the MRPG character models (`mrpg_*`, enemy side `mrpg_rival_*` where one exists) via `CharacterVisual`, tinted with `set_team_colors`. `BattleLook.resolve_model()` maps legacy troop model ids (e.g. `"barbarian"`) to MRPG ids, so `houses.json` `troop_models` may keep old ids.
+- Fixed 20 Hz sim (`simulate_seconds()` is deterministic per `terrain_seed`, no visuals needed). Damage lands at each attack clip's impact time; archers draw, aim and release in sync with the arrow. Typical length at 1x: 40–120 men a side, 3.5–5 min (`tests/test_battle_pacing.gd`).
+- Visual LOD: animation players and skeleton modifiers are advanced manually every 1/2/4 frames by camera distance; corpses freeze after their death clip and the oldest sink past 150 bodies.
+- Dev tools: `dev_render.gd` (overview/clash/rout/archer screenshots) and `dev_perf.gd` (CPU frame-time probe at 120 v 120); see their headers for env vars.
+
 ## 7. Data files (`data/*.json`)
 
 Each list file is `{"items": [ {...,"id": "..."} ]}`. Owned by the Simulation agent:
