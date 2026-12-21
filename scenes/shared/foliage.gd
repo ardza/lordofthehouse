@@ -1,40 +1,169 @@
 class_name Foliage
 extends RefCounted
-## Procedural trees and rocks for any outdoor scene (battle, realm map, city
-## outskirts). No downloaded assets: every mesh is built here from noise, so
-## there is nothing to license. Meshes are in metres, origin at the base, and
-## cached per variant, so MultiMesh many instances of a few variants.
-##   Foliage.pine(v)       ~10 m conifer: layered, drooping, irregular tiers
-##   Foliage.broadleaf(v)  ~8 m deciduous: trunk + clustered lumpy canopy
-##   Foliage.rock(v)       ~1 m boulder: noise-displaced, flattened, mossy top
-##   Foliage.material()    shared vertex-colour material (use as override)
-## v = 0..VARIANTS-1. Colours live in vertex colours, so one material serves all.
+## Shared procedural trees and rocks (realm map and battlefield). No CC0 tree
+## meshes beyond KayKit's cones ship with the project, so these are built
+## once with SurfaceTool: layered, ragged conifers, lumpy broadleaf crowns,
+## low scrub (vertex colours: trunk vs foliage, darker inside / lighter on
+## top), drawn through MultiMeshes with per-instance tint (use_colors; the
+## compatibility renderer drops vertex-colour alpha and custom data).
+## Tree meshes are map scale (~3 m); the battle scales them ~3x.
+##   lod 0  near detail (realm)        lod 1  far, a few triangles
+##   lod 2  close-up detail (battlefield: more tiers, sides and crown lumps)
+## Rocks: rock(v) noise-displaced, faceted boulders ~1 m, rock_material().
 
-const VARIANTS: int = 3
+enum Kind { CONIFER, BROADLEAF, SCRUB }
 
 static var _cache: Dictionary = {}
-static var _mat: StandardMaterial3D
 
-static func material() -> StandardMaterial3D:
-	if _mat == null:
-		_mat = StandardMaterial3D.new()
-		_mat.vertex_color_use_as_albedo = true
-		_mat.roughness = 0.92
-		_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
-	return _mat
+## lod 0 = near detail, 1 = far (a few triangles).
+static func mesh(kind: Kind, variant: int, lod: int) -> ArrayMesh:
+	var key: String = "%d_%d_%d" % [kind, variant, lod]
+	if _cache.has(key):
+		return _cache[key]
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7919 * (int(kind) + 1) + variant * 104729
+	match kind:
+		Kind.CONIFER:
+			_conifer(st, rng, lod)
+		Kind.BROADLEAF:
+			_broadleaf(st, rng, lod)
+		_:
+			_scrub(st, rng, lod)
+	st.generate_normals()
+	var m: ArrayMesh = st.commit()
+	_cache[key] = m
+	return m
 
-static func pine(v: int) -> ArrayMesh:
-	var key: String = "pine%d" % v
-	if not _cache.has(key):
-		_cache[key] = _build_pine(v)
-	return _cache[key] as ArrayMesh
+static func material() -> ShaderMaterial:
+	if _cache.has("mat"):
+		return _cache["mat"]
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = preload("res://scenes/shared/foliage_tree.gdshader")
+	_cache["mat"] = m
+	return m
 
-static func broadleaf(v: int) -> ArrayMesh:
-	var key: String = "broad%d" % v
-	if not _cache.has(key):
-		_cache[key] = _build_broadleaf(v)
-	return _cache[key] as ArrayMesh
+static func _trunk(st: SurfaceTool, h: float, r: float, sides: int) -> void:
+	var c: Color = Color(0.30, 0.22, 0.15, 0.0)   # alpha 0 = trunk (no sway, no tint)
+	for i: int in sides:
+		var a0: float = TAU * float(i) / float(sides)
+		var a1: float = TAU * float(i + 1) / float(sides)
+		var p0: Vector3 = Vector3(cos(a0) * r, 0, sin(a0) * r)
+		var p1: Vector3 = Vector3(cos(a1) * r, 0, sin(a1) * r)
+		var q0: Vector3 = p0 * 0.6 + Vector3(0, h, 0)
+		var q1: Vector3 = p1 * 0.6 + Vector3(0, h, 0)
+		for v: Vector3 in [p0, q0, p1, p1, q0, q1]:
+			_col(st, c)
+			st.add_vertex(v)
+
+## A ragged cone: ring of jittered points around a centre, apex on top.
+static func _cone(st: SurfaceTool, rng: RandomNumberGenerator, base_y: float, h: float, r: float, sides: int, shade: float) -> void:
+	var ring: Array[Vector3] = []
+	for i: int in sides:
+		var a: float = TAU * (float(i) + rng.randf_range(-0.2, 0.2)) / float(sides)
+		var rr: float = r * rng.randf_range(0.78, 1.12)
+		ring.append(Vector3(cos(a) * rr, base_y + rng.randf_range(-0.06, 0.08) * h, sin(a) * rr))
+	var apex: Vector3 = Vector3(rng.randf_range(-0.05, 0.05) * r, base_y + h, rng.randf_range(-0.05, 0.05) * r)
+	var under: Vector3 = Vector3(0, base_y + h * 0.18, 0)
+	var dark: Color = Color(shade * 0.62, shade * 0.62, shade * 0.62, 1.0)
+	var lit: Color = Color(shade * 1.05, shade * 1.05, shade * 1.05, 1.0)
+	for i: int in sides:
+		var a: Vector3 = ring[i]
+		var b: Vector3 = ring[(i + 1) % sides]
+		_col(st, dark)
+		st.add_vertex(a)
+		_col(st, lit)
+		st.add_vertex(apex)
+		_col(st, dark)
+		st.add_vertex(b)
+		# underside (shadowed) so tiers read from low camera angles
+		_col(st, Color(shade * 0.43, shade * 0.43, shade * 0.43, 1.0))
+		st.add_vertex(b)
+		st.add_vertex(under)
+		st.add_vertex(a)
+
+static func _conifer(st: SurfaceTool, rng: RandomNumberGenerator, lod: int) -> void:
+	var h: float = rng.randf_range(2.6, 3.4)
+	if lod == 1:
+		_cone(st, rng, 0.3, h, 0.75, 5, 0.9)
+		return
+	_trunk(st, h * 0.4, 0.09, 5 if lod == 0 else 7)
+	var tiers: int = (3 if lod == 0 else 6) + rng.randi_range(0, 1)
+	var sides: int = 6 if lod == 0 else 10
+	for t: int in tiers:
+		var f: float = float(t) / float(tiers)
+		var base_y: float = 0.35 + f * h * 0.62
+		var r: float = lerpf(0.85, 0.32, f) * rng.randf_range(0.9, 1.1)
+		var th: float = h * (lerpf(0.42, 0.34, f) if lod == 0 else lerpf(0.3, 0.26, f))
+		_cone(st, rng, base_y, th, r, sides, lerpf(0.82, 1.08, f))
+
+## Lumpy crown: a few jittered low-poly blobs.
+static func _blob(st: SurfaceTool, rng: RandomNumberGenerator, c: Vector3, r: float, shade: float, detail: int) -> void:
+	var rings: int = [3, 2, 5][detail]
+	var segs: int = [6, 4, 9][detail]
+	var pts: Array[Array] = []
+	for j: int in rings + 1:
+		var row: Array[Vector3] = []
+		var phi: float = PI * float(j) / float(rings)
+		for i: int in segs:
+			var th: float = TAU * float(i) / float(segs) + float(j) * 0.4
+			var rr: float = r * rng.randf_range(0.82, 1.12)
+			row.append(c + Vector3(sin(phi) * cos(th) * rr, cos(phi) * rr * 0.85, sin(phi) * sin(th) * rr))
+		pts.append(row)
+	for j: int in rings:
+		var shade_a: float = shade * lerpf(1.08, 0.6, float(j) / float(rings))
+		var shade_b: float = shade * lerpf(1.08, 0.6, float(j + 1) / float(rings))
+		var ca: Color = Color(shade_a, shade_a, shade_a, 1.0)
+		var cb: Color = Color(shade_b, shade_b, shade_b, 1.0)
+		var r0: Array = pts[j]
+		var r1: Array = pts[j + 1]
+		for i: int in segs:
+			var a: Vector3 = r0[i]
+			var b: Vector3 = r0[(i + 1) % segs]
+			var d: Vector3 = r1[i]
+			var e: Vector3 = r1[(i + 1) % segs]
+			_col(st, ca)
+			st.add_vertex(a)
+			st.add_vertex(b)
+			_col(st, cb)
+			st.add_vertex(d)
+			st.add_vertex(d)
+			_col(st, ca)
+			st.add_vertex(b)
+			_col(st, cb)
+			st.add_vertex(e)
+
+static func _broadleaf(st: SurfaceTool, rng: RandomNumberGenerator, lod: int) -> void:
+	var h: float = rng.randf_range(1.5, 2.1)
+	if lod == 1:
+		_blob(st, rng, Vector3(0, h + 0.4, 0), 0.95, 0.95, 1)
+		return
+	_trunk(st, h, 0.1, 5 if lod == 0 else 7)
+	var n: int = (3 if lod == 0 else 6) + rng.randi_range(0, 1)
+	for i: int in n:
+		var a: float = TAU * float(i) / float(n) + rng.randf() * 0.8
+		var off: Vector3 = Vector3(cos(a) * 0.45, rng.randf_range(-0.1, 0.35), sin(a) * 0.45) if i > 0 else Vector3(0, 0.45, 0)
+		var rad: float = rng.randf_range(0.55, 0.78) * (1.0 if lod == 0 else 0.85)
+		_blob(st, rng, Vector3(0, h + 0.3, 0) + off, rad, rng.randf_range(0.88, 1.05), 0 if lod == 0 else 2)
+
+static func _scrub(st: SurfaceTool, rng: RandomNumberGenerator, lod: int) -> void:
+	var n: int = 1 if lod == 1 else 3
+	for i: int in n:
+		var off: Vector3 = Vector3(rng.randf_range(-0.35, 0.35), 0.25, rng.randf_range(-0.35, 0.35)) if i > 0 else Vector3(0, 0.3, 0)
+		_blob(st, rng, off, rng.randf_range(0.35, 0.5), 0.85, 1)
+
+## Vertex colour carries the baked shade; UV.x carries the foliage flag
+## (1 foliage, 0 trunk) because vertex-colour alpha is unreliable on the
+## compatibility renderer.
+static func _col(st: SurfaceTool, c: Color) -> void:
+	st.set_color(Color(c.r, c.g, c.b, 1.0))
+	st.set_uv(Vector2(c.a, 0.0))
+
+# ------------------------------------------------------------------ rocks
+
+const ROCK_VARIANTS: int = 3
+static var _rock_mat: StandardMaterial3D
 
 static func rock(v: int) -> ArrayMesh:
 	var key: String = "rock%d" % v
@@ -42,7 +171,15 @@ static func rock(v: int) -> ArrayMesh:
 		_cache[key] = _build_rock(v)
 	return _cache[key] as ArrayMesh
 
-static func _noise(seed_value: int, freq: float) -> FastNoiseLite:
+static func rock_material() -> StandardMaterial3D:
+	if _rock_mat == null:
+		_rock_mat = StandardMaterial3D.new()
+		_rock_mat.vertex_color_use_as_albedo = true
+		_rock_mat.roughness = 0.92
+		_rock_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	return _rock_mat
+
+static func _rock_noise(seed_value: int, freq: float) -> FastNoiseLite:
 	var n := FastNoiseLite.new()
 	n.seed = seed_value
 	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -50,152 +187,26 @@ static func _noise(seed_value: int, freq: float) -> FastNoiseLite:
 	n.fractal_octaves = 3
 	return n
 
-static func _rng(seed_value: int) -> RandomNumberGenerator:
-	var r := RandomNumberGenerator.new()
-	r.seed = seed_value
-	return r
-
-# ------------------------------------------------------------------ trunk
-
-static func _trunk(st: SurfaceTool, h: float, r0: float, r1: float, segs: int, col: Color, rng: RandomNumberGenerator) -> void:
-	var lean := Vector3(rng.randf_range(-0.12, 0.12), 0.0, rng.randf_range(-0.12, 0.12))
-	for i: int in segs:
-		var a0: float = TAU * float(i) / float(segs)
-		var a1: float = TAU * float(i + 1) / float(segs)
-		var b0 := Vector3(cos(a0) * r0, -0.3, sin(a0) * r0)
-		var b1 := Vector3(cos(a1) * r0, -0.3, sin(a1) * r0)
-		var t0 := Vector3(cos(a0) * r1, h, sin(a0) * r1) + lean * h
-		var t1 := Vector3(cos(a1) * r1, h, sin(a1) * r1) + lean * h
-		var n0 := Vector3(cos(a0), 0.0, sin(a0))
-		var n1 := Vector3(cos(a1), 0.0, sin(a1))
-		var dark: Color = col.darkened(0.25)
-		_tri(st, [b0, t0, t1], [n0, n0, n1], [dark, col, col])
-		_tri(st, [b0, t1, b1], [n0, n1, n1], [dark, col, dark])
-
 static func _tri(st: SurfaceTool, p: Array[Vector3], n: Array[Vector3], c: Array[Color]) -> void:
 	for k: int in 3:
 		st.set_color(c[k])
 		st.set_normal(n[k])
 		st.add_vertex(p[k])
 
-# ------------------------------------------------------------------ pine
-
-static func _build_pine(v: int) -> ArrayMesh:
-	var rng: RandomNumberGenerator = _rng(9100 + v * 31)
-	var nz: FastNoiseLite = _noise(400 + v, 0.9)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var h: float = rng.randf_range(9.5, 12.5)
-	var bark := Color(0.23, 0.17, 0.12)
-	_trunk(st, h * 0.55, 0.28, 0.12, 7, bark, rng)
-	# Needle colours: deep blue-green, each variant a little different.
-	var hue_shift: float = [0.0, 0.025, -0.02][v % 3]
-	var deep := Color.from_hsv(0.36 + hue_shift, 0.55, 0.20)
-	var tip := Color.from_hsv(0.30 + hue_shift, 0.52, 0.47)
-	var tiers: int = 6 + v % 2
-	var base_y: float = h * 0.16
-	for t: int in tiers:
-		var f: float = float(t) / float(tiers - 1)          # 0 bottom .. 1 top
-		var y0: float = lerpf(base_y, h * 0.86, pow(f, 0.85))
-		var radius: float = lerpf(2.7, 0.55, f) * rng.randf_range(0.88, 1.1)
-		var th: float = lerpf(2.6, 1.6, f)                   # tier height
-		var segs: int = 11 if f < 0.5 else 8
-		var off := Vector3(rng.randf_range(-0.15, 0.15), 0.0, rng.randf_range(-0.15, 0.15))
-		var apex := Vector3(0.0, y0 + th, 0.0) + off * 0.5
-		var rot: float = rng.randf_range(0.0, TAU)
-		var outer: Array[Vector3] = []
-		var inner: Array[Vector3] = []
-		for i: int in segs + 1:
-			var a: float = rot + TAU * float(i % segs) / float(segs)
-			var j: float = 0.78 + 0.44 * (nz.get_noise_2d(float(t) * 13.0 + cos(a) * 2.0, sin(a) * 2.0) * 0.5 + 0.5)
-			var r: float = radius * j
-			var droop: float = 0.45 + 0.4 * j
-			outer.append(Vector3(cos(a) * r, y0 - droop, sin(a) * r) + off)
-			inner.append(Vector3(cos(a) * r * 0.45, y0 + th * 0.42, sin(a) * r * 0.45) + off)
-		for i: int in segs:
-			var c_in: Color = deep.lerp(tip, 0.35 + 0.25 * f)
-			var c_out: Color = deep.lerp(tip, 0.75 + 0.25 * rng.randf())
-			# Normals point out and up from the trunk: soft, rounded light.
-			var n_ap := Vector3.UP
-			var n_i0: Vector3 = (Vector3(inner[i].x, 0.0, inner[i].z).normalized() + Vector3.UP * 0.9).normalized()
-			var n_i1: Vector3 = (Vector3(inner[i + 1].x, 0.0, inner[i + 1].z).normalized() + Vector3.UP * 0.9).normalized()
-			var n_o0: Vector3 = (Vector3(outer[i].x, 0.0, outer[i].z).normalized() + Vector3.UP * 0.35).normalized()
-			var n_o1: Vector3 = (Vector3(outer[i + 1].x, 0.0, outer[i + 1].z).normalized() + Vector3.UP * 0.35).normalized()
-			_tri(st, [apex, inner[i + 1], inner[i]], [n_ap, n_i1, n_i0], [c_in, c_in, c_in])
-			_tri(st, [inner[i], inner[i + 1], outer[i + 1]], [n_i0, n_i1, n_o1], [c_in, c_in, c_out])
-			_tri(st, [inner[i], outer[i + 1], outer[i]], [n_i0, n_o1, n_o0], [c_in, c_out, c_out])
-			# Underside skirt (dark) so the tier reads solid from below.
-			var under := Vector3(0.0, y0 + th * 0.1, 0.0) + off
-			var c_dk: Color = deep.darkened(0.35)
-			_tri(st, [under, outer[i], outer[i + 1]], [Vector3.DOWN, n_o0, n_o1], [c_dk, c_dk, c_dk])
-	return st.commit()
-
-# ------------------------------------------------------------------ broadleaf
-
-static func _blob(st: SurfaceTool, center: Vector3, radius: Vector3, nz: FastNoiseLite, seed_off: float,
-		c_low: Color, c_high: Color, canopy_c: Vector3, rings: int = 6, radial: int = 10) -> void:
-	# Lumpy sphere: displaced lat/long grid, normals from the canopy centre
-	# (so a cluster of blobs shades like one soft crown).
-	var pts: Array[Vector3] = []
-	var nrm: Array[Vector3] = []
-	var cols: Array[Color] = []
-	for i: int in rings + 1:
-		var phi: float = PI * float(i) / float(rings)
-		for j: int in radial + 1:
-			var th: float = TAU * float(j % radial) / float(radial)
-			var d := Vector3(sin(phi) * cos(th), cos(phi), sin(phi) * sin(th))
-			var k: float = 1.0 + 0.32 * nz.get_noise_3d(d.x * 2.2 + seed_off, d.y * 2.2, d.z * 2.2)
-			var p: Vector3 = center + d * radius * k
-			pts.append(p)
-			nrm.append(((p - canopy_c).normalized() * 0.7 + d * 0.3).normalized())
-			var up: float = clampf(d.y * 0.5 + 0.5, 0.0, 1.0)
-			cols.append(c_low.lerp(c_high, up * (0.75 + 0.25 * k)))
-	var w: int = radial + 1
-	for i: int in rings:
-		for j: int in radial:
-			var a: int = i * w + j
-			var b: int = a + 1
-			var c: int = a + w
-			var e: int = c + 1
-			_tri(st, [pts[a], pts[b], pts[e]], [nrm[a], nrm[b], nrm[e]], [cols[a], cols[b], cols[e]])
-			_tri(st, [pts[a], pts[e], pts[c]], [nrm[a], nrm[e], nrm[c]], [cols[a], cols[e], cols[c]])
-
-static func _build_broadleaf(v: int) -> ArrayMesh:
-	var rng: RandomNumberGenerator = _rng(7300 + v * 57)
-	var nz: FastNoiseLite = _noise(700 + v, 0.8)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var h: float = rng.randf_range(7.0, 9.0)
-	_trunk(st, h * 0.62, 0.32, 0.18, 7, Color(0.27, 0.21, 0.15), rng)
-	var hue_shift: float = [0.0, -0.03, 0.02][v % 3]
-	var low := Color.from_hsv(0.25 + hue_shift, 0.66, 0.26)
-	var high := Color.from_hsv(0.21 + hue_shift, 0.62, 0.62)
-	var crown_c := Vector3(0.0, h * 0.68, 0.0)
-	var n: int = 6 + v
-	for k: int in n:
-		var a: float = TAU * float(k) / float(n) + rng.randf_range(-0.3, 0.3)
-		var rr: float = rng.randf_range(1.1, 2.1)
-		var c := crown_c + Vector3(cos(a) * rr, rng.randf_range(-0.9, 1.3), sin(a) * rr)
-		var s: float = rng.randf_range(1.5, 2.3)
-		_blob(st, c, Vector3(s, s * 0.82, s), nz, float(k) * 7.1, low, high, crown_c)
-	_blob(st, crown_c + Vector3(0.0, 1.5, 0.0), Vector3(2.2, 1.8, 2.2), nz, 99.0, low, high, crown_c)
-	return st.commit()
-
-# ------------------------------------------------------------------ rock
-
 static func _build_rock(v: int) -> ArrayMesh:
-	var rng: RandomNumberGenerator = _rng(5100 + v * 17)
-	var nz: FastNoiseLite = _noise(500 + v, 1.1)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5100 + v * 17
+	var nz: FastNoiseLite = _rock_noise(500 + v, 1.1)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings: int = 7
 	var radial: int = 12
 	var sx: float = rng.randf_range(0.9, 1.3)
 	var sz: float = rng.randf_range(0.7, 1.1)
-	var sy: float = rng.randf_range(0.45, 0.7)
+	var sy: float = rng.randf_range(0.6, 0.85)
 	var pts: Array[Vector3] = []
 	var cols: Array[Color] = []
-	var stone := Color(0.42, 0.40, 0.36).lerp(Color(0.46, 0.40, 0.32), float(v) / 2.0)
+	var stone := Color(0.56, 0.54, 0.50).lerp(Color(0.58, 0.52, 0.44), float(v) / 2.0)
 	var moss := Color(0.25, 0.30, 0.12)
 	for i: int in rings + 1:
 		var phi: float = PI * float(i) / float(rings)
@@ -221,8 +232,9 @@ static func _build_rock(v: int) -> ArrayMesh:
 			var c2: int = a + w
 			var e: int = c2 + 1
 			# Faceted (flat) normals: reads as broken stone, not a blob.
-			var n1: Vector3 = (pts[e] - pts[a]).cross(pts[b] - pts[a]).normalized()
-			var n2: Vector3 = (pts[c2] - pts[a]).cross(pts[e] - pts[a]).normalized()
-			_tri(st, [pts[a], pts[b], pts[e]], [n1, n1, n1], [cols[a], cols[b], cols[e]])
-			_tri(st, [pts[a], pts[e], pts[c2]], [n2, n2, n2], [cols[a], cols[e], cols[c2]])
+			# Outward normals; clockwise (Godot front-face) winding seen from outside.
+			var n1: Vector3 = (pts[b] - pts[a]).cross(pts[e] - pts[a]).normalized()
+			var n2: Vector3 = (pts[e] - pts[a]).cross(pts[c2] - pts[a]).normalized()
+			_tri(st, [pts[a], pts[e], pts[b]], [n1, n1, n1], [cols[a], cols[e], cols[b]])
+			_tri(st, [pts[a], pts[c2], pts[e]], [n2, n2, n2], [cols[a], cols[c2], cols[e]])
 	return st.commit()

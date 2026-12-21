@@ -359,6 +359,11 @@ func tick_visual(delta: float, frame: int, alpha: float, anim_rate: float) -> vo
 		rotation.y = lerp_angle(prev_yaw, yaw, alpha)
 	if _ap == null:
 		return
+	# Far men (stride 4) skip the rig's per-frame weight blending; their pose
+	# still animates, just without the stance/guard fades nobody can see.
+	var near: bool = anim_stride < 4
+	if near != visual.is_processing():
+		visual.set_process(near)
 	_anim_acc += delta * anim_rate
 	if anim_stride <= 1 or (frame + uid) % anim_stride == 0:
 		_ap.advance(_anim_acc)

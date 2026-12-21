@@ -23,7 +23,7 @@ const INTRO_TIME: float = 9.0
 const SWING_MIN: float = 1.9
 const SWING_MAX: float = 3.1
 const ROUT_AT: float = 13.0
-const DMG_MUL: float = 1.1
+const DMG_MUL: float = 1.2
 const LOSS_MORALE: float = 40.0
 ## Bodies that stay on the field; older ones sink into the mud.
 const MAX_CORPSES: int = 150
@@ -270,7 +270,9 @@ func _new_regiment(side: int, tid: String, troop: Dictionary, role: String, mode
 		var s := BattleSoldier.new()
 		s.uid = soldiers.size()
 		s.init_from(troop, side, model)
-		s.attack *= 1.0 + melee_bonus
+		# Half weight: the doctrine already plays aggressively (charges, no
+		# waiting under arrows), and full weight made brawlers win ~75%.
+		s.attack *= 1.0 + melee_bonus * 0.5
 		s.regiment = r
 		s.slot = k
 		s.name = "S%d" % s.uid
@@ -1274,6 +1276,18 @@ func arrow_landed(p: Vector3, side: int, dmg: float, vis: float, hit_ground: boo
 # ------------------------------------------------------------------ morale
 
 func _morale(dt: float) -> void:
+	# Army-wide heart: once a good part of a host has broken, the rest drain.
+	var regs_n: Array[int] = [0, 0]
+	var regs_b: Array[int] = [0, 0]
+	for r: BattleRegiment in regiments:
+		if r.role == "general" or r.start_count == 0:
+			continue
+		regs_n[r.side] += 1
+		if not r.is_fighting_force():
+			regs_b[r.side] += 1
+	var collapse: Array[float] = [0.0, 0.0]
+	for side: int in 2:
+		collapse[side] = 2.2 * maxf(0.0, float(regs_b[side]) / float(maxi(1, regs_n[side])) - 0.3)
 	for r: BattleRegiment in regiments:
 		if r.role == "general":
 			_general_morale(r)
@@ -1316,6 +1330,7 @@ func _morale(dt: float) -> void:
 			rate += 0.6
 		if r.strength_frac() < 0.3:
 			rate -= 1.5
+		rate -= collapse[r.side]
 		r.morale = clampf(r.morale + rate * dt, -20.0, r.base_morale + 10.0)
 		if r.morale <= r.rout_at:
 			_rout(r)

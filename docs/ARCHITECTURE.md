@@ -121,10 +121,15 @@ General doctrines live in `data/doctrines.json`; troop types in `data/troops.jso
 Battle scene notes (`scenes/battle/`, Battle-owned):
 - Optional setup keys read if present: `army_id`, `enemy_army_id`, `fief_id`, `kind` (`"field"`/`"rebellion"`) are echoed into the result unchanged; `player/enemy.morale_mod` scales starting morale and `rout_mod` raises/lowers the rout threshold (each clamped to ±0.5).
 - The result also carries `player_fled` / `enemy_fled` (`{troop_id: n}`, every army troop present, 0 if none): men who routed or left the field alive. Generals are not counted.
-- Soldiers use the MRPG character models (`mrpg_*`, enemy side `mrpg_rival_*` where one exists) via `CharacterVisual`, tinted with `set_team_colors`. `BattleLook.resolve_model()` maps legacy troop model ids (e.g. `"barbarian"`) to MRPG ids, so `houses.json` `troop_models` may keep old ids.
+- Soldiers use the MRPG character models (`mrpg_*`, enemy side `mrpg_rival_*` where one exists) via `CharacterVisual`, tinted with `set_team_colors`. Rival houses' `troop_models` in `houses.json` name `mrpg_rival_*` ids; `BattleLook.resolve_model()` still maps legacy ids (e.g. `"barbarian"`).
 - Fixed 20 Hz sim (`simulate_seconds()` is deterministic per `terrain_seed`, no visuals needed). Damage lands at each attack clip's impact time; archers draw, aim and release in sync with the arrow. Typical length at 1x: 40–120 men a side, 3.5–5 min (`tests/test_battle_pacing.gd`).
+- Sim step slicing: each 20 Hz step is cut into 4 slices (open/regiments, each half of the men, missiles+morale+end), one per rendered frame; if the next step is already due the open one finishes at once. `simulate_seconds()` runs whole steps, so results are identical. Update order alternates each step so neither side acts first.
+- Generals guard themselves (`BattleGeneralAI._guard_general`, 4x/s): they ride clear of formed enemies (16 m, 9 m for brawlers) and leave the field when 60% of their army has broken.
+- Combat factors: elevation, braced fronts (shield wall / spears facing a charge blunt it; disciplined foot brace when charged), breath (`BattleRegiment.wind`: long runs leave men blown), army-wide collapse once 30%+ of a host has broken.
+- HUD: the orders legend shows ~8 s at the start, and while Create/touchpad (`map`) is held; otherwise a small "Hold: Controls" hint. Repeated dispatches merge into one line with a count.
 - Visual LOD: animation players and skeleton modifiers are advanced manually every 1/2/4 frames by camera distance; corpses freeze after their death clip and the oldest sink past 150 bodies.
-- Dev tools: `dev_render.gd` (overview/clash/rout/archer screenshots) and `dev_perf.gd` (CPU frame-time probe at 120 v 120); see their headers for env vars.
+- Scenery: trees come from the shared `Foliage` module (`scenes/shared/foliage.gd`, also used by the realm map; lod 2 is the battle close-up detail), plus `Foliage.rock()` boulders; grass cards take their colour from the ground albedo and dither out by 48 m.
+- Dev tools: `dev_render.gd` (overview/clash/rout/archer screenshots) and `dev_perf.gd` (CPU frame-time probe at 120 v 120); see their headers for env vars. `battle.dispatch_log` keeps timestamped dispatches for tuning tools.
 
 ## 7. Data files (`data/*.json`)
 

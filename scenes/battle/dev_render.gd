@@ -40,6 +40,9 @@ func _run() -> void:
 	var hud: CanvasLayer = b.get("hud") as CanvasLayer
 	if _env("HUD", "1") == "0" and hud != null:
 		hud.visible = false
+	elif hud != null and _env("LEGEND", "0") != "1":
+		# Shots come long after the opening seconds: show the folded legend.
+		hud.call("collapse_legend")
 	var want: PackedStringArray = _env("SHOTS", "overview,archers,clash,rout").split(",")
 	var done: Dictionary = {}
 	var clash_t: float = -1.0

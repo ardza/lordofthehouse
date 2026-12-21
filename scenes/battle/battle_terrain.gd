@@ -405,33 +405,36 @@ func _build_water() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: bool) -> void:
+func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: bool,
+		colors: Array[Color] = []) -> MultiMeshInstance3D:
 	if mesh == null or xforms.is_empty():
-		return
+		return null
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = not colors.is_empty()
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for k: int in xforms.size():
 		mm.set_instance_transform(k, xforms[k])
+		if mm.use_colors:
+			mm.set_instance_color(k, colors[k])
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	if mat != null:
 		mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
+	return mmi
 
 func _build_decor() -> void:
-	# Procedural layered pines / lumpy broadleaf crowns / noise-cut boulders
-	# (scenes/shared/foliage.gd), all in one vertex-colour material.
-	var kinds: Array[Mesh] = []
-	for v: int in Foliage.VARIANTS:
-		kinds.append(Foliage.pine(v))
-	for v: int in Foliage.VARIANTS:
-		kinds.append(Foliage.broadleaf(v))
+	# Shared procedural trees (scenes/shared/foliage.gd, also the realm map's),
+	# close-up detail near the camera, the cheap far LOD beyond.
+	var kinds: Array[int] = [Foliage.Kind.CONIFER, Foliage.Kind.BROADLEAF]
 	var tree_xf: Array = []
-	for k: int in kinds.size():
+	var tree_col: Array = []
+	for k: int in 6:
 		tree_xf.append([] as Array[Transform3D])
+		tree_col.append([] as Array[Color])
 	var drng := RandomNumberGenerator.new()
 	drng.seed = _rng.seed + 5
 	# Woods (inside the playable area) + framing tree belts on the rim hills.
@@ -455,19 +458,40 @@ func _build_decor() -> void:
 				want = rim_n > 0.05 and drng.randf() < 0.55
 			if want:
 				var hgt: float = height_at(px, pz)
-				var s: float = drng.randf_range(0.75, 1.25)
-				var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(s, s * drng.randf_range(0.9, 1.2), s))
-				# Mostly pine; broadleaf at wood edges and as lone field trees.
-				var broad: bool = lone or drng.randf() < 0.18
-				var k: int = drng.randi_range(0, Foliage.VARIANTS - 1) + (Foliage.VARIANTS if broad else 0)
+				# Map-scale meshes (~3 m) grown to 9-13 m trees.
+				var s: float = drng.randf_range(2.9, 4.0)
+				var broad: bool = lone or drng.randf() < 0.2
+				# Broadleaf: wider and lower so the crown sits on a stout bole.
+				var sy: float = s * drng.randf_range(0.9, 1.2) * (0.72 if broad else 1.0)
+				var sxz: float = s * (1.15 if broad else 1.0)
+				var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(sxz, sy, sxz))
+				var k: int = drng.randi_range(0, 2) + (3 if broad else 0)
+				var tint: Color
+				if broad:
+					tint = Color(0.27, 0.35, 0.14).lerp(Color(0.38, 0.40, 0.17), drng.randf())
+				else:
+					tint = Color(0.16, 0.25, 0.14).lerp(Color(0.22, 0.30, 0.16), drng.randf())
 				(tree_xf[k] as Array[Transform3D]).append(Transform3D(b, Vector3(px, hgt - 0.2, pz)))
+				(tree_col[k] as Array[Color]).append(tint)
 			z += 4.2 if inside else 7.0
 		x += 4.2 if absf(x) < HALF else 7.0
-	for k: int in kinds.size():
-		_multimesh(kinds[k], tree_xf[k] as Array[Transform3D], Foliage.material(), true)
+	for k: int in 6:
+		var kind: Foliage.Kind = kinds[k / 3] as Foliage.Kind
+		for lod: int in [2, 1]:
+			var mmi: MultiMeshInstance3D = _multimesh(Foliage.mesh(kind, k % 3, lod), tree_xf[k] as Array[Transform3D],
+					Foliage.material(), lod == 2, tree_col[k] as Array[Color])
+			if mmi == null:
+				continue
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			if lod == 2:
+				mmi.visibility_range_end = 120.0
+				mmi.visibility_range_end_margin = 20.0
+			else:
+				mmi.visibility_range_begin = 120.0
+				mmi.visibility_range_begin_margin = 20.0
 	# Boulders on slopes and along the crest, half sunk into the ground.
 	var rock_xf: Array = []
-	for r: int in Foliage.VARIANTS:
+	for r: int in Foliage.ROCK_VARIANTS:
 		rock_xf.append([] as Array[Transform3D])
 	var placed: int = 0
 	var tries: int = 0
@@ -483,7 +507,7 @@ func _build_decor() -> void:
 		var s: float = drng.randf_range(0.8, 2.6) * (1.6 if drng.randf() < 0.12 else 1.0)
 		var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(s, s * drng.randf_range(0.8, 1.3), s))
 		b = Basis(Vector3(drng.randf_range(-1, 1), 0, drng.randf_range(-1, 1)).normalized(), drng.randf_range(0.0, 0.25)) * b
-		var k: int = drng.randi_range(0, Foliage.VARIANTS - 1)
+		var k: int = drng.randi_range(0, Foliage.ROCK_VARIANTS - 1)
 		(rock_xf[k] as Array[Transform3D]).append(Transform3D(b, Vector3(px, height_at(px, pz) - 0.12 * s, pz)))
 		placed += 1
 		# Small companions around big stones.
@@ -493,9 +517,9 @@ func _build_decor() -> void:
 				var cp := Vector3(px + drng.randf_range(-1.6, 1.6) * s, 0.0, pz + drng.randf_range(-1.6, 1.6) * s)
 				cp.y = height_at(cp.x, cp.z) - 0.1 * cs
 				var cb := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(cs, cs, cs))
-				(rock_xf[drng.randi_range(0, Foliage.VARIANTS - 1)] as Array[Transform3D]).append(Transform3D(cb, cp))
-	for k: int in Foliage.VARIANTS:
-		_multimesh(Foliage.rock(k), rock_xf[k] as Array[Transform3D], Foliage.material(), true)
+				(rock_xf[drng.randi_range(0, Foliage.ROCK_VARIANTS - 1)] as Array[Transform3D]).append(Transform3D(cb, cp))
+	for k: int in Foliage.ROCK_VARIANTS:
+		_multimesh(Foliage.rock(k), rock_xf[k] as Array[Transform3D], Foliage.rock_material(), true)
 	_build_grass(drng)
 
 ## Cheap grass tufts (crossed quads, MultiMesh) for ground texture up close.
@@ -674,7 +698,7 @@ void fragment() {
 	float width = 0.42 * (1.0 - smoothstep(0.0, hgt, y));  // tapering
 	if (abs(bx) > width || y > hgt) { discard; }
 	vec3 g = textureLod(ground_alb, wp.xz / ground_tile, 3.0).rgb * ground_tint;
-	vec3 tipc = g * vec3(1.16, 1.14, 0.94) + vec3(0.012, 0.016, 0.0);
+	vec3 tipc = g * vec3(1.1, 1.1, 0.95) + vec3(0.008, 0.012, 0.0);
 	ALBEDO = mix(g * 0.92, tipc, smoothstep(0.0, 1.0, y / hgt));
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 0.9;

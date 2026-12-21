@@ -149,6 +149,15 @@ func _build_legend(root: Control) -> void:
 func show_legend(seconds: float = LEGEND_SHOW) -> void:
 	_legend_t = maxf(_legend_t, seconds)
 
+## Fold the legend away now (screenshots, or once the player has read it).
+func collapse_legend() -> void:
+	_legend_t = 0.0
+	if _controls != null:
+		_controls.modulate.a = 0.0
+		_controls.visible = false
+		_controls_hint.modulate.a = 1.0
+		_controls_hint.visible = true
+
 ## True while the player holds Create/touchpad (or the game is paused).
 func set_legend_hold(held: bool) -> void:
 	_legend_hold = held

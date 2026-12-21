@@ -63,10 +63,10 @@ static func test_setup(player_doctrine: String = "ridge_holder", enemy_doctrine:
 			"colors": {"primary": Color(0.58, 0.11, 0.09), "secondary": Color(0.12, 0.10, 0.10)},
 			"general": {"id": "gen_harrow", "name": "Lord Harrow Mordane", "doctrine": enemy_doctrine, "skill": 0.65},
 			"army": [
-				{"troop_id": "men_at_arms", "count": 20},
+				{"troop_id": "men_at_arms", "count": 22},
 				{"troop_id": "levy_spear", "count": 16},
 				{"troop_id": "archers", "count": 12},
-				{"troop_id": "knights", "count": 12},
+				{"troop_id": "knights", "count": 10},
 			],
 			"troop_models": {"levy_spear": "mrpg_rival_levy", "men_at_arms": "mrpg_rival_man_at_arms",
 				"archers": "mrpg_rival_archer", "knights": "mrpg_rival_knight"},

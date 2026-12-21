@@ -52,7 +52,7 @@ func _run() -> void:
 			dead += 1
 	print("PERF size=%s soldiers=%d alive=%d dead=%d t=%.0f speed=%s" % [_env("SIZE", "large"),
 		(b.get("soldiers") as Array).size(), alive, dead, float(b.get("time")), _env("SPEED", "1")])
-	print("PERF sim step ms (20 Hz, frames with a step): %s" % _stats(steps))
+	print("PERF sim work ms (frames doing a step slice): %s" % _stats(steps))
 	print("PERF battle visual update ms (per frame): %s" % _stats(vis))
 	print("PERF frame wall ms (headless, no GPU): %s" % _stats(wall))
 	quit()

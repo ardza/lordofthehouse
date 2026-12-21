@@ -972,14 +972,14 @@ func _scatter() -> void:
 				var tp: Vector2 = p + (Vector2(_rand(sv, 10 + t), _rand(sv, 12 + t)) - Vector2(0.5, 0.5)) * spacing * 0.9 * float(t)
 				var th: float = height_at(tp)
 				var conifer_bias: float = mk.r * 0.9 + smoothstep(3.0, 9.0, th) * 0.5 + (0.35 if mk.g > 0.5 else 0.15)
-				var kind: int = RealmTrees.Kind.CONIFER if _rand(sv, 7 + t) < conifer_bias else RealmTrees.Kind.BROADLEAF
+				var kind: int = Foliage.Kind.CONIFER if _rand(sv, 7 + t) < conifer_bias else Foliage.Kind.BROADLEAF
 				if density < 0.25 and _rand(sv, 14 + t) < 0.45:
-					kind = RealmTrees.Kind.SCRUB
+					kind = Foliage.Kind.SCRUB
 				var sc: float = (0.75 + _rand(sv, 8 + t) * 0.7) * (1.15 if density > 0.6 else 0.95)
 				var tint: Color
-				if kind == RealmTrees.Kind.CONIFER:
+				if kind == Foliage.Kind.CONIFER:
 					tint = Color(0.13, 0.20, 0.12).lerp(Color(0.18, 0.24, 0.13), _rand(sv, 15 + t))
-				elif kind == RealmTrees.Kind.BROADLEAF:
+				elif kind == Foliage.Kind.BROADLEAF:
 					tint = Color(0.22, 0.29, 0.12).lerp(Color(0.33, 0.33, 0.14), _rand(sv, 15 + t))
 					if _rand(sv, 16 + t) < 0.035:
 						tint = Color(0.36, 0.30, 0.13)   # an early-turning oak
@@ -1005,13 +1005,13 @@ func _add_tree(kind: int, variant: int, xf: Transform3D, tint: Color) -> void:
 	(b[1] as Array[Color]).append(tint)
 
 func _flush_trees() -> void:
-	var mat: ShaderMaterial = RealmTrees.material()
+	var mat: ShaderMaterial = Foliage.material()
 	var holder: Node3D = Node3D.new()
 	holder.name = "Trees"
 	add_child(holder)
 	for key: String in _tree_batches:
 		var parts: PackedStringArray = key.split("|")
-		var kind: RealmTrees.Kind = int(parts[0]) as RealmTrees.Kind
+		var kind: Foliage.Kind = int(parts[0]) as Foliage.Kind
 		var variant: int = int(parts[1])
 		var b: Array = _tree_batches[key]
 		var xs: Array[Transform3D] = b[0]
@@ -1020,7 +1020,7 @@ func _flush_trees() -> void:
 			var mm: MultiMesh = MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
-			mm.mesh = RealmTrees.mesh(kind, variant, lod)
+			mm.mesh = Foliage.mesh(kind, variant, lod)
 			mm.instance_count = xs.size()
 			for i: int in xs.size():
 				mm.set_instance_transform(i, xs[i])
