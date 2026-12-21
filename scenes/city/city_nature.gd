@@ -8,7 +8,6 @@ extends Node3D
 
 const CHUNK: float = 64.0
 const NEAR_LOD: float = 70.0      ## close-up tree detail inside this
-const FAR_LOD: float = 150.0      ## cheap trees beyond this
 
 var terrain: CityTerrain
 var roads: CityRoads
@@ -19,10 +18,17 @@ var _clearable: Array[Dictionary] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _trees: Dictionary = {}       # "kind|variant|cx|cz" -> [xforms, colors]
 var _field_rects: Array[Dictionary] = []
+var _crop_xf: Dictionary = {0: [] as Array[Transform3D], 1: [] as Array[Transform3D], 2: [] as Array[Transform3D]}
+## Outskirt props for the City's prop batch: [{key, c, r, pieces}] (gardens,
+## paddocks, barns). Orchard trees go into the tree MultiMeshes.
+var fringe: Array[Dictionary] = []
+var _fringe_rects: Array[Dictionary] = []
 
 func build() -> void:
 	_rng.seed = 4242
+	_build_outskirts()
 	_build_fields()
+	_flush_crops()
 	_scatter_trees()
 	_flush_trees()
 	_build_rocks()
@@ -110,6 +116,9 @@ func _add_tree(kind: int, p: Vector2, h: float) -> void:
 		sc = _rng.randf_range(1.8, 2.8)
 		tint = Color(0.23, 0.25, 0.13).lerp(Color(0.29, 0.25, 0.15), _rng.randf())
 	var xf: Transform3D = Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc, sc * _rng.randf_range(0.9, 1.15), sc)), Vector3(p.x, h - 0.12, p.y))
+	_add_tree_xf(kind, p, xf, tint)
+
+func _add_tree_xf(kind: int, p: Vector2, xf: Transform3D, tint: Color) -> void:
 	var variant: int = _rng.randi() % 3
 	var ck: Vector2i = Vector2i(floori(p.x / CHUNK), floori(p.y / CHUNK))
 	var key: String = "%d|%d|%d|%d" % [kind, variant, ck.x, ck.y]
@@ -132,8 +141,9 @@ func _flush_trees() -> void:
 		var xs: Array[Transform3D] = b[0]
 		var tints: Array[Color] = b[1]
 		var mmis: Array[MultiMeshInstance3D] = []
-		# lod 2 near (close-up detail), 0 mid, 1 far.
-		for lod: int in [2, 0, 1]:
+		# lod 2 near (close-up detail), 0 beyond. Foliage's lod 1 (a bare
+		# cone) reads as a toy from the town camera, so it is not used.
+		for lod: int in [2, 0]:
 			var mm: MultiMesh = MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
@@ -149,15 +159,11 @@ func _flush_trees() -> void:
 			if lod == 2:
 				mmi.visibility_range_end = NEAR_LOD
 				mmi.visibility_range_end_margin = 10.0
-			elif lod == 0:
+			else:
 				mmi.visibility_range_begin = NEAR_LOD
 				mmi.visibility_range_begin_margin = 10.0
-				mmi.visibility_range_end = FAR_LOD
-				mmi.visibility_range_end_margin = 20.0
-			else:
-				mmi.visibility_range_begin = FAR_LOD
-				mmi.visibility_range_begin_margin = 20.0
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# Far trees still shade the ground near the town; past the
+				# shadow distance they cost nothing extra.
 			holder.add_child(mmi)
 			mmis.append(mmi)
 		for i: int in xs.size():
@@ -211,6 +217,10 @@ func _crop_material(kind: int) -> ShaderMaterial:
 		m.set_shader_parameter(&"root_col", Color(0.30, 0.27, 0.13))
 		m.set_shader_parameter(&"tip_lush", Color(0.60, 0.51, 0.27))
 		m.set_shader_parameter(&"tip_dry", Color(0.66, 0.56, 0.31))
+	elif kind == 2: # kitchen-garden greens: cabbages, leeks, beans
+		m.set_shader_parameter(&"root_col", Color(0.12, 0.18, 0.08))
+		m.set_shader_parameter(&"tip_lush", Color(0.30, 0.42, 0.16))
+		m.set_shader_parameter(&"tip_dry", Color(0.36, 0.44, 0.2))
 	else:           # green barley
 		m.set_shader_parameter(&"root_col", Color(0.16, 0.20, 0.08))
 		m.set_shader_parameter(&"tip_lush", Color(0.36, 0.42, 0.17))
@@ -245,14 +255,26 @@ func _build_fields() -> void:
 	var r0: float = maxf(town_radius + 16.0, 62.0)
 	var groups: Array[Dictionary] = []
 	var sectors: int = 12
-	for s: int in sectors:
-		var a: float = TAU * (float(s) + _rng.randf_range(0.15, 0.6)) / float(sectors)
-		var dir: Vector2 = Vector2(cos(a), sin(a))
-		var centre: Vector2 = dir * (r0 + _rng.randf_range(18.0, 34.0))
-		# Furlong orientation: roughly radial, jittered.
-		var rot: float = atan2(dir.x, dir.y) + _rng.randf_range(-0.35, 0.35)
-		groups.append({"c": centre, "rot": rot})
-	var crop_xf: Dictionary = {0: [] as Array[Transform3D], 1: [] as Array[Transform3D]}
+	for ring: int in 2:
+		for s: int in sectors:
+			# Of a few candidate spots in this sector, plough the flattest.
+			var best: Dictionary = {}
+			var best_slope: float = INF
+			for attempt: int in 5:
+				var a: float = TAU * (float(s) + _rng.randf_range(0.05, 0.95)) / float(sectors)
+				var dir: Vector2 = Vector2(cos(a), sin(a))
+				var dist: float = r0 + (_rng.randf_range(16.0, 30.0) if ring == 0 else _rng.randf_range(48.0, 64.0))
+				var centre: Vector2 = dir * dist
+				if centre.length() > 165.0:
+					continue
+				var sl: float = _broad_slope(centre)
+				if sl < best_slope:
+					best_slope = sl
+					# Furlong orientation: roughly radial, jittered.
+					best = {"c": centre, "rot": atan2(dir.x, dir.y) + _rng.randf_range(-0.35, 0.35)}
+			if not best.is_empty():
+				groups.append(best)
+	var crop_xf: Dictionary = _crop_xf
 	for g: Dictionary in groups:
 		var gc: Vector2 = g["c"]
 		var rot: float = g["rot"]
@@ -290,8 +312,11 @@ func _build_fields() -> void:
 				while t < length * 0.5:
 					_hedge_tree(c + ax * (w * 0.5 + 0.7) + az * t)
 					t += _rng.randf_range(2.6, 6.0)
-	for kind: int in crop_xf:
-		var all: Array[Transform3D] = crop_xf[kind]
+
+## Crop rows of fields and gardens as chunked MultiMeshes.
+func _flush_crops() -> void:
+	for kind: int in _crop_xf:
+		var all: Array[Transform3D] = _crop_xf[kind]
 		var chunks: Dictionary = {}
 		for xf: Transform3D in all:
 			var ck: Vector2i = Vector2i(floori(xf.origin.x / 40.0), floori(xf.origin.z / 40.0))
@@ -316,6 +341,7 @@ func _build_fields() -> void:
 			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			add_child(mmi)
 
+
 ## Slope over ~12 m, ignoring the small ground bumps a plough rides over.
 func _broad_slope(p: Vector2) -> float:
 	var e: float = 6.0
@@ -325,7 +351,7 @@ func _broad_slope(p: Vector2) -> float:
 
 func _field_ok(c: Vector2, size: Vector2, rot: float) -> bool:
 	for k: Vector2 in CityBuilder.corners(c, size, rot) + [c]:
-		if k.length() < town_radius + 10.0 or k.length() > 175.0:
+		if k.length() < town_radius + 12.0 or k.length() > 178.0:
 			return false
 		if terrain.is_water(k.x, k.y) or CityTerrain.river_distance(k.x, k.y) < 16.0:
 			return false
@@ -343,10 +369,161 @@ func _field_ok(c: Vector2, size: Vector2, rot: float) -> bool:
 				return false
 			if absf(p.y - CityRoads.highway_z(p.x)) < 5.0:
 				return false
-	for f: Dictionary in _field_rects:
+	for f: Dictionary in _field_rects + _fringe_rects:
 		if CityBuilder.rects_overlap(c, size + Vector2(1.0, 1.0), rot, f["c"] as Vector2, f["size"] as Vector2, float(f["rot"])):
 			return false
 	return true
+
+# ------------------------------------------------------------------ outskirts
+## The town's ragged edge, just outside the buildable land and before the open
+## fields: kitchen gardens, small orchards, fenced paddocks with hay, and the
+## odd barn or byre, loosely following the edge.
+func _build_outskirts() -> void:
+	var r_in: float = town_radius + 1.5
+	var r_out: float = town_radius + 11.0
+	var a: float = _rng.randf() * TAU
+	var circ: float = TAU * (r_in + 5.0)
+	var made: int = 0
+	var travelled: float = 0.0
+	while travelled < circ:
+		var kind: int = _rng.randi() % 10   # 0-3 garden, 4-5 orchard, 6-8 paddock, 9 barn
+		var size: Vector2
+		if kind <= 3:
+			size = Vector2(_rng.randf_range(5.0, 8.0), _rng.randf_range(4.0, 6.0))
+		elif kind <= 5:
+			size = Vector2(_rng.randf_range(10.0, 14.0), _rng.randf_range(8.0, 9.5))
+		elif kind <= 8:
+			size = Vector2(_rng.randf_range(9.0, 13.0), _rng.randf_range(7.0, 9.0))
+		else:
+			size = Vector2(5.4, 7.2)
+		var dir: Vector2 = Vector2(cos(a), sin(a))
+		var depth: float = minf(size.x, size.y)
+		var c: Vector2 = dir * (r_in + depth * 0.5 + _rng.randf_range(0.0, maxf(r_out - r_in - depth, 0.0)))
+		var rot: float = atan2(dir.x, dir.y) + _rng.randf_range(-0.25, 0.25)
+		var step: float = size.x + _rng.randf_range(2.0, 9.0)
+		if _rng.randf() < 0.22:
+			step += _rng.randf_range(6.0, 16.0)   # open grass between holdings
+		if _outskirt_ok(c, size, rot):
+			_fringe_rects.append({"c": c, "size": size, "rot": rot})
+			var pieces: Array[Dictionary] = []
+			if kind <= 3:
+				_garden(pieces, c, size, rot)
+			elif kind <= 5:
+				_orchard(c, size, rot)
+			elif kind <= 8:
+				_paddock(pieces, c, size, rot)
+			else:
+				_barn(pieces, c, rot)
+			if not pieces.is_empty():
+				fringe.append({"key": "edge_%d" % made, "c": c, "r": size.length() * 0.5, "pieces": pieces})
+			made += 1
+		travelled += step
+		a += step / (r_in + 5.0)
+
+func _outskirt_ok(c: Vector2, size: Vector2, rot: float) -> bool:
+	for k: Vector2 in CityBuilder.corners(c, size, rot) + [c]:
+		if k.length() < town_radius + 1.0 or k.length() > town_radius + 11.5:
+			return false
+		if terrain.is_water(k.x, k.y) or CityTerrain.river_distance(k.x, k.y) < 12.0:
+			return false
+		if _broad_slope(k) > 0.3:
+			return false
+		if roads != null and not roads.is_clear(k, 1.5):
+			return false
+	for i: int in 5:
+		for j: int in 5:
+			var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+			var az: Vector2 = Vector2(sin(rot), cos(rot))
+			var p: Vector2 = c + ax * (float(i) / 4.0 - 0.5) * size.x + az * (float(j) / 4.0 - 0.5) * size.y
+			if roads != null and roads.cell_at(p) == CityRoads.Cell.ROAD:
+				return false
+			if absf(p.y - CityRoads.highway_z(p.x)) < 4.0:
+				return false
+	return true
+
+func _fence_rect(out: Array[Dictionary], c: Vector2, size: Vector2, rot: float, gap_side: int) -> void:
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	var hs: Vector2 = size * 0.5
+	var sides: Array[Array] = [
+		[c - ax * hs.x - az * hs.y, c + ax * hs.x - az * hs.y],
+		[c + ax * hs.x - az * hs.y, c + ax * hs.x + az * hs.y],
+		[c + ax * hs.x + az * hs.y, c - ax * hs.x + az * hs.y],
+		[c - ax * hs.x + az * hs.y, c - ax * hs.x - az * hs.y],
+	]
+	for si: int in sides.size():
+		var p0: Vector2 = sides[si][0]
+		var p1: Vector2 = sides[si][1]
+		var l: float = p0.distance_to(p1)
+		var n: int = maxi(int(round(l / 2.06)), 1)
+		var d: Vector2 = (p1 - p0) / float(n)
+		var yaw: float = atan2(d.x, d.y) + PI * 0.5
+		for k: int in n:
+			if si == gap_side and k == n / 2:
+				continue   # the gate
+			if _rng.randf() < 0.06:
+				continue   # a rail down
+			CityDressing.put(out, &"fence", p0 + d * (float(k) + 0.5), yaw + _rng.randf_range(-0.04, 0.04), terrain, l / float(n) / 2.06)
+
+func _garden(out: Array[Dictionary], c: Vector2, size: Vector2, rot: float) -> void:
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	terrain.paint_rect(c, size - Vector2(0.6, 0.6), rot, 0, 0.9, 0.4)
+	var rows: Array[Transform3D] = _crop_xf[2]
+	var x: float = -size.x * 0.5 + 0.8
+	while x < size.x * 0.5 - 0.6:
+		if _rng.randf() < 0.8:
+			var z: float = -size.y * 0.5 + 0.9
+			while z < size.y * 0.5 - 0.7:
+				var p: Vector2 = c + ax * x + az * z
+				var sc: float = _rng.randf_range(0.7, 0.95)
+				var b: Basis = Basis(Vector3.UP, rot + PI * 0.5).scaled(Vector3(sc, sc * 0.42, sc))
+				rows.append(Transform3D(b, Vector3(p.x, terrain.height_at(p.x, p.y) - 0.03, p.y)))
+				z += 1.0
+		x += 0.9
+	_fence_rect(out, c, size, rot, 0)
+	if _rng.randf() < 0.5:
+		CityDressing.put(out, &"sacks", c + ax * (size.x * 0.5 - 0.6) - az * (size.y * 0.5 + 0.7), _rng.randf() * TAU, terrain, 0.8)
+
+func _orchard(c: Vector2, size: Vector2, rot: float) -> void:
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	var nx: int = maxi(int(size.x / 3.8), 2)
+	var nz: int = maxi(int(size.y / 3.8), 2)
+	for i: int in nx:
+		for j: int in nz:
+			if _rng.randf() < 0.1:
+				continue
+			var p: Vector2 = c + ax * ((float(i) + 0.5) / float(nx) - 0.5) * size.x + az * ((float(j) + 0.5) / float(nz) - 0.5) * size.y
+			p += Vector2(_rng.randf_range(-0.3, 0.3), _rng.randf_range(-0.3, 0.3))
+			var sc: float = _rng.randf_range(1.6, 2.1)
+			var tint: Color = Color(0.24, 0.31, 0.12).lerp(Color(0.32, 0.36, 0.14), _rng.randf())
+			var xf: Transform3D = Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc, sc * 0.85, sc)), Vector3(p.x, terrain.height_at(p.x, p.y) - 0.1, p.y))
+			_add_tree_xf(Foliage.Kind.BROADLEAF, p, xf, tint)
+
+func _paddock(out: Array[Dictionary], c: Vector2, size: Vector2, rot: float) -> void:
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	_fence_rect(out, c, size, rot, _rng.randi() % 4)
+	# Grazed-down, trodden ground by the gate and the trough.
+	terrain.paint_disc(c - az * size.y * 0.25, 2.2, 0, 0.45)
+	for k: int in _rng.randi_range(1, 3):
+		CityDressing.put(out, &"hay", c + ax * _rng.randf_range(-0.3, 0.3) * size.x + az * _rng.randf_range(-0.3, 0.3) * size.y, _rng.randf() * TAU, terrain, _rng.randf_range(0.85, 1.05))
+	CityDressing.put(out, &"barrel", c - ax * (size.x * 0.5 - 0.9) - az * (size.y * 0.5 - 0.9), 0.0, terrain, 0.9)
+
+func _barn(out: Array[Dictionary], c: Vector2, rot: float) -> void:
+	# A byre: the cottage frame with an old thatch, a little lower and longer.
+	var path: String = "res://scenes/shared/buildings/house_b.tscn"
+	var h: float = terrain.pad_height(c, Vector2(5.4, 7.2), rot)
+	terrain.flatten_rect(c, Vector2(5.4, 7.2), rot, h, 0.6, 2.5)
+	var xf: Transform3D = Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(0.9, 0.82, 0.9)), Vector3(c.x, h, c.y))
+	for pc: Dictionary in CityBuildings.pieces(path, "hovel"):
+		out.append({"mesh": pc["mesh"], "xform": xf * (pc["xform"] as Transform3D)})
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	CityDressing.put(out, &"hay", c + az * 4.6 + ax * 1.5, _rng.randf() * TAU, terrain)
+	CityDressing.put(out, &"cart", c + az * 4.4 - ax * 2.0, rot + 1.3, terrain)
+	terrain.paint_disc(c + az * 4.2, 3.0, 0, 0.55)
 
 # ------------------------------------------------------------------ grass
 func _make_grass_mesh() -> ArrayMesh:

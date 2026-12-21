@@ -249,6 +249,14 @@ func rect_hits_road(c: Vector2, fp: Vector2, rot: float) -> bool:
 			return true
 	return false
 
+## Centres of the ROAD cells under an oriented rectangle.
+func road_cells_in(c: Vector2, fp: Vector2, rot: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for cc: Vector2i in _rect_cells(c, fp - Vector2(0.4, 0.4), rot, 0.0):
+		if grid[cc.y * GRID_N + cc.x] == Cell.ROAD:
+			out.append(cell_center(cc))
+	return out
+
 ## Free-space test for yard props and shacks: no road/building/water cell
 ## within `pad` metres of p.
 func is_clear(p: Vector2, pad: float = 0.0) -> bool:

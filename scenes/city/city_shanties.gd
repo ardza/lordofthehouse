@@ -7,7 +7,13 @@ extends Node3D
 ## pack (crates, sacks, barrels, a cook fire). As severity rises the camp
 ## sprawls, the ground turns to mud and the junk piles up.
 
-const VARIANTS: int = 4
+const VARIANTS: int = 8
+## Scavenged sheets: faded madder, woad, ochre, moss, sacking, a striped awning cast-off.
+const PATCHES: Array[Color] = [
+	Color(0.62, 0.30, 0.22), Color(0.32, 0.40, 0.52), Color(0.70, 0.56, 0.28),
+	Color(0.42, 0.48, 0.30), Color(0.62, 0.55, 0.42), Color(0.52, 0.42, 0.50),
+	Color(0.74, 0.70, 0.60),
+]
 const WOOD_TEX: String = "res://assets/buildings/megakit/textures/woodtrim_albedo.jpg"
 const CLOTH_TEX: String = "res://assets/buildings/megakit/textures/plaster_albedo.jpg"
 
@@ -61,7 +67,7 @@ func show_state(n: int, severity: float) -> void:
 		_spots.append({"p": p, "yaw": yaw})
 		var pieces: Array[Dictionary] = []
 		var mesh: ArrayMesh = shack_mesh(i % VARIANTS)
-		var s: float = rng.randf_range(0.9, 1.12)
+		var s: float = rng.randf_range(1.2, 1.45)
 		var h: float = terrain.height_at(p.x, p.y)
 		pieces.append({"mesh": mesh, "xform": Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(s, s * rng.randf_range(0.92, 1.08), s)), Vector3(p.x, h - 0.05, p.y))})
 		# Junk round the door; more of it the worse things are.
@@ -72,20 +78,28 @@ func show_state(n: int, severity: float) -> void:
 			var q: Vector2 = p + fwd * rng.randf_range(1.6, 3.0) + fwd.orthogonal() * rng.randf_range(-2.2, 2.2)
 			if roads.is_clear(q, 0.0):
 				CityDressing.put(pieces, picks[rng.randi() % picks.size()], q, rng.randf() * TAU, terrain, rng.randf_range(0.75, 1.0))
-		if i % 4 == 1 and fires < 4:
-			var fp: Vector2 = p + fwd * 3.4 + fwd.orthogonal() * rng.randf_range(-1.0, 1.0)
+		if i % 2 == 0 and fires < 10:
+			var fp: Vector2 = p + fwd * 3.8 + fwd.orthogonal() * rng.randf_range(-1.0, 1.0)
 			if roads.is_clear(fp, 0.5):
 				CityDressing.put(pieces, &"fire", fp, rng.randf() * TAU, terrain)
-				var smoke: GPUParticles3D = CityBuildings.make_smoke()
-				smoke.position = Vector3(fp.x, terrain.height_at(fp.x, fp.y) + 0.6, fp.y)
-				smoke.amount = 6
-				add_child(smoke)
-				_smokes.append(smoke)
+				_add_smoke(Vector3(fp.x, terrain.height_at(fp.x, fp.y) + 0.6, fp.y), 10)
 				fires += 1
+		elif i % 3 == 1:
+			# Cooking smoke seeping out through the roof.
+			_add_smoke(Vector3(p.x, h + 2.4 * s, p.y), 5)
 		_batch.set_entry(i, pieces, Transform3D.IDENTITY)
 		# Trampled mud under and around the camp.
 		terrain.paint_disc(p, 2.6 + severity * 2.0, 0, 0.55 + severity * 0.35)
 	_batch.flush()
+
+func _add_smoke(at: Vector3, amount: int) -> void:
+	var smoke: GPUParticles3D = CityBuildings.make_smoke()
+	smoke.position = at
+	smoke.amount = amount
+	smoke.lifetime = 7.0
+	smoke.preprocess = 6.0
+	add_child(smoke)
+	_smokes.append(smoke)
 
 func _face_road(p: Vector2) -> float:
 	var e: Dictionary = roads.nearest_edge(p, CityRoads.LANE_W - 0.1)
@@ -122,14 +136,14 @@ func _choose_spots(n: int) -> Array[Vector2]:
 		# Spiral outward from the seed as the camp grows.
 		var k: int = out.size() / seeds.size()
 		var a: float = rng.randf() * TAU
-		var p: Vector2 = base + Vector2(cos(a), sin(a)) * (2.0 + float(k) * 3.2 + rng.randf_range(0.0, 2.5)) * Vector2(1.6, 0.8)
+		var p: Vector2 = base + Vector2(cos(a), sin(a)) * (2.0 + float(k) * 4.0 + rng.randf_range(0.0, 2.5)) * Vector2(1.6, 0.8)
 		if not roads.is_clear(p, 2.0) or terrain.is_water(p.x, p.y) or terrain.slope_at(p.x, p.y) > 0.35:
 			continue
 		if CityTerrain.river_distance(p.x, p.y) < 13.0:
 			continue
 		var crowded: bool = false
 		for q: Vector2 in out:
-			if q.distance_to(p) < 4.4:
+			if q.distance_to(p) < 5.4:
 				crowded = true
 				break
 		if crowded:
@@ -176,7 +190,7 @@ static func shack_mesh(v: int) -> ArrayMesh:
 	var d: float = rng.randf_range(2.1, 2.7)
 	var hf: float = rng.randf_range(1.85, 2.15)
 	var hb: float = rng.randf_range(0.9, 1.2)
-	var tent: bool = v == 3
+	var tent: bool = v % 4 == 3
 	var grey: Callable = func() -> Color:
 		var g: float = rng.randf_range(0.42, 0.62)
 		return Color(g, g * 0.94, g * 0.86)
@@ -187,9 +201,17 @@ static func shack_mesh(v: int) -> ArrayMesh:
 	if tent:
 		# A cloth tent over a ridge pole instead.
 		_box(wood, Vector3(0, hf, 0), Vector3(0.09, 0.09, d + 0.5), 0.0, 0.0, Color(0.35, 0.29, 0.22))
-		var cc: Color = Color(0.62, 0.55, 0.42)
 		for side: float in [-1.0, 1.0]:
+			var cc: Color = PATCHES[rng.randi() % PATCHES.size()]
 			_cloth_sheet(cloth, rng, Vector3(0, hf, -d * 0.55), Vector3(0, hf, d * 0.55), Vector3(side * w * 0.62, 0.05, d * 0.55), Vector3(side * w * 0.62, 0.05, -d * 0.55), cc.darkened(rng.randf_range(0.0, 0.2)))
+			# A sewn-on patch of another cloth.
+			var pc: Color = PATCHES[rng.randi() % PATCHES.size()]
+			var t0: float = rng.randf_range(0.2, 0.5)
+			var z0: float = rng.randf_range(-0.3, 0.1) * d
+			var a: Vector3 = Vector3(side * w * 0.62 * t0, lerpf(hf, 0.05, t0) + 0.03, z0)
+			var b: Vector3 = Vector3(side * w * 0.62 * t0, lerpf(hf, 0.05, t0) + 0.03, z0 + d * 0.35)
+			var t1: float = t0 + 0.3
+			_cloth_sheet(cloth, rng, a, b, Vector3(side * w * 0.62 * t1, lerpf(hf, 0.05, t1) + 0.03, z0 + d * 0.35), Vector3(side * w * 0.62 * t1, lerpf(hf, 0.05, t1) + 0.03, z0), pc)
 	else:
 		# Roof planks, front high to back low, uneven lengths, a gap or two.
 		var n: int = int(w / 0.27)
@@ -205,8 +227,14 @@ static func shack_mesh(v: int) -> ArrayMesh:
 		# Patched cloth over part of the roof.
 		var cw: float = w * rng.randf_range(0.45, 0.7)
 		var cx: float = rng.randf_range(-w * 0.5 + cw * 0.5, w * 0.5 - cw * 0.5)
-		var cc: Color = [Color(0.6, 0.53, 0.4), Color(0.48, 0.42, 0.34), Color(0.55, 0.38, 0.3)][v % 3]
+		var cc: Color = PATCHES[(v + rng.randi()) % PATCHES.size()]
 		_cloth_sheet(cloth, rng, Vector3(cx - cw * 0.5, hf + 0.14, d * 0.5 + 0.2), Vector3(cx + cw * 0.5, hf + 0.14, d * 0.5 + 0.2), Vector3(cx + cw * 0.5, hb + 0.0, -d * 0.5 - 0.35), Vector3(cx - cw * 0.5, hb + 0.0, -d * 0.5 - 0.35), cc)
+		# A second, smaller sheet of another colour weighed down beside it.
+		var cw2: float = w * rng.randf_range(0.25, 0.4)
+		var cx2: float = clampf(cx + (cw + cw2) * 0.5 * (1.0 if cx < 0.0 else -1.0), -w * 0.5 + cw2 * 0.5, w * 0.5 - cw2 * 0.5)
+		var pc: Color = PATCHES[(v * 3 + 1 + rng.randi()) % PATCHES.size()]
+		var zf: float = rng.randf_range(0.0, 0.4)
+		_cloth_sheet(cloth, rng, Vector3(cx2 - cw2 * 0.5, lerpf(hf, hb, zf) + 0.18, lerpf(d * 0.5, -d * 0.5, zf)), Vector3(cx2 + cw2 * 0.5, lerpf(hf, hb, zf) + 0.18, lerpf(d * 0.5, -d * 0.5, zf)), Vector3(cx2 + cw2 * 0.5, lerpf(hf, hb, zf + 0.5) + 0.18, lerpf(d * 0.5, -d * 0.5, zf + 0.5)), Vector3(cx2 - cw2 * 0.5, lerpf(hf, hb, zf + 0.5) + 0.18, lerpf(d * 0.5, -d * 0.5, zf + 0.5)), pc)
 		# Back wall of upright planks.
 		var nb: int = int(w / 0.3)
 		for i: int in nb:
@@ -225,7 +253,7 @@ static func shack_mesh(v: int) -> ArrayMesh:
 		var ox: float = -side_x
 		_cloth_sheet(cloth, rng, Vector3(ox, hf - 0.05, d * 0.5), Vector3(ox, hb - 0.05, -d * 0.5), Vector3(ox, 0.15, -d * 0.5), Vector3(ox, 0.25, d * 0.5), cc.darkened(0.15))
 		# Door flap, half open.
-		_cloth_sheet(cloth, rng, Vector3(-w * 0.15, hf - 0.1, d * 0.5 + 0.02), Vector3(w * 0.2, hf - 0.1, d * 0.5 + 0.02), Vector3(w * 0.28, 0.35, d * 0.5 + 0.18), Vector3(-w * 0.12, 0.3, d * 0.5 + 0.1), Color(0.5, 0.46, 0.38))
+		_cloth_sheet(cloth, rng, Vector3(-w * 0.15, hf - 0.1, d * 0.5 + 0.02), Vector3(w * 0.2, hf - 0.1, d * 0.5 + 0.02), Vector3(w * 0.28, 0.35, d * 0.5 + 0.18), Vector3(-w * 0.12, 0.3, d * 0.5 + 0.1), PATCHES[(v + 2) % PATCHES.size()].darkened(0.1))
 	wood.generate_normals()
 	cloth.generate_normals()
 	var m: ArrayMesh = wood.commit()

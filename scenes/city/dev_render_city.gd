@@ -13,6 +13,10 @@ func _initialize() -> void:
 func _run() -> void:
 	root.size = Vector2i(1920, 1080)
 	var only: String = OS.get_environment("SHOT")
+	if only == "campaign":
+		await _campaign_shot()
+		quit()
+		return
 	var ps: PackedScene = load("res://scenes/city/city.tscn") as PackedScene
 	var city: Node3D = ps.instantiate() as Node3D
 	city.set(&"day_cycle", false)
@@ -36,6 +40,29 @@ func _run() -> void:
 			continue
 		await _shot(city, cam, shot)
 	quit()
+
+## A freshly started campaign: the real resource bar and the opening town.
+func _campaign_shot() -> void:
+	# Autoloads are looked up at run time (this script is compiled before they exist).
+	var data: Node = root.get_node(^"Data")
+	var game: Node = root.get_node(^"Game")
+	var boons: Array = data.call(&"table", "boons") as Array
+	var boon: String = String((boons[0] as Dictionary)["id"]) if not boons.is_empty() else ""
+	game.call(&"new_campaign", "House Render", {"emblem": "wolf", "primary": Color(0.55, 0.14, 0.12), "secondary": Color.GOLD}, boon, 77)
+	var city: Node3D = (load("res://scenes/city/city.tscn") as PackedScene).instantiate() as Node3D
+	city.set(&"day_cycle", false)
+	root.add_child(city)
+	current_scene = city
+	print("campaign city buildings ", city.call(&"building_count"), " resources ", game.call(&"get_resources"))
+	for i: int in 40:
+		await process_frame
+	var cam: Node3D = city.get(&"cam") as Node3D
+	cam.call(&"frame", Vector3(4, 0, 16), 58.0, deg_to_rad(24.0), deg_to_rad(40.0))
+	for i: int in 10:
+		await process_frame
+	var out: String = "res://docs/screenshots/city_r2_campaign.png"
+	root.get_texture().get_image().save_png(ProjectSettings.globalize_path(out))
+	print("saved ", out)
 
 func _shot(city: Node3D, cam: Node3D, shot: String) -> void:
 	var cam3d: Camera3D = cam.get(&"camera") as Camera3D

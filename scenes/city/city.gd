@@ -17,7 +17,7 @@ extends Node3D
 ##   Triangle build mode (or rebuild the selected home) · D-pad ◄ ► choose building
 ##   L1/R1 rotate · Square / L3 Grid Snap ↔ Free-form · Cross place (hold + move: walls)
 ##   Circle cancel · Cross on a building: info, then Square: demolish
-##   D-pad ▲ Edicts · ◄ Council · ► Throne Room · Options pause · Create/Touchpad realm map
+##   D-pad ▲ Edicts · ◄ Council · ► Docket · Options pause · Create/Touchpad realm map
 
 signal build_mode_changed(active: bool)
 signal building_spawned(uid: int)
@@ -120,6 +120,8 @@ func _ready() -> void:
 	props.visibility_end = 140.0
 	add_child(props)
 	props.set_entry(&"market_square", CityDressing.market_square(terrain), Transform3D.IDENTITY)
+	for it: Dictionary in nature.fringe:
+		props.set_entry(StringName(String(it["key"])), it["pieces"] as Array[Dictionary], Transform3D.IDENTITY)
 
 	cam = CityCamera.new()
 	cam.name = "CameraRig"
@@ -384,6 +386,14 @@ func _sb_place(def_id: String, pos: Vector3, rot_y: float, pay: bool) -> int:
 		EventBus.resources_changed.emit()
 	return uid
 
+## Outskirt gardens and paddocks give way when the town grows over them.
+func _clear_fringe(c: Vector2, fp: Vector2) -> void:
+	var reach: float = fp.length() * 0.5 + 1.0
+	for it: Dictionary in nature.fringe:
+		var key: StringName = StringName(String(it["key"]))
+		if props.has_entry(key) and (it["c"] as Vector2).distance_to(c) < reach + float(it["r"]):
+			props.remove(key)
+
 func placement_refused(why: String) -> void:
 	hud.flash(why, CityHud.BAD)
 	Haptics.pulse(&"bad", 0.4)
@@ -453,6 +463,7 @@ func _seat(uid: int, def_id: String, c: Vector2, fp: Vector2, rot_y: float) -> f
 	if def_id != "wall":
 		_paint_apron(c, fp, rot_y, uid)
 		nature.clear_rect(c, fp, rot_y, 1.8)
+		_clear_fringe(c, fp)
 	else:
 		nature.clear_rect(c, fp, rot_y, 0.4)
 	return h
@@ -575,6 +586,38 @@ func _swap(uid: int, new_def_id: String) -> void:
 	if _selected_uid == uid:
 		_select(uid)
 
+## Would the plot of `uid` rebuilt as `to_id` fit where it stands? "" if so,
+## else a player-facing reason. Homes share one plot size so they always fit;
+## this guards any def whose footprint grows (it keeps the sim's centre).
+func upgrade_blocker(uid: int, to_id: String) -> String:
+	var b: Dictionary = buildings[uid]
+	var old_fp: Vector2 = CityBuildings.footprint_of(get_def(String(b["def_id"])))
+	var fp: Vector2 = CityBuildings.footprint_of(get_def(to_id))
+	if fp.x <= old_fp.x + 0.01 and fp.y <= old_fp.y + 0.01:
+		return ""
+	var p: Vector3 = b["pos"]
+	var c: Vector2 = Vector2(p.x, p.z)
+	var rot: float = float(b["rot_y"])
+	var nm: String = String(get_def(to_id).get("name", to_id)).to_lower()
+	for k: Vector2 in CityBuilder.corners(c, fp, rot):
+		if k.length() > buildable_radius() or terrain.is_water(k.x, k.y):
+			return "No room for a %s here: it would reach past your lands." % nm
+	for f: Dictionary in footprints():
+		if int(f["uid"]) == uid:
+			continue
+		if CityBuilder.rects_overlap(c, fp - Vector2(0.2, 0.2), rot, f["c"] as Vector2, (f["fp"] as Vector2) - Vector2(0.2, 0.2), float(f["rot"])):
+			return "No room for a %s here: it would crowd the %s next door." % [nm, String(f["name"]).to_lower()]
+	# Its own door path may run into the bigger plot; a street may not.
+	var door: Vector2 = door_point(c, old_fp, rot, 0.15)
+	var hits: bool = false
+	for cc: Vector2 in roads.road_cells_in(c, fp, rot):
+		if cc.distance_to(door) > 2.4:
+			hits = true
+			break
+	if hits:
+		return "No room for a %s here: it would block the street." % nm
+	return ""
+
 ## Rebuilds a home as the next housing tier. {ok, message}
 func upgrade(uid: int) -> Dictionary:
 	if not buildings.has(uid):
@@ -583,6 +626,9 @@ func upgrade(uid: int) -> Dictionary:
 	var to: String = String(get_def(did).get("upgrades_to", ""))
 	if to == "":
 		return {"ok": false, "message": "It cannot be improved further."}
+	var blocked: String = upgrade_blocker(uid, to)
+	if blocked != "":
+		return {"ok": false, "message": blocked}
 	if not sandbox:
 		var r: Dictionary = Game.upgrade_building(uid)
 		if bool(r.get("ok", false)) and def_id_of(uid) != to:
@@ -874,7 +920,7 @@ func _view_input(event: InputEvent) -> void:
 		Overlays.open(&"council")
 		_handled()
 	elif event.is_action_pressed(&"dpad_right"):
-		Overlays.open(&"throne_room")
+		Overlays.open(&"docket")
 		_handled()
 
 func exit_to_realm() -> void:
@@ -940,8 +986,10 @@ func _select(uid: int) -> void:
 		lines.append("Upkeep: " + ", ".join(up))
 	var to: String = _upgrade_target(uid)
 	var label: String = ""
-	if to != "":
+	if to != "" and upgrade_blocker(uid, to) == "":
 		label = "Rebuild as %s" % String(get_def(to).get("name", to))
+	elif to != "":
+		lines.append(upgrade_blocker(uid, to))
 	hud.show_info(String(def.get("name", did)), "\n".join(lines), is_removable(uid), label)
 	AudioDirector.ui(&"confirm")
 	Haptics.pulse(&"tick")
@@ -1011,7 +1059,7 @@ func _refresh_prompts() -> void:
 			p.append([&"triangle", "Build"])
 		p.append([&"dpad_up", "Edicts"])
 		p.append([&"dpad_left", "Council"])
-		p.append([&"dpad_right", "Throne Room"])
+		p.append([&"dpad_right", "Docket"])
 		p.append([&"options", "Menu"])
 		p.append([&"create", "Back to Realm"])
 	if hud != null:
