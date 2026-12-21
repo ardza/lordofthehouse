@@ -1,97 +1,122 @@
 class_name RealmTerrain
 extends Node3D
-## Procedural, deterministic hex diorama of the realm built from KayKit tiles.
+## Sculpted, deterministic heightmap terrain for the realm (no hexes).
 ##
-## build(seats) lays out:
-##   island + sea ring, one region per seat (Voronoi with noise-warped borders),
-##   region character (mountain / plains / coast / forest / heartland),
-##   a river from a highland tarn to the sea, a road network (MST between seats,
-##   crossing the river only on straight bridge tiles), coast tiles, decoration,
-##   seat buildings (owner-coloured KayKit variants) and province border glow.
-## Tiles and decoration are drawn with one MultiMesh per source mesh, all using
-## a single graded ShaderMaterial (realm_toned.gdshader).
+## build(seats, parcels):
+##   - island + sea; terrain character blended softly between seat regions
+##     (ridged mountains with real silhouettes in the highlands, rolling plains,
+##     forest hills, low coast, farmed heartlands), seats flattened,
+##   - a river from a highland spring carving a valley down to the sea,
+##   - trees and rocks via MultiMesh, seat buildings as small props,
+##   - one terrain ShaderMaterial that also draws the political layer
+##     (parcels / provinces / fiefs, see realm_terrain.gdshader).
+## set_roads(roads): roads EMERGE FROM TRAFFIC (Game.get_roads()); each is a
+##   terrain-hugging ribbon whose look follows its level (1 trail, 2 dirt
+##   road, 3 king's road) and wear, eased over time, never popping.
 ##
-## A "seat" Dictionary: {key: String, kind: &"province"|&"capital", house: String,
-##   terrain: StringName, map_pos: Vector2, region: int, primary: Color}
+## A "seat": {key, kind: &"province"|&"capital", house, terrain: StringName,
+##   map_pos: Vector2, region: int (province index), variant: String}
 
 const KK: String = "res://assets/kaykit/medieval/"
-const MAP_SCALE: float = 0.62            # world units per map unit (0..100)
+const TEX_DIR: String = "res://assets/textures/terrain/"
+const MAP_SCALE: float = 0.62
+const HALF: float = 46.0
+const STEP: float = 0.4
+const SEA_FLOOR: float = -1.8
 const SEED: int = 1187
-const MAX_REGIONS: int = 8
+const MAX_PROVINCES: int = 8
+const MAX_FIEFS: int = 16
+const ROAD_EASE: float = 0.35     # level units per second when wear changes
 
-const ROAD_TILES: Dictionary = {
-	"roads/hex_road_A": 0b001001, "roads/hex_road_B": 0b101000, "roads/hex_road_C": 0b011000,
-	"roads/hex_road_D": 0b101010, "roads/hex_road_E": 0b101001, "roads/hex_road_F": 0b001011,
-	"roads/hex_road_G": 0b011100, "roads/hex_road_H": 0b011101, "roads/hex_road_I": 0b110110,
-	"roads/hex_road_J": 0b001111, "roads/hex_road_K": 0b111110, "roads/hex_road_L": 0b111111,
-	"roads/hex_road_M": 0b001000,
-}
-const RIVER_TILES: Dictionary = {
-	"rivers/hex_river_A": 0b001001, "rivers/hex_river_B": 0b101000, "rivers/hex_river_C": 0b011000,
-	"rivers/hex_river_D": 0b101010, "rivers/hex_river_E": 0b101001, "rivers/hex_river_F": 0b001011,
-	"rivers/hex_river_G": 0b011100, "rivers/hex_river_H": 0b011101, "rivers/hex_river_I": 0b110110,
-	"rivers/hex_river_J": 0b001111, "rivers/hex_river_K": 0b111110, "rivers/hex_river_L": 0b111111,
-}
-const COAST_TILES: Dictionary = {
-	"coast/hex_coast_A": 0b000010, "coast/hex_coast_B": 0b000110,
-	"coast/hex_coast_C": 0b000111, "coast/hex_coast_D": 0b100111,
-}
-## River {0,3} + road {1,4} / {2,5}
-const CROSSING_TILES: Dictionary = {
-	"rivers/hex_river_crossing_A": [0b001001, 0b010010],
-	"rivers/hex_river_crossing_B": [0b001001, 0b100100],
-}
-
-enum Kind { VOID, SEA, LAND }
-
-class Cell:
-	var c: Vector2i
-	var world: Vector2
-	var map: Vector2
-	var kind: int = Kind.VOID
-	var region: int = -1
-	var terrain: StringName = &""
-	var height: float = 0.0
-	var river: int = 0          # mask
-	var road: int = 0           # mask
-	var seat: String = ""
-	var reserved: bool = false   # building / seat neighbourhood: no clutter
-	var lake: bool = false
-
-var cells: Dictionary = {}          # Vector2i -> Cell
 var seats: Array[Dictionary] = []
-var seat_cell: Dictionary = {}      # key -> Vector2i
-var seat_world: Dictionary = {}     # key -> Vector3 (top of seat cell)
+var parcels: Array[Dictionary] = []
+var parcel_adj: Array[PackedInt32Array] = []
+var seat_world: Dictionary = {}          # key -> Vector3
 var road_paths: Array[PackedVector3Array] = []
-var region_cells: Dictionary = {}   # region -> Array[Vector2i]
+var river_path: PackedVector3Array = PackedVector3Array()
 
-var material: ShaderMaterial
-var _noise: FastNoiseLite
-var _noise2: FastNoiseLite
-var _meshes: Dictionary = {}        # path -> Mesh
-var _batches: Dictionary = {}       # path -> {"xf": Array[Transform3D], "reg": PackedFloat32Array}
-var _seat_nodes: Dictionary = {}    # key -> Node3D (buildings for that seat)
-var _border_nodes: Dictionary = {}  # region -> MeshInstance3D
-var _border_mats: Dictionary = {}   # region -> ShaderMaterial
-var _clouds: Array[Node3D] = []
-var _extent: Vector2 = Vector2.ZERO
+var material: ShaderMaterial              # terrain
+var prop_material: ShaderMaterial         # KayKit props (graded)
+
+var _n: int = 0
+var _h: PackedFloat32Array = PackedFloat32Array()
+var _mask: PackedColorArray = PackedColorArray()
+var _normals: PackedVector3Array = PackedVector3Array()
+var _keep: PackedByteArray = PackedByteArray()
+var _hills: FastNoiseLite
+var _ridge: FastNoiseLite
+var _detail: FastNoiseLite
+var _seat_nodes: Dictionary = {}
+var _meshes: Dictionary = {}
+var _batches: Dictionary = {}
+var _roads: Dictionary = {}               # key -> {mi, mat, pts, level, target, wear, a, b}
+var _road_holder: Node3D
+var _road_shader: Shader = preload("res://scenes/realm/shaders/realm_road.gdshader")
 
 func _init() -> void:
 	material = ShaderMaterial.new()
-	material.shader = preload("res://scenes/realm/shaders/realm_toned.gdshader")
-	material.set_shader_parameter(&"atlas", load(KK + "hexagons_medieval.png"))
+	material.shader = preload("res://scenes/realm/shaders/realm_terrain.gdshader")
+	material.set_shader_parameter(&"map_scale", MAP_SCALE)
+	var nt: NoiseTexture2D = NoiseTexture2D.new()
+	var cn: FastNoiseLite = FastNoiseLite.new()
+	cn.seed = SEED + 5
+	cn.frequency = 0.012
+	cn.fractal_octaves = 3
+	nt.noise = cn
+	nt.seamless = true
+	nt.width = 256
+	nt.height = 256
+	material.set_shader_parameter(&"cloud_noise", nt)
+	_load_textures()
+	prop_material = ShaderMaterial.new()
+	prop_material.shader = preload("res://scenes/realm/shaders/realm_toned.gdshader")
+	prop_material.set_shader_parameter(&"atlas", load(KK + "hexagons_medieval.png"))
 	var tints: Array[Color] = []
-	for i: int in MAX_REGIONS:
+	for i: int in 8:
 		tints.append(Color(1, 1, 1, 0))
-	material.set_shader_parameter(&"region_tint", PackedColorArray(tints))
-	_noise = FastNoiseLite.new()
-	_noise.seed = SEED
-	_noise.frequency = 0.045
-	_noise2 = FastNoiseLite.new()
-	_noise2.seed = SEED + 77
-	_noise2.frequency = 0.11
+	prop_material.set_shader_parameter(&"region_tint", PackedColorArray(tints))
+	_hills = FastNoiseLite.new()
+	_hills.seed = SEED
+	_hills.frequency = 0.05
+	_hills.fractal_octaves = 4
+	_ridge = FastNoiseLite.new()
+	_ridge.seed = SEED + 11
+	_ridge.frequency = 0.045
+	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_ridge.fractal_octaves = 5
+	_ridge.fractal_gain = 0.52
+	_detail = FastNoiseLite.new()
+	_detail.seed = SEED + 23
+	_detail.frequency = 0.25
 
-# ============================================================== public
+func _load_textures() -> void:
+	## Optional textures from the Assets engineer; any missing -> procedural.
+	if not DirAccess.dir_exists_absolute(TEX_DIR):
+		return
+	var files: PackedStringArray = DirAccess.get_files_at(TEX_DIR)
+	var slots: Dictionary = {&"tex_grass": ["grass"], &"tex_rock": ["rock", "cliff", "stone"],
+		&"tex_dirt": ["forest", "dirt", "ground", "soil"], &"tex_sand": ["sand", "beach"]}
+	var found: int = 0
+	for slot: StringName in slots:
+		for f: String in files:
+			var lf: String = f.to_lower()
+			if lf.ends_with(".import") or "normal" in lf or "_nor" in lf or "rough" in lf or "_ao" in lf or "disp" in lf:
+				continue
+			if not (lf.ends_with(".png") or lf.ends_with(".jpg") or lf.ends_with(".webp")):
+				continue
+			var hit: bool = false
+			for kw: String in (slots[slot] as Array):
+				if kw in lf:
+					hit = true
+			if hit:
+				var t: Texture2D = load(TEX_DIR + f) as Texture2D
+				if t != null:
+					material.set_shader_parameter(slot, t)
+					found += 1
+					break
+	material.set_shader_parameter(&"use_textures", found >= 2)
+
+# ======================================================================= public
 
 func map_to_world(m: Vector2) -> Vector2:
 	return (m - Vector2(50, 50)) * MAP_SCALE
@@ -100,510 +125,724 @@ func world_to_map(w: Vector2) -> Vector2:
 	return w / MAP_SCALE + Vector2(50, 50)
 
 func extent() -> Vector2:
-	return _extent
+	return Vector2(100, 100) * MAP_SCALE + Vector2(8, 8)
 
-func build(seat_list: Array[Dictionary]) -> void:
+## Land test in map space (used for parcel generation before build()).
+func is_land_map(m: Vector2) -> bool:
+	return _land_value(m) > 0.5
+
+func build(seat_list: Array[Dictionary], parcel_list: Array[Dictionary]) -> void:
 	seats = seat_list
-	_make_cells()
-	_assign_regions()
-	_place_seats()
-	_carve_coast()
-	_make_river()
-	_make_roads()
-	_assign_heights()
-	_lay_tiles()
-	_decorate()
+	if parcel_list.is_empty():
+		parcels = RealmParcels.generate(seats, is_land_map)
+	else:
+		parcels = parcel_list
+	_heights()
+	_river()
+	_flatten_seats()
+	_compute_normals()
+	_build_mesh()
+	_build_water()
+	_road_holder = Node3D.new()
+	_road_holder.name = "Roads"
+	add_child(_road_holder)
+	_parcel_adjacency()
+	_scatter()
 	_flush_batches()
 	for s: Dictionary in seats:
 		build_seat_buildings(s)
-	_build_borders()
-	_build_clouds()
-	_build_base()
 
-func set_region_tint(region: int, color: Color, strength: float) -> void:
-	var arr: PackedColorArray = material.get_shader_parameter(&"region_tint")
-	if region < 0 or region >= arr.size():
-		return
-	arr[region] = Color(color.r, color.g, color.b, strength)
-	material.set_shader_parameter(&"region_tint", arr)
+func height_at(xz: Vector2) -> float:
+	var fx: float = (xz.x + HALF) / STEP
+	var fz: float = (xz.y + HALF) / STEP
+	if fx < 0.0 or fz < 0.0 or fx >= float(_n - 1) or fz >= float(_n - 1):
+		return SEA_FLOOR
+	var ix: int = int(fx)
+	var iz: int = int(fz)
+	var tx: float = fx - float(ix)
+	var tz: float = fz - float(iz)
+	var a: float = _h[iz * _n + ix]
+	var b: float = _h[iz * _n + ix + 1]
+	var c: float = _h[(iz + 1) * _n + ix]
+	var d: float = _h[(iz + 1) * _n + ix + 1]
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
 
-func set_selected_region(region: int) -> void:
-	material.set_shader_parameter(&"selected_region", region)
-	for r: Variant in _border_mats:
-		var m: ShaderMaterial = _border_mats[r]
-		var sel: bool = int(r) == region
-		m.set_shader_parameter(&"intensity", 2.2 if sel else 0.75)
-		m.set_shader_parameter(&"pulse", 1.0 if sel else 0.0)
+## Ground or water surface height (for cursors, labels, tokens).
+func surface_at(xz: Vector2) -> float:
+	return maxf(height_at(xz), 0.0)
 
-func set_border_color(region: int, color: Color) -> void:
-	if _border_mats.has(region):
-		var m: ShaderMaterial = _border_mats[region]
-		m.set_shader_parameter(&"line_color", Color(color.r, color.g, color.b, 0.9))
-
-func cell_height_at(world_xz: Vector2) -> float:
-	var c: Vector2i = RealmHex.from_world(world_xz)
-	if cells.has(c):
-		var cell: Cell = cells[c]
-		if cell.kind == Kind.LAND:
-			return cell.height
-		if cell.kind == Kind.SEA:
-			return -0.2
-	return -0.2
-
-## Rebuild the owner-coloured buildings of one seat (on ownership change).
-func build_seat_buildings(s: Dictionary) -> void:
-	var key: String = s["key"]
-	if _seat_nodes.has(key):
-		var old: Node3D = _seat_nodes[key]
-		old.queue_free()
-		_seat_nodes.erase(key)
-	var holder: Node3D = Node3D.new()
-	holder.name = "Seat_" + key
-	add_child(holder)
-	_seat_nodes[key] = holder
-	var variant: String = String(s.get("variant", "yellow"))
-	var c0: Vector2i = seat_cell[key]
-	var region: int = s["region"]
-	var main: String = _main_building(s)
-	_place_building(holder, "buildings/%s/building_%s_%s" % [variant, main, variant], c0, region, _rot_for(c0), 1.3 if main == "castle" else 1.1)
-	var ring: Array[Vector2i] = _seat_ring(c0)
-	var extras: Array[String] = _extra_buildings(s)
-	var i: int = 0
-	for c: Vector2i in ring:
-		if i >= extras.size():
-			break
-		var b: String = extras[i]
-		var path: String = ("buildings/neutral/building_%s" % b) if b == "grain" \
-			else ("buildings/%s/building_%s_%s" % [variant, b, variant])
-		_place_building(holder, path, c, region, _rot_for(c), 1.0)
-		i += 1
-
-func seat_ring_cells(key: String) -> Array[Vector2i]:
-	return _seat_ring(seat_cell[key])
+## Alias kept for older callers.
+func cell_height_at(xz: Vector2) -> float:
+	return surface_at(xz)
 
 func update_clouds(delta: float) -> void:
-	for n: Node3D in _clouds:
-		var spd: float = float(n.get_meta(&"speed", 0.4))
-		n.position.x += spd * delta
-		if n.position.x > _extent.x * 0.75:
-			n.position.x = -_extent.x * 0.75
+	update_roads(delta)   # cloud shade itself is animated in the terrain shader
 
-# ============================================================== generation
+func parcel_at_world(xz: Vector2) -> int:
+	if height_at(xz) < 0.05:
+		return -1
+	return RealmParcels.nearest(parcels, world_to_map(xz))
 
-func _make_cells() -> void:
-	cells.clear()
-	var half: Vector2 = map_to_world(Vector2(100, 100)) * 1.0
-	var pad: float = 5.0
-	var rmin: int = int(floor((-half.y - pad) / RealmHex.ROW_STEP))
-	var rmax: int = int(ceil((half.y + pad) / RealmHex.ROW_STEP))
-	for r: int in range(rmin, rmax + 1):
-		var qmin: int = int(floor((-half.x - pad) / RealmHex.WIDTH - float(r) * 0.5))
-		var qmax: int = int(ceil((half.x + pad) / RealmHex.WIDTH - float(r) * 0.5))
-		for q: int in range(qmin, qmax + 1):
-			var cell: Cell = Cell.new()
-			cell.c = Vector2i(q, r)
-			cell.world = RealmHex.to_world(cell.c)
-			cell.map = world_to_map(cell.world)
-			var d: Vector2 = (cell.map - Vector2(50, 50)) / 50.0
-			var se: float = pow(pow(absf(d.x), 4.0) + pow(absf(d.y), 4.0), 0.25)
-			var n: float = _noise.get_noise_2d(cell.map.x * 1.3, cell.map.y * 1.3)
-			var edge: float = se + n * 0.10
-			if edge < 0.98:
-				cell.kind = Kind.LAND
-			elif edge < 1.10:
-				cell.kind = Kind.SEA
-			else:
+func parcel_world(i: int) -> Vector3:
+	var w: Vector2 = map_to_world(parcels[i]["map_pos"] as Vector2)
+	return Vector3(w.x, surface_at(w), w.y)
+
+# ---- political layer uniforms ---------------------------------------------------
+
+## province_index: Dictionary province_id -> int; fief_index: fief_id -> int
+func set_parcel_data(province_index: Dictionary, fief_index: Dictionary) -> void:
+	var data: Array[Vector4] = []
+	for i: int in 64:
+		if i < parcels.size():
+			var p: Dictionary = parcels[i]
+			var mp: Vector2 = p["map_pos"]
+			var pi: int = int(province_index.get(String(p.get("province_id", "")), 0))
+			var fi: int = int(fief_index.get(String(p.get("fief_id", "")), -1))
+			data.append(Vector4(mp.x, mp.y, float(pi), float(fi)))
+		else:
+			data.append(Vector4(-999, -999, 0, -1))
+	material.set_shader_parameter(&"parcel_data", data)
+	material.set_shader_parameter(&"parcel_count", mini(parcels.size(), 64))
+
+func set_parcel_states(states: PackedFloat32Array) -> void:
+	var arr: PackedFloat32Array = states.duplicate()
+	arr.resize(64)
+	material.set_shader_parameter(&"parcel_state", arr)
+
+func set_province_style(index: int, tint: Color, strength: float, line: Color) -> void:
+	if index < 0 or index >= MAX_PROVINCES:
+		return
+	var tints: PackedColorArray = _color_array(&"province_tint", MAX_PROVINCES)
+	tints[index] = Color(tint.r, tint.g, tint.b, strength)
+	material.set_shader_parameter(&"province_tint", tints)
+	var lines: PackedColorArray = _color_array(&"province_line", MAX_PROVINCES)
+	lines[index] = line
+	material.set_shader_parameter(&"province_line", lines)
+
+func set_fief_color(index: int, c: Color) -> void:
+	if index < 0 or index >= MAX_FIEFS:
+		return
+	var arr: PackedColorArray = _color_array(&"fief_color", MAX_FIEFS)
+	arr[index] = Color(c.r, c.g, c.b, 1.0)
+	material.set_shader_parameter(&"fief_color", arr)
+
+func _color_array(param: StringName, size: int) -> PackedColorArray:
+	var v: Variant = material.get_shader_parameter(param)
+	var arr: PackedColorArray = v if v is PackedColorArray else PackedColorArray()
+	if arr.size() != size:
+		arr.resize(size)
+	return arr
+
+func set_selected_region(region: int) -> void:
+	material.set_shader_parameter(&"selected_province", region)
+
+func set_editor(on: bool, draft: Color) -> void:
+	material.set_shader_parameter(&"editor_on", 1.0 if on else 0.0)
+	material.set_shader_parameter(&"draft_color", draft)
+
+func set_parcel_lines(v: float) -> void:
+	material.set_shader_parameter(&"parcel_lines", v)
+
+# ======================================================================= heights
+
+func _seat_weights(m: Vector2) -> PackedFloat32Array:
+	var p: Vector2 = m + RealmParcels.warp(m)
+	var ws: PackedFloat32Array = PackedFloat32Array()
+	ws.resize(seats.size())
+	var dmin: float = INF
+	for i: int in seats.size():
+		var sp: Vector2 = seats[i]["map_pos"]
+		var d: float = p.distance_to(sp) * (1.08 if seats[i]["kind"] == &"capital" else 1.0)
+		ws[i] = d
+		dmin = minf(dmin, d)
+	var total: float = 0.0
+	for i: int in ws.size():
+		var w: float = exp(-(ws[i] - dmin) / 4.5)
+		ws[i] = w
+		total += w
+	for i: int in ws.size():
+		ws[i] /= total
+	return ws
+
+func _land_value(m: Vector2) -> float:
+	var d: Vector2 = (m - Vector2(50, 50)) / 50.0
+	var se: float = pow(pow(absf(d.x), 4.0) + pow(absf(d.y), 4.0), 0.25)
+	var edge: float = se + _hills.get_noise_2d(m.x * 1.4, m.y * 1.4) * 0.09
+	# Coastal provinces open onto the sea on their outward side.
+	if not seats.is_empty():
+		var ws: PackedFloat32Array = _seat_weights(m)
+		for i: int in seats.size():
+			if seats[i]["terrain"] != &"coast" or ws[i] < 0.01:
 				continue
-			cells[cell.c] = cell
-	_extent = half * 2.0 + Vector2(pad, pad) * 2.0
+			var sp: Vector2 = seats[i]["map_pos"]
+			var out: Vector2 = (sp - Vector2(50, 50)).normalized()
+			var along: float = (m - sp).dot(out) + _detail.get_noise_2d(m.x * 0.8, m.y * 0.8) * 3.0
+			edge += smoothstep(2.5, 9.0, along) * 0.3 * ws[i]
+	return clampf((1.0 - edge) / 0.08 + 0.5, 0.0, 1.0)
 
-func _assign_regions() -> void:
-	region_cells.clear()
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		var warp: Vector2 = Vector2(_noise.get_noise_2d(cell.map.x, cell.map.y + 300.0),
-			_noise.get_noise_2d(cell.map.x + 300.0, cell.map.y)) * 9.0
-		var p: Vector2 = cell.map + warp
-		var best: int = -1
-		var best_d: float = INF
-		for s: Dictionary in seats:
-			var sp: Vector2 = s["map_pos"]
-			var weight: float = 0.92 if s["kind"] == &"capital" else 1.0
-			var dd: float = p.distance_to(sp) / weight
-			if dd < best_d:
-				best_d = dd
-				best = int(s["region"])
-		cell.region = best
-		cell.terrain = _terrain_of_region(best)
-		if not region_cells.has(best):
-			region_cells[best] = [] as Array[Vector2i]
-		var arr: Array[Vector2i] = region_cells[best]
-		arr.append(cell.c)
-	# The coastal province opens onto the sea on its outward side.
+func _heights() -> void:
+	_n = int(HALF * 2.0 / STEP) + 1
+	_h.resize(_n * _n)
+	_mask.resize(_n * _n)
+	_keep.resize(_n * _n)
+	_keep.fill(0)
+	var mtn_seat: Vector2 = Vector2(-999, -999)
 	for s: Dictionary in seats:
-		if s["terrain"] != &"coast":
-			continue
-		var sp: Vector2 = s["map_pos"]
-		var out: Vector2 = (sp - Vector2(50, 50)).normalized()
-		if out == Vector2.ZERO:
-			out = Vector2.RIGHT
-		for k: Variant in cells:
-			var cell: Cell = cells[k]
-			if cell.region != int(s["region"]):
-				continue
-			var along: float = (cell.map - sp).dot(out)
-			var n: float = _noise2.get_noise_2d(cell.map.x, cell.map.y) * 4.0
-			if along > 4.5 + n:
-				cell.kind = Kind.SEA
+		if s["terrain"] == &"mountain":
+			mtn_seat = map_to_world(s["map_pos"])
+	for iz: int in _n:
+		for ix: int in _n:
+			var x: float = -HALF + float(ix) * STEP
+			var z: float = -HALF + float(iz) * STEP
+			var m: Vector2 = world_to_map(Vector2(x, z))
+			var land: float = _land_value(m)
+			var h: float = lerpf(SEA_FLOOR, 0.45, smoothstep(0.0, 1.0, land))
+			var mask: Color = Color(0, 0, 0, 0)
+			if land > 0.0:
+				var ws: PackedFloat32Array = _seat_weights(m)
+				var hills: float = _hills.get_noise_2d(x, z)
+				var lift: float = 0.0
+				for i: int in seats.size():
+					var w: float = ws[i]
+					if w < 0.005:
+						continue
+					match StringName(seats[i]["terrain"]):
+						&"mountain":
+							var r: float = (_ridge.get_noise_2d(x, z) + 1.0) * 0.5
+							r = pow(r, 1.6)
+							var valley: float = smoothstep(2.5, 9.0, Vector2(x, z).distance_to(mtn_seat))
+							lift += w * (0.6 + r * 9.0 * valley + hills * 0.8)
+							mask.r += w
+						&"forest":
+							lift += w * (0.5 + (hills + 0.4) * 1.1)
+							mask.g += w * clampf(0.55 + _detail.get_noise_2d(x * 0.6, z * 0.6) * 1.2, 0.0, 1.0)
+						&"coast":
+							lift += w * (0.15 + hills * 0.35)
+							mask.a += w
+						&"plains":
+							lift += w * (0.25 + hills * 0.45)
+							mask.b += w * 0.55
+						_:
+							lift += w * (0.35 + hills * 0.6)
+							mask.b += w
+							mask.g += w * clampf(_detail.get_noise_2d(x * 0.5 + 40.0, z * 0.5) * 2.0 - 0.5, 0.0, 1.0) * 0.8
+				h += land * lift + _detail.get_noise_2d(x * 2.0, z * 2.0) * 0.06 * land
+			_h[iz * _n + ix] = h
+			_mask[iz * _n + ix] = mask
 
-func _terrain_of_region(region: int) -> StringName:
-	for s: Dictionary in seats:
-		if int(s["region"]) == region:
-			return s["terrain"]
-	return &"plains"
+func _idx(ix: int, iz: int) -> int:
+	return clampi(iz, 0, _n - 1) * _n + clampi(ix, 0, _n - 1)
 
-func _place_seats() -> void:
-	seat_cell.clear()
-	seat_world.clear()
+func _to_grid(xz: Vector2) -> Vector2i:
+	return Vector2i(clampi(int(round((xz.x + HALF) / STEP)), 0, _n - 1), clampi(int(round((xz.y + HALF) / STEP)), 0, _n - 1))
+
+func _grid_world(ix: int, iz: int) -> Vector2:
+	return Vector2(-HALF + float(ix) * STEP, -HALF + float(iz) * STEP)
+
+func _flatten_seats() -> void:
 	for s: Dictionary in seats:
 		var w: Vector2 = map_to_world(s["map_pos"])
-		var c: Vector2i = RealmHex.from_world(w)
-		if not cells.has(c) or (cells[c] as Cell).kind != Kind.LAND:
-			c = _nearest_land(c)
-		var cell: Cell = cells[c]
-		cell.kind = Kind.LAND
-		cell.seat = String(s["key"])
-		cell.reserved = true
-		seat_cell[s["key"]] = c
-		for k: int in 6:
-			var nc: Vector2i = RealmHex.neighbor(c, k)
-			if cells.has(nc):
-				var ncell: Cell = cells[nc]
-				ncell.kind = Kind.LAND
-				ncell.reserved = true
+		var base: float = maxf(height_at(w), 0.5)
+		var r: float = 3.2
+		var g: Vector2i = _to_grid(w)
+		var cells: int = int(ceil((r + 1.5) / STEP))
+		for dz: int in range(-cells, cells + 1):
+			for dx: int in range(-cells, cells + 1):
+				var ix: int = g.x + dx
+				var iz: int = g.y + dz
+				if ix < 0 or iz < 0 or ix >= _n or iz >= _n:
+					continue
+				var p: Vector2 = _grid_world(ix, iz)
+				var d: float = p.distance_to(w)
+				var t: float = 1.0 - smoothstep(r * 0.55, r + 1.2, d)
+				var i: int = iz * _n + ix
+				_h[i] = lerpf(_h[i], base, t)
+				if d < r * 0.9:
+					_keep[i] = 1
+		seat_world[s["key"]] = Vector3(w.x, base, w.y)
 
-func _nearest_land(c: Vector2i) -> Vector2i:
-	var best: Vector2i = c
-	var bd: int = 1 << 30
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		if cell.kind != Kind.LAND:
+func _compute_normals() -> void:
+	_normals.resize(_n * _n)
+	for iz: int in _n:
+		for ix: int in _n:
+			var hl: float = _h[_idx(ix - 1, iz)]
+			var hr: float = _h[_idx(ix + 1, iz)]
+			var hd: float = _h[_idx(ix, iz - 1)]
+			var hu: float = _h[_idx(ix, iz + 1)]
+			_normals[iz * _n + ix] = Vector3(hl - hr, 2.0 * STEP, hd - hu).normalized()
+
+func _build_mesh() -> void:
+	var verts: PackedVector3Array = PackedVector3Array()
+	verts.resize(_n * _n)
+	for iz: int in _n:
+		for ix: int in _n:
+			var i: int = iz * _n + ix
+			var p: Vector2 = _grid_world(ix, iz)
+			verts[i] = Vector3(p.x, _h[i], p.y)
+	var idx: PackedInt32Array = PackedInt32Array()
+	idx.resize((_n - 1) * (_n - 1) * 6)
+	var k: int = 0
+	for iz: int in _n - 1:
+		for ix: int in _n - 1:
+			var a: int = iz * _n + ix
+			var b: int = a + 1
+			var c: int = a + _n
+			var d: int = c + 1
+			idx[k] = a
+			idx[k + 1] = b
+			idx[k + 2] = c
+			idx[k + 3] = b
+			idx[k + 4] = d
+			idx[k + 5] = c
+			k += 6
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _mask
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var am: ArrayMesh = ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "Land"
+	mi.mesh = am
+	mi.material_override = material
+	add_child(mi)
+	var floor_mi: MeshInstance3D = MeshInstance3D.new()
+	floor_mi.name = "SeaFloor"
+	var pm: PlaneMesh = PlaneMesh.new()
+	pm.size = Vector2(420, 420)
+	floor_mi.mesh = pm
+	var fm: StandardMaterial3D = StandardMaterial3D.new()
+	fm.albedo_color = Color(0.04, 0.07, 0.08)
+	fm.roughness = 1.0
+	floor_mi.material_override = fm
+	floor_mi.position.y = SEA_FLOOR - 0.02
+	floor_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(floor_mi)
+
+func _build_water() -> void:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "Sea"
+	var pm: PlaneMesh = PlaneMesh.new()
+	pm.size = Vector2(420, 420)
+	mi.mesh = pm
+	var wm: ShaderMaterial = ShaderMaterial.new()
+	wm.shader = preload("res://scenes/realm/shaders/realm_water.gdshader")
+	mi.material_override = wm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+# ======================================================================= pathing
+
+## Dijkstra on the vertex grid subsampled by `sub` (8-connected, binary heap).
+## to_fn(world_xz) -> bool marks goals; cost_fn(a_idx, b_idx, len) -> float (INF = blocked).
+func _grid_path(from: Vector2, to_fn: Callable, cost_fn: Callable, sub: int) -> PackedVector2Array:
+	var gn: int = (_n - 1) / sub + 1
+	var start: Vector2i = _to_grid(from) / sub
+	var dist: PackedFloat32Array = PackedFloat32Array()
+	dist.resize(gn * gn)
+	dist.fill(INF)
+	var prev: PackedInt32Array = PackedInt32Array()
+	prev.resize(gn * gn)
+	prev.fill(-1)
+	var s: int = start.y * gn + start.x
+	dist[s] = 0.0
+	var heap: Array[Vector2] = [Vector2(0.0, float(s))]
+	var goal: int = -1
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+	while not heap.is_empty():
+		var top: Vector2 = _heap_pop(heap)
+		var cur: int = int(top.y)
+		if top.x > dist[cur]:
 			continue
-		var d: int = RealmHex.distance(cell.c, c)
-		if d < bd:
-			bd = d
-			best = cell.c
-	return best
+		var cx: int = cur % gn
+		var cz: int = cur / gn
+		if cur != s and bool(to_fn.call(_grid_world(cx * sub, cz * sub))):
+			goal = cur
+			break
+		var ci: int = _idx(cx * sub, cz * sub)
+		for d: Vector2i in dirs:
+			var nx: int = cx + d.x
+			var nz: int = cz + d.y
+			if nx < 0 or nz < 0 or nx >= gn or nz >= gn:
+				continue
+			var ni: int = _idx(nx * sub, nz * sub)
+			var step_len: float = (1.4142 if d.x != 0 and d.y != 0 else 1.0) * STEP * float(sub)
+			var c: float = float(cost_fn.call(ci, ni, step_len))
+			if c == INF:
+				continue
+			var nd: float = dist[cur] + c
+			var nk: int = nz * gn + nx
+			if nd < dist[nk]:
+				dist[nk] = nd
+				prev[nk] = cur
+				_heap_push(heap, Vector2(nd, float(nk)))
+	var out: PackedVector2Array = PackedVector2Array()
+	if goal < 0:
+		return out
+	var k: int = goal
+	while k >= 0:
+		out.append(_grid_world((k % gn) * sub, (k / gn) * sub))
+		k = prev[k]
+	out.reverse()
+	return out
 
-func _water_mask(c: Vector2i) -> int:
-	var m: int = 0
-	for k: int in 6:
-		var nc: Vector2i = RealmHex.neighbor(c, k)
-		if cells.has(nc) and (cells[nc] as Cell).kind == Kind.SEA:
-			m |= 1 << k
-	return m
+func _heap_push(heap: Array[Vector2], v: Vector2) -> void:
+	heap.append(v)
+	var i: int = heap.size() - 1
+	while i > 0:
+		var p: int = (i - 1) / 2
+		if heap[p].x <= heap[i].x:
+			break
+		var t: Vector2 = heap[p]
+		heap[p] = heap[i]
+		heap[i] = t
+		i = p
 
-func _carve_coast() -> void:
-	# Smooth: land with 5+ sea neighbours becomes sea; sea fully enclosed becomes land.
-	for _pass: int in 3:
-		for k: Variant in cells:
-			var cell: Cell = cells[k]
-			var wm: int = _water_mask(cell.c)
-			var n: int = RealmHex.mask_count(wm)
-			if cell.kind == Kind.LAND and not cell.reserved and n >= 5:
-				cell.kind = Kind.SEA
-			elif cell.kind == Kind.SEA and n <= 1 and _land_neighbors(cell.c) >= 5:
-				cell.kind = Kind.LAND
+func _heap_pop(heap: Array[Vector2]) -> Vector2:
+	var top: Vector2 = heap[0]
+	var last: Vector2 = heap.pop_back()
+	if heap.is_empty():
+		return top
+	heap[0] = last
+	var i: int = 0
+	var n: int = heap.size()
+	while true:
+		var l: int = i * 2 + 1
+		var r: int = l + 1
+		var m: int = i
+		if l < n and heap[l].x < heap[m].x:
+			m = l
+		if r < n and heap[r].x < heap[m].x:
+			m = r
+		if m == i:
+			break
+		var t: Vector2 = heap[m]
+		heap[m] = heap[i]
+		heap[i] = t
+		i = m
+	return top
 
-func _land_neighbors(c: Vector2i) -> int:
-	var n: int = 0
-	for k: int in 6:
-		var nc: Vector2i = RealmHex.neighbor(c, k)
-		if cells.has(nc) and (cells[nc] as Cell).kind == Kind.LAND:
-			n += 1
-	return n
+func _chaikin(pts: PackedVector2Array, iterations: int) -> PackedVector2Array:
+	var cur: PackedVector2Array = pts
+	for _it: int in iterations:
+		if cur.size() < 3:
+			return cur
+		var nxt: PackedVector2Array = PackedVector2Array([cur[0]])
+		for i: int in cur.size() - 1:
+			nxt.append(cur[i].lerp(cur[i + 1], 0.25))
+			nxt.append(cur[i].lerp(cur[i + 1], 0.75))
+		nxt.append(cur[cur.size() - 1])
+		cur = nxt
+	return cur
 
-func _make_river() -> void:
+func _resample(pts: PackedVector2Array, spacing: float) -> PackedVector2Array:
+	if pts.size() < 2:
+		return pts
+	var out: PackedVector2Array = PackedVector2Array([pts[0]])
+	var carry: float = 0.0
+	for i: int in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var seg: float = a.distance_to(b)
+		if seg < 0.0001:
+			continue
+		var t: float = spacing - carry
+		while t <= seg:
+			out.append(a.lerp(b, t / seg))
+			t += spacing
+		carry = seg - (t - spacing)
+	out.append(pts[pts.size() - 1])
+	return out
+
+# ======================================================================= river
+
+func _river() -> void:
 	var src_seat: Dictionary = {}
 	for s: Dictionary in seats:
 		if s["terrain"] == &"mountain":
 			src_seat = s
-			break
 	if src_seat.is_empty():
 		return
 	var sp: Vector2 = src_seat["map_pos"]
 	var out: Vector2 = (sp - Vector2(50, 50)).normalized()
-	var target_map: Vector2 = sp + out * 7.0 + Vector2(out.y, -out.x) * 6.0
-	var lake: Vector2i = Vector2i(999999, 0)
-	var ld: float = INF
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		if cell.kind != Kind.LAND or cell.reserved or _land_neighbors(cell.c) < 6:
-			continue
-		if cell.region != int(src_seat["region"]):
-			continue
-		var d: float = cell.map.distance_to(target_map)
-		if d < ld:
-			ld = d
-			lake = cell.c
-	if lake.x == 999999:
-		return
-	var lc: Cell = cells[lake]
-	lc.kind = Kind.SEA
-	lc.lake = true
-	# Dijkstra from lake to the sea (not the lake itself).
-	var dist: Dictionary = {lake: 0.0}
-	var prev: Dictionary = {}
-	var open: Array[Vector2i] = [lake]
-	var goal: Vector2i = lake
-	var found: bool = false
-	while not open.is_empty():
-		var bi: int = 0
-		for i: int in open.size():
-			if float(dist[open[i]]) < float(dist[open[bi]]):
-				bi = i
-		var cur: Vector2i = open[bi]
-		open.remove_at(bi)
-		var curc: Cell = cells[cur]
-		if cur != lake and curc.kind == Kind.SEA and not curc.lake:
-			goal = cur
-			found = true
-			break
-		for k: int in 6:
-			var nc: Vector2i = RealmHex.neighbor(cur, k)
-			if not cells.has(nc):
-				continue
-			var ncell: Cell = cells[nc]
-			var cost: float = 1.0
-			if ncell.kind == Kind.LAND:
-				if ncell.seat != "":
-					continue
-				if ncell.reserved:
-					cost += 6.0
-				cost += (_noise2.get_noise_2d(ncell.map.x * 2.0, ncell.map.y * 2.0) + 1.0) * 1.6
-				# Rivers hug lowlands: avoid running alongside the coast.
-				if _water_mask(nc) != 0 and cur != lake:
-					cost += 3.0
-			elif ncell.lake:
-				continue
-			var nd: float = float(dist[cur]) + cost
-			if not dist.has(nc) or nd < float(dist[nc]):
-				dist[nc] = nd
-				prev[nc] = cur
-				if not open.has(nc):
-					open.append(nc)
-	if not found:
-		return
-	var path: Array[Vector2i] = [goal]
-	var p: Vector2i = goal
-	while prev.has(p):
-		p = prev[p]
-		path.push_front(p)
-	for i: int in range(1, path.size() - 1):
-		var cell: Cell = cells[path[i]]
-		var a: int = RealmHex.dir_to(path[i], path[i - 1])
-		var b: int = RealmHex.dir_to(path[i], path[i + 1])
-		cell.river = (1 << a) | (1 << b)
-		cell.reserved = cell.reserved or false
-
-func _make_roads() -> void:
-	road_paths.clear()
-	# Minimum spanning tree over seats (Prim), by map distance.
-	var keys: Array[String] = []
+	var spring: Vector2 = map_to_world(sp + Vector2(out.y, -out.x) * 9.0 + out * 2.0)
+	var seat_ws: Array[Vector2] = []
 	for s: Dictionary in seats:
-		keys.append(String(s["key"]))
-	if keys.size() < 2:
+		seat_ws.append(map_to_world(s["map_pos"]))
+	var to_fn: Callable = func(w: Vector2) -> bool: return height_at(w) < -0.2
+	var cost_fn: Callable = func(a: int, b: int, len: float) -> float:
+		var hb: float = _h[b]
+		var up: float = maxf(0.0, hb - _h[a])
+		var c: float = len * (1.0 + up * 6.0 + maxf(hb, 0.0) * 0.25)
+		var bw: Vector2 = _grid_world(b % _n, b / _n)
+		for sw: Vector2 in seat_ws:
+			var d: float = bw.distance_to(sw)
+			if d < 4.5:
+				c += (4.5 - d) * 4.0
+		c += (_detail.get_noise_2d(bw.x * 0.7, bw.y * 0.7) + 1.0) * len * 0.8
+		return c
+	var path: PackedVector2Array = _grid_path(spring, to_fn, cost_fn, 3)
+	if path.size() < 4:
 		return
-	var in_tree: Array[String] = [keys[0]]
-	var edges: Array[Array] = []
-	while in_tree.size() < keys.size():
-		var best: Array = []
-		var bd: float = INF
-		for a: String in in_tree:
-			for b: String in keys:
-				if in_tree.has(b):
-					continue
-				var d: float = (_seat_map(a)).distance_to(_seat_map(b))
-				if d < bd:
-					bd = d
-					best = [a, b]
-		in_tree.append(String(best[1]))
-		edges.append(best)
-	for e: Array in edges:
-		_route_road(seat_cell[e[0]], seat_cell[e[1]])
-
-func _seat_map(key: String) -> Vector2:
-	for s: Dictionary in seats:
-		if s["key"] == key:
-			return s["map_pos"]
-	return Vector2.ZERO
-
-func _route_road(from: Vector2i, to: Vector2i) -> void:
-	# State = cell * 8 + incoming dir (6 = none). Dijkstra with a binary-free
-	# linear open list (map is small: ~1k cells).
-	var start: int = _state(from, 6)
-	var dist: Dictionary = {start: 0.0}
-	var prev: Dictionary = {}
-	var open: Array[int] = [start]
-	var goal_state: int = -1
-	var closed: Dictionary = {}
-	while not open.is_empty():
-		var bi: int = 0
-		for i: int in open.size():
-			if float(dist[open[i]]) < float(dist[open[bi]]):
-				bi = i
-		var st: int = open[bi]
-		open.remove_at(bi)
-		if closed.has(st):
-			continue
-		closed[st] = true
-		var cur: Vector2i = _state_cell(st)
-		var din: int = st & 7
-		if cur == to:
-			goal_state = st
-			break
-		var curc: Cell = cells[cur]
-		for k: int in 6:
-			if curc.river != 0 and din != 6 and k != din:
-				continue   # must cross a river straight
-			var nc: Vector2i = RealmHex.neighbor(cur, k)
-			if not cells.has(nc):
-				continue
-			var ncell: Cell = cells[nc]
-			if ncell.kind != Kind.LAND:
-				continue
-			if ncell.seat != "" and nc != to:
-				continue
-			var cost: float = 1.0
-			if ncell.river != 0:
-				if ncell.road != 0 or RealmHex.mask_count(ncell.river) != 2:
-					continue
-				var rv: int = ncell.river
-				var axis_ok: bool = false
-				for a: int in 3:
-					if rv == ((1 << a) | (1 << (a + 3))) and (k % 3) != a:
-						axis_ok = true
-				if not axis_ok:
-					continue
-				# The far side must be enterable too.
-				var far: Vector2i = RealmHex.neighbor(nc, k)
-				if not cells.has(far) or (cells[far] as Cell).kind != Kind.LAND or (cells[far] as Cell).river != 0:
-					continue
-				cost += 4.0
-			if ncell.terrain == &"mountain":
-				cost += 1.6
-			elif ncell.terrain == &"forest":
-				cost += 0.5
-			if ncell.road != 0:
-				cost *= 0.35
-			if _water_mask(nc) != 0:
-				cost += 0.8
-			cost += (_noise2.get_noise_2d(ncell.map.x * 3.0, ncell.map.y * 3.0) + 1.0) * 0.4
-			var ns: int = _state(nc, k)
-			var nd: float = float(dist[st]) + cost
-			if not dist.has(ns) or nd < float(dist[ns]):
-				dist[ns] = nd
-				prev[ns] = st
-				open.append(ns)
-	if goal_state < 0:
-		push_warning("RealmTerrain: no road route %s -> %s" % [from, to])
-		return
-	var path: Array[Vector2i] = []
-	var s2: int = goal_state
-	path.push_front(_state_cell(s2))
-	while prev.has(s2):
-		s2 = prev[s2]
-		path.push_front(_state_cell(s2))
-	var pts: PackedVector3Array = PackedVector3Array()
+	path = _resample(_chaikin(path, 3), 0.5)
+	var surf: PackedFloat32Array = PackedFloat32Array()
+	surf.resize(path.size())
+	var running: float = height_at(path[0]) - 0.2
 	for i: int in path.size():
-		var w: Vector2 = RealmHex.to_world(path[i])
-		pts.append(Vector3(w.x, 0.05, w.y))
-		var cell: Cell = cells[path[i]]
-		if cell.seat != "":
-			continue
-		if i > 0:
-			cell.road |= 1 << RealmHex.dir_to(path[i], path[i - 1])
-		if i < path.size() - 1:
-			cell.road |= 1 << RealmHex.dir_to(path[i], path[i + 1])
-	road_paths.append(pts)
+		running = minf(running, height_at(path[i]) - 0.22)
+		surf[i] = maxf(running, 0.02)
+	var widths: PackedFloat32Array = PackedFloat32Array()
+	widths.resize(path.size())
+	for i: int in path.size():
+		widths[i] = lerpf(0.25, 0.75, float(i) / float(path.size() - 1))
+	_carve(path, surf, widths)
+	river_path = PackedVector3Array()
+	for i: int in path.size():
+		river_path.append(Vector3(path[i].x, surf[i], path[i].y))
+	_river_mesh(path, surf, widths)
 
-func _state(c: Vector2i, d: int) -> int:
-	return ((c.x + 512) * 2048 + (c.y + 512)) * 8 + d
-
-func _state_cell(s: int) -> Vector2i:
-	var cc: int = s >> 3
-	return Vector2i(cc / 2048 - 512, cc % 2048 - 512)
-
-func _assign_heights() -> void:
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		if cell.kind != Kind.LAND or cell.terrain != &"mountain":
-			continue
-		if cell.road != 0 or cell.river != 0 or cell.reserved or _water_mask(cell.c) != 0:
-			continue
-		var n: float = (_noise.get_noise_2d(cell.map.x * 2.2, cell.map.y * 2.2) + 1.0) * 0.5
-		var seat_d: float = INF
-		for s: Dictionary in seats:
-			if int(s["region"]) == cell.region:
-				seat_d = cell.map.distance_to(s["map_pos"])
-		var h: float = clampf(n * 0.9 + clampf(seat_d / 30.0, 0.0, 0.5), 0.0, 1.0)
-		cell.height = snappedf(h * 0.75, 0.25)
-
-# ============================================================== tile placement
-
-func _lay_tiles() -> void:
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		var pos: Vector3 = Vector3(cell.world.x, cell.height, cell.world.y)
-		var reg: float = float(cell.region)
-		if cell.kind == Kind.SEA:
-			_add("tiles/base/hex_water", Transform3D(Basis(), Vector3(cell.world.x, 0.0, cell.world.y)), reg if cell.lake else -1.0)
-			continue
-		if cell.river != 0 and cell.road != 0:
-			var placed: bool = false
-			for path: String in CROSSING_TILES:
-				var pair: Array = CROSSING_TILES[path]
-				for r: int in 6:
-					if RealmHex.rotate_mask(int(pair[0]), r) == cell.river and RealmHex.rotate_mask(int(pair[1]), r) == cell.road:
-						_add("tiles/" + path, _xf(pos, r), reg)
-						placed = true
-						break
-				if placed:
-					break
-			if not placed:
-				_add_masked(RIVER_TILES, cell.river, pos, reg, "tiles/rivers/hex_river_A")
-			continue
-		if cell.river != 0:
-			var alt: bool = cell.river == 0b001001 and _hash(cell.c, 3) % 2 == 0
-			if alt:
-				_add("tiles/rivers/hex_river_A_curvy", _xf(pos, 0 if _hash(cell.c, 4) % 2 == 0 else 3), reg)
-			else:
-				_add_masked(RIVER_TILES, cell.river, pos, reg, "tiles/rivers/hex_river_A")
-			continue
-		if cell.road != 0:
-			_add_masked(ROAD_TILES, cell.road, pos, reg, "tiles/roads/hex_road_A")
-			continue
-		var wm: int = _water_mask(cell.c)
-		if wm != 0 and cell.height == 0.0:
-			var run: int = RealmHex.contiguous_run(wm)
-			if run >= 1 and run <= 4:
-				if _add_masked(COAST_TILES, wm, pos, reg, ""):
+func _carve(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFloat32Array) -> void:
+	var bank: float = 2.6
+	for i: int in path.size():
+		var g: Vector2i = _to_grid(path[i])
+		var r: int = int(ceil((widths[i] + bank) / STEP))
+		for dz: int in range(-r, r + 1):
+			for dx: int in range(-r, r + 1):
+				var ix: int = g.x + dx
+				var iz: int = g.y + dz
+				if ix < 0 or iz < 0 or ix >= _n or iz >= _n:
 					continue
-		_add("tiles/base/hex_grass", _xf(pos, _hash(cell.c, 1) % 6), reg)
+				var d: float = _grid_world(ix, iz).distance_to(path[i])
+				if d > widths[i] + bank:
+					continue
+				var t: float = 1.0 - smoothstep(widths[i] * 0.7, widths[i] + bank, d)
+				var k: int = iz * _n + ix
+				var target: float = lerpf(_h[k], surf[i] - 0.28, t)
+				if target < _h[k]:
+					_h[k] = target
+				if d < widths[i] + 0.6:
+					_keep[k] = 1
 
-func _add_masked(lib: Dictionary, mask: int, pos: Vector3, reg: float, fallback: String) -> bool:
-	for path: String in lib:
-		var tm: int = lib[path]
-		for r: int in 6:
-			if RealmHex.rotate_mask(tm, r) == mask:
-				_add("tiles/" + path, _xf(pos, r), reg)
-				return true
-	if fallback != "":
-		_add(fallback, _xf(pos, 0), reg)
-	return false
+func _river_mesh(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFloat32Array) -> void:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var along: float = 0.0
+	var prev_l: Vector3 = Vector3.ZERO
+	var prev_r: Vector3 = Vector3.ZERO
+	var prev_u: float = 0.0
+	for i: int in path.size():
+		var a: Vector2 = path[maxi(i - 1, 0)]
+		var b: Vector2 = path[mini(i + 1, path.size() - 1)]
+		var dir: Vector2 = (b - a).normalized()
+		var nrm: Vector2 = Vector2(-dir.y, dir.x) * (widths[i] + 0.15)
+		var y: float = surf[i]
+		var l: Vector3 = Vector3(path[i].x + nrm.x, y, path[i].y + nrm.y)
+		var r: Vector3 = Vector3(path[i].x - nrm.x, y, path[i].y - nrm.y)
+		if i > 0:
+			along += path[i].distance_to(path[i - 1])
+			var u: float = along / 3.0
+			for v: Array in [[prev_l, Vector2(prev_u, 0)], [prev_r, Vector2(prev_u, 1)], [r, Vector2(u, 1)],
+					[prev_l, Vector2(prev_u, 0)], [r, Vector2(u, 1)], [l, Vector2(u, 0)]]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(v[1] as Vector2)
+				st.add_vertex(v[0] as Vector3)
+			prev_u = u
+		prev_l = l
+		prev_r = r
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "River"
+	mi.mesh = st.commit()
+	var wm: ShaderMaterial = ShaderMaterial.new()
+	wm.shader = preload("res://scenes/realm/shaders/realm_water.gdshader")
+	wm.set_shader_parameter(&"flow", 1.2)
+	wm.set_shader_parameter(&"alpha", 0.92)
+	wm.set_shader_parameter(&"shallow", Color(0.13, 0.22, 0.22))
+	mi.material_override = wm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
-func _xf(pos: Vector3, rot_steps: int, s: float = 1.0) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(60.0 * float(rot_steps))).scaled(Vector3.ONE * s), pos)
+# ======================================================================= roads
+
+## roads: [{key, a_pos: Vector2 (map), b_pos: Vector2 (map), level: 0..3, wear: 0..100}]
+## New roads are routed once (cached); level/wear changes ease in over time.
+func set_roads(list: Array[Dictionary]) -> void:
+	var seen: Dictionary = {}
+	for r: Dictionary in list:
+		var key: String = String(r.get("key", ""))
+		if key == "":
+			continue
+		seen[key] = true
+		var level: float = clampf(float(r.get("level", 1)), 0.0, 3.0)
+		var wear: float = clampf(float(r.get("wear", 50.0)) / 100.0, 0.0, 1.0)
+		# Wear blends toward the next level so growth reads continuously.
+		var target: float = level + (wear * 0.6 - 0.3 if level > 0.0 else wear * 0.5)
+		target = clampf(target, 0.0, 3.0)
+		if not _roads.has(key):
+			var pts: PackedVector3Array = _route_road(r.get("a_pos", Vector2.ZERO) as Vector2, r.get("b_pos", Vector2.ZERO) as Vector2)
+			if pts.size() < 2:
+				continue
+			var mi: MeshInstance3D = MeshInstance3D.new()
+			mi.name = "Road_" + key.validate_node_name()
+			mi.mesh = _ribbon(pts, 0.42)
+			var mat: ShaderMaterial = ShaderMaterial.new()
+			mat.shader = _road_shader
+			mat.render_priority = -1
+			mat.set_shader_parameter(&"level", 0.0)
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_road_holder.add_child(mi)
+			_roads[key] = {"mi": mi, "mat": mat, "pts": pts, "level": 0.0, "target": target,
+				"a": r.get("a_pos", Vector2.ZERO), "b": r.get("b_pos", Vector2.ZERO)}
+		else:
+			(_roads[key] as Dictionary)["target"] = target
+	for key: Variant in _roads.keys():
+		if not seen.has(key):
+			(_roads[key] as Dictionary)["target"] = 0.0   # fades out, freed in update_roads
+	road_paths.clear()
+	for key: Variant in _roads:
+		road_paths.append((_roads[key] as Dictionary)["pts"] as PackedVector3Array)
+
+func update_roads(delta: float) -> void:
+	for key: Variant in _roads.keys():
+		var r: Dictionary = _roads[key]
+		var cur: float = r["level"]
+		var tgt: float = r["target"]
+		if is_equal_approx(cur, tgt):
+			continue
+		cur = move_toward(cur, tgt, ROAD_EASE * delta)
+		r["level"] = cur
+		(r["mat"] as ShaderMaterial).set_shader_parameter(&"level", cur)
+		if cur <= 0.0 and tgt <= 0.0:
+			(r["mi"] as Node).queue_free()
+			_roads.erase(key)
+
+## Snap road visuals to their targets immediately (first build / tests).
+func settle_roads() -> void:
+	for key: Variant in _roads:
+		var r: Dictionary = _roads[key]
+		r["level"] = r["target"]
+		(r["mat"] as ShaderMaterial).set_shader_parameter(&"level", float(r["target"]))
+
+func road_level(key: String) -> float:
+	return float((_roads[key] as Dictionary)["level"]) if _roads.has(key) else -1.0
+
+func road_points(key: String) -> PackedVector3Array:
+	return (_roads[key] as Dictionary)["pts"] if _roads.has(key) else PackedVector3Array()
+
+## Road polyline between two map points if a road links them (either way), else [].
+func road_between(a: Vector2, b: Vector2) -> PackedVector3Array:
+	for key: Variant in _roads:
+		var r: Dictionary = _roads[key]
+		var ra: Vector2 = r["a"]
+		var rb: Vector2 = r["b"]
+		if ra.distance_to(a) < 3.0 and rb.distance_to(b) < 3.0:
+			return r["pts"]
+		if ra.distance_to(b) < 3.0 and rb.distance_to(a) < 3.0:
+			var rev: PackedVector3Array = (r["pts"] as PackedVector3Array).duplicate()
+			rev.reverse()
+			return rev
+	return PackedVector3Array()
+
+func _route_road(a_map: Vector2, b_map: Vector2) -> PackedVector3Array:
+	var from: Vector2 = map_to_world(a_map)
+	var to2: Vector2 = map_to_world(b_map)
+	var to_fn: Callable = func(w: Vector2) -> bool: return w.distance_to(to2) < 1.2
+	var cost_fn: Callable = func(a: int, b: int, len: float) -> float:
+		var hb: float = _h[b]
+		if hb < 0.12:
+			return INF
+		var slope: float = absf(hb - _h[a]) / len
+		return len * (1.0 + slope * slope * 40.0 + slope * 4.0 + maxf(hb - 2.0, 0.0) * 0.4)
+	var path: PackedVector2Array = _grid_path(from, to_fn, cost_fn, 2)
+	if path.size() < 2:
+		return PackedVector3Array()
+	path[0] = from
+	path.append(to2)
+	path = _resample(_chaikin(path, 3), 0.3)
+	var pts: PackedVector3Array = PackedVector3Array()
+	for p: Vector2 in path:
+		pts.append(Vector3(p.x, surface_at(p) + 0.05, p.y))
+	return pts
+
+func _ribbon(pts: PackedVector3Array, half_w: float) -> ArrayMesh:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var along: float = 0.0
+	for i: int in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var d0: Vector3 = pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+		var d1: Vector3 = pts[mini(i + 2, pts.size() - 1)] - pts[i]
+		var n0: Vector3 = Vector3(-d0.z, 0, d0.x).normalized() * half_w
+		var n1: Vector3 = Vector3(-d1.z, 0, d1.x).normalized() * half_w
+		var u0: float = along
+		along += a.distance_to(b)
+		var u1: float = along
+		var corners: Array[Vector3] = [a + n0, a - n0, b - n1, b + n1]
+		for ci: int in corners.size():
+			var c: Vector3 = corners[ci]
+			c.y = surface_at(Vector2(c.x, c.z)) + 0.05
+			corners[ci] = c
+		var uvs: Array[Vector2] = [Vector2(u0, 0), Vector2(u0, 1), Vector2(u1, 1), Vector2(u1, 0)]
+		for k: int in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(uvs[k])
+			st.add_vertex(corners[k])
+	return st.commit()
+
+# ======================================================================= parcels
+
+func _parcel_adjacency() -> void:
+	var w: int = 120
+	var raster: PackedInt32Array = PackedInt32Array()
+	raster.resize(w * w)
+	for y: int in w:
+		for x: int in w:
+			var m: Vector2 = Vector2((float(x) + 0.5) / float(w) * 100.0, (float(y) + 0.5) / float(w) * 100.0)
+			if height_at(map_to_world(m)) < 0.05:
+				raster[y * w + x] = -1
+			else:
+				raster[y * w + x] = RealmParcels.nearest(parcels, m)
+	parcel_adj = RealmParcels.adjacency(raster, w, w, parcels.size())
+
+# ======================================================================= scatter
+
+func _scatter() -> void:
+	var spacing: float = 0.62
+	var count: int = int(HALF * 2.0 / spacing)
+	for gz: int in count:
+		for gx: int in count:
+			var sv: Vector2i = Vector2i(gx, gz)
+			var p: Vector2 = Vector2(-HALF + (float(gx) + _rand(sv, 1)) * spacing, -HALF + (float(gz) + _rand(sv, 2)) * spacing)
+			var g: Vector2i = _to_grid(p)
+			var i: int = g.y * _n + g.x
+			if _keep[i] != 0:
+				continue
+			var h: float = height_at(p)
+			if h < 0.35:
+				continue
+			var slope: float = 1.0 - _normals[i].y
+			var mk: Color = _mask[i]
+			var r: float = _rand(sv, 3)
+			var rot: float = _rand(sv, 4) * TAU
+			var pos: Vector3 = Vector3(p.x, h - 0.04, p.y)
+			if (slope > 0.3 or mk.r > 0.5) and r < 0.07 + mk.r * 0.06 and slope < 0.75:
+				var rock: String = "decoration/nature/rock_single_%s" % ["A", "B", "C", "D", "E"][_hash(sv, 5) % 5]
+				_add(rock, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.35 + _rand(sv, 6) * 0.45)), pos))
+				continue
+			if slope > 0.38 or h > 5.6:
+				continue
+			var density: float = mk.g * 0.85 + mk.r * 0.22 * (1.0 - smoothstep(2.0, 5.0, h))
+			var copse: float = clampf((_detail.get_noise_2d(p.x * 0.8, p.y * 0.8) - 0.15) * 2.5, 0.0, 1.0)
+			density += mk.b * copse * 0.55 + mk.a * 0.04 + maxf(1.0 - mk.r - mk.g - mk.b - mk.a, 0.0) * 0.05
+			if r >= density:
+				continue
+			var pine: bool = mk.r > 0.3 or (mk.g > 0.4 and _rand(sv, 7) < 0.7) or _rand(sv, 7) < 0.3
+			var path: String = "decoration/nature/tree_single_B" if pine else "decoration/nature/tree_single_A"
+			_add(path, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.42 + _rand(sv, 8) * 0.3)), pos))
 
 func _hash(c: Vector2i, salt: int) -> int:
 	var h: int = (c.x * 73856093) ^ (c.y * 19349663) ^ (salt * 83492791) ^ SEED
@@ -613,84 +852,106 @@ func _hash(c: Vector2i, salt: int) -> int:
 func _rand(c: Vector2i, salt: int) -> float:
 	return float(_hash(c, salt) % 10000) / 10000.0
 
-# ============================================================== decoration
+func _mesh(path: String) -> Mesh:
+	if _meshes.has(path):
+		return _meshes[path]
+	var ps: PackedScene = load(KK + path + ".gltf") as PackedScene
+	var m: Mesh = null
+	if ps != null:
+		var n: Node = ps.instantiate()
+		var mi: MeshInstance3D = _first_mesh(n)
+		if mi != null:
+			m = mi.mesh
+		n.free()
+	_meshes[path] = m
+	return m
 
-func _decorate() -> void:
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		if cell.kind != Kind.LAND or cell.road != 0 or cell.river != 0 or cell.reserved:
+func _first_mesh(n: Node) -> MeshInstance3D:
+	if n is MeshInstance3D:
+		return n
+	for ch: Node in n.get_children():
+		var r: MeshInstance3D = _first_mesh(ch)
+		if r != null:
+			return r
+	return null
+
+func _add(path: String, xf: Transform3D) -> void:
+	if not _batches.has(path):
+		_batches[path] = [] as Array[Transform3D]
+	var arr: Array[Transform3D] = _batches[path]
+	arr.append(xf)
+
+func _flush_batches() -> void:
+	for path: String in _batches:
+		var mesh: Mesh = _mesh(path)
+		if mesh == null:
 			continue
-		var coastal: bool = _water_mask(cell.c) != 0
-		var pos: Vector3 = Vector3(cell.world.x, cell.height, cell.world.y)
-		var r0: float = _rand(cell.c, 10)
-		var rot: int = _hash(cell.c, 11) % 6
-		var jitter: Vector3 = Vector3(_rand(cell.c, 12) - 0.5, 0.0, _rand(cell.c, 13) - 0.5) * 0.3
-		match cell.terrain:
-			&"mountain":
-				if coastal:
-					if r0 < 0.4:
-						_add("decoration/nature/rock_single_%s" % ["A", "B", "C", "D", "E"][_hash(cell.c, 14) % 5], _xf(pos + jitter, rot), float(cell.region))
-				elif r0 < 0.62:
-					var v: String = ["A", "B", "C"][_hash(cell.c, 15) % 3]
-					var suffix: String = ["", "_grass", "_grass_trees"][_hash(cell.c, 16) % 3]
-					_add("decoration/nature/mountain_%s%s" % [v, suffix], _xf(pos, rot, 1.0 + _rand(cell.c, 17) * 0.25), float(cell.region))
-				elif r0 < 0.85:
-					_add("decoration/nature/hills_%s%s" % [["A", "B", "C"][_hash(cell.c, 18) % 3], "_trees" if _rand(cell.c, 19) < 0.4 else ""], _xf(pos, rot), float(cell.region))
-				else:
-					_add("decoration/nature/rock_single_%s" % ["A", "B", "C", "D", "E"][_hash(cell.c, 14) % 5], _xf(pos + jitter, rot), float(cell.region))
-			&"forest":
-				if r0 < 0.86:
-					var size: String = ["large", "large", "medium", "medium", "small"][_hash(cell.c, 20) % 5]
-					_add("decoration/nature/trees_%s_%s" % [["A", "B"][_hash(cell.c, 21) % 2], size], _xf(pos + jitter * 0.5, rot), float(cell.region))
-				elif r0 < 0.93:
-					_add("decoration/nature/trees_%s_cut" % ["A", "B"][_hash(cell.c, 21) % 2], _xf(pos, rot), float(cell.region))
-				else:
-					_add("decoration/nature/hill_single_%s" % ["A", "B", "C"][_hash(cell.c, 22) % 3], _xf(pos, rot), float(cell.region))
-			&"coast":
-				if coastal:
-					if r0 < 0.18:
-						_add("decoration/nature/rock_single_%s" % ["A", "B", "C", "D", "E"][_hash(cell.c, 14) % 5], _xf(pos + jitter, rot), float(cell.region))
-				elif r0 < 0.22:
-					_add("decoration/nature/trees_B_small", _xf(pos + jitter, rot), float(cell.region))
-				elif r0 < 0.34:
-					_add("decoration/nature/tree_single_%s" % ["A", "B"][_hash(cell.c, 23) % 2], _xf(pos + jitter * 2.0, rot), float(cell.region))
-				elif r0 < 0.42:
-					_add("decoration/nature/hill_single_%s" % ["A", "B", "C"][_hash(cell.c, 22) % 3], _xf(pos, rot), float(cell.region))
-				elif r0 < 0.45:
-					_add("buildings/neutral/building_grain", _xf(pos, rot), float(cell.region))
-			&"plains":
-				if coastal:
-					continue
-				if r0 < 0.07:
-					_add("buildings/neutral/building_grain", _xf(pos, rot), float(cell.region))
-				elif r0 < 0.15:
-					_add("decoration/nature/trees_%s_small" % ["A", "B"][_hash(cell.c, 21) % 2], _xf(pos + jitter, rot), float(cell.region))
-				elif r0 < 0.24:
-					_add("decoration/nature/tree_single_%s" % ["A", "B"][_hash(cell.c, 23) % 2], _xf(pos + jitter * 2.0, rot), float(cell.region))
-				elif r0 < 0.30:
-					_add("decoration/nature/hill_single_%s" % ["A", "B", "C"][_hash(cell.c, 22) % 3], _xf(pos, rot), float(cell.region))
-				elif r0 < 0.33:
-					_add("decoration/nature/trees_A_small", _xf(pos + jitter, rot), float(cell.region))
-			_:
-				# Capital heartlands: farmland, copses, a few hamlets.
-				if coastal:
-					if r0 < 0.15:
-						_add("decoration/nature/rock_single_%s" % ["A", "B", "C", "D", "E"][_hash(cell.c, 14) % 5], _xf(pos + jitter, rot), float(cell.region))
-					continue
-				if r0 < 0.09:
-					_add("buildings/neutral/building_grain", _xf(pos, rot), float(cell.region))
-				elif r0 < 0.30:
-					_add("decoration/nature/trees_%s_medium" % ["A", "B"][_hash(cell.c, 21) % 2], _xf(pos + jitter, rot), float(cell.region))
-				elif r0 < 0.42:
-					_add("decoration/nature/hills_%s_trees" % ["A", "B", "C"][_hash(cell.c, 18) % 3], _xf(pos, rot), float(cell.region))
-				elif r0 < 0.46:
-					_add("decoration/nature/tree_single_A", _xf(pos + jitter * 2.0, rot), float(cell.region))
-	# Water life on the lake and calm sea near shore.
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		if cell.kind == Kind.SEA and _land_neighbors(cell.c) >= 3 and _rand(cell.c, 30) < 0.35:
-			var pos: Vector3 = Vector3(cell.world.x, -0.2, cell.world.y)
-			_add("decoration/nature/waterlily_%s" % ["A", "B"][_hash(cell.c, 31) % 2], _xf(pos + Vector3(_rand(cell.c, 32) - 0.5, 0, _rand(cell.c, 33) - 0.5), _hash(cell.c, 34) % 6), -1.0)
+		var xs: Array[Transform3D] = _batches[path]
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = mesh
+		mm.instance_count = xs.size()
+		for i: int in xs.size():
+			mm.set_instance_transform(i, xs[i])
+			mm.set_instance_custom_data(i, Color(99, 0, 0, 0))
+		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		mmi.name = "MM_" + path.get_file()
+		mmi.multimesh = mm
+		mmi.material_override = prop_material
+		add_child(mmi)
+	_batches.clear()
+
+func prop_count() -> int:
+	var n: int = 0
+	for c: Node in get_children():
+		if c is MultiMeshInstance3D:
+			n += (c as MultiMeshInstance3D).multimesh.instance_count
+	return n
+
+# ======================================================================= seats
+
+func build_seat_buildings(s: Dictionary) -> void:
+	var key: String = s["key"]
+	if _seat_nodes.has(key):
+		(_seat_nodes[key] as Node3D).queue_free()
+		_seat_nodes.erase(key)
+	var holder: Node3D = Node3D.new()
+	holder.name = "Seat_" + key
+	add_child(holder)
+	_seat_nodes[key] = holder
+	var variant: String = String(s.get("variant", "yellow"))
+	var base: Vector3 = seat_world[key]
+	var main: String = _main_building(s)
+	place_prop(holder, "buildings/%s/building_%s_%s" % [variant, main, variant], base, 0.6, 1.0 if main == "castle" else 0.75)
+	var extras: Array[String] = _extra_buildings(s)
+	for i: int in extras.size():
+		var a: float = 0.9 + float(i) * TAU / float(extras.size())
+		var r: float = 1.45 + float(i % 2) * 0.35
+		var p: Vector3 = base + Vector3(cos(a) * r, 0, sin(a) * r)
+		p.y = surface_at(Vector2(p.x, p.z))
+		place_prop(holder, "buildings/%s/building_%s_%s" % [variant, extras[i], variant], p, -a + PI * 0.5, 0.55)
+
+func seat_smoke_points(key: String) -> Array[Vector3]:
+	var base: Vector3 = seat_world[key]
+	return [base + Vector3(-0.2, 1.4, 0.1), base + Vector3(1.3, 0.9, 0.6)]
+
+func place_prop(holder: Node3D, path: String, pos: Vector3, rot: float, s: float) -> Node3D:
+	var ps: PackedScene = load(KK + path + ".gltf") as PackedScene
+	if ps == null:
+		push_warning("RealmTerrain: missing " + path)
+		return null
+	var inst: Node3D = ps.instantiate() as Node3D
+	inst.transform = Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * s), pos)
+	holder.add_child(inst)
+	apply_prop_material(inst)
+	return inst
+
+func apply_prop_material(n: Node) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).material_override = prop_material
+	for ch: Node in n.get_children():
+		apply_prop_material(ch)
 
 func _main_building(s: Dictionary) -> String:
 	if s["kind"] == &"capital":
@@ -707,198 +968,13 @@ func _main_building(s: Dictionary) -> String:
 
 func _extra_buildings(s: Dictionary) -> Array[String]:
 	if s["kind"] == &"capital":
-		return ["home_A", "church", "tavern", "home_B", "barracks", "windmill"]
+		return ["home_A", "church", "tavern", "home_B", "barracks", "home_A", "windmill"]
 	match StringName(s["terrain"]):
 		&"mountain":
-			return ["blacksmith", "home_A", "tower_A"]
+			return ["blacksmith", "home_A", "home_B"]
 		&"forest":
 			return ["home_B", "archeryrange", "home_A"]
 		&"coast":
-			return ["tavern", "home_A", "watermill", "home_B"]
+			return ["tavern", "home_A", "home_B", "watermill"]
 		_:
-			return ["grain", "windmill", "home_A", "grain", "barracks"]
-
-func _seat_ring(c0: Vector2i) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	var order: Array[int] = [5, 3, 1, 0, 4, 2]
-	for k: int in order:
-		var nc: Vector2i = RealmHex.neighbor(c0, k)
-		if not cells.has(nc):
-			continue
-		var cell: Cell = cells[nc]
-		if cell.kind == Kind.LAND and cell.road == 0 and cell.river == 0:
-			out.append(nc)
-	return out
-
-func _rot_for(c: Vector2i) -> int:
-	return _hash(c, 40) % 6
-
-func _place_building(holder: Node3D, path: String, c: Vector2i, region: int, rot: int, s: float) -> void:
-	var ps: PackedScene = load(KK + path + ".gltf") as PackedScene
-	if ps == null:
-		push_warning("RealmTerrain: missing " + path)
-		return
-	var inst: Node3D = ps.instantiate() as Node3D
-	var cell: Cell = cells[c]
-	inst.transform = _xf(Vector3(cell.world.x, cell.height, cell.world.y), rot, s)
-	holder.add_child(inst)
-	_apply_material(inst, region)
-
-func _apply_material(n: Node, region: int) -> void:
-	if n is MeshInstance3D:
-		var mi: MeshInstance3D = n
-		mi.material_override = material
-		mi.set_instance_shader_parameter(&"region_id", float(region))
-	for ch: Node in n.get_children():
-		_apply_material(ch, region)
-
-# ============================================================== batching
-
-func _mesh(path: String) -> Mesh:
-	if _meshes.has(path):
-		return _meshes[path]
-	var ps: PackedScene = load(KK + path + ".gltf") as PackedScene
-	var m: Mesh = null
-	if ps != null:
-		var n: Node = ps.instantiate()
-		var mi: MeshInstance3D = _first_mesh(n)
-		if mi != null:
-			m = mi.mesh
-		n.free()
-	if m == null:
-		push_warning("RealmTerrain: no mesh in " + path)
-	_meshes[path] = m
-	return m
-
-func _first_mesh(n: Node) -> MeshInstance3D:
-	if n is MeshInstance3D:
-		return n
-	for ch: Node in n.get_children():
-		var r: MeshInstance3D = _first_mesh(ch)
-		if r != null:
-			return r
-	return null
-
-func _add(path: String, xf: Transform3D, region: float) -> void:
-	if not _batches.has(path):
-		_batches[path] = {"xf": [] as Array[Transform3D], "reg": PackedFloat32Array()}
-	var b: Dictionary = _batches[path]
-	var xs: Array[Transform3D] = b["xf"]
-	xs.append(xf)
-	var regs: PackedFloat32Array = b["reg"]
-	regs.append(region)
-	b["reg"] = regs
-
-func _flush_batches() -> void:
-	for path: String in _batches:
-		var mesh: Mesh = _mesh(path)
-		if mesh == null:
-			continue
-		var b: Dictionary = _batches[path]
-		var xs: Array[Transform3D] = b["xf"]
-		var regs: PackedFloat32Array = b["reg"]
-		var mm: MultiMesh = MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = mesh
-		mm.instance_count = xs.size()
-		for i: int in xs.size():
-			mm.set_instance_transform(i, xs[i])
-			mm.set_instance_custom_data(i, Color(regs[i] if regs[i] >= 0.0 else 99.0, 0, 0, 0))
-		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-		mmi.name = "MM_" + path.get_file()
-		mmi.multimesh = mm
-		mmi.material_override = material
-		add_child(mmi)
-	_batches.clear()
-
-# ============================================================== borders
-
-func _build_borders() -> void:
-	var shader: Shader = preload("res://scenes/realm/shaders/realm_border.gdshader")
-	var per_region: Dictionary = {}
-	for k: Variant in cells:
-		var cell: Cell = cells[k]
-		if cell.kind != Kind.LAND or cell.region < 0:
-			continue
-		for d: int in 6:
-			var nc: Vector2i = RealmHex.neighbor(cell.c, d)
-			var other_region: int = -2
-			if cells.has(nc):
-				var ncell: Cell = cells[nc]
-				other_region = ncell.region if ncell.kind == Kind.LAND else -3
-			if other_region == cell.region:
-				continue
-			if not per_region.has(cell.region):
-				var st: SurfaceTool = SurfaceTool.new()
-				st.begin(Mesh.PRIMITIVE_TRIANGLES)
-				per_region[cell.region] = st
-			var stool: SurfaceTool = per_region[cell.region]
-			var y: float = cell.height + 0.035
-			if other_region < 0:
-				continue
-			var w: float = 0.40
-			var o0: Vector2 = cell.world + RealmHex.corner(d, 0.98)
-			var o1: Vector2 = cell.world + RealmHex.corner(d + 1, 0.98)
-			var i0: Vector2 = cell.world + RealmHex.corner(d, 0.98 - w * 0.5)
-			var i1: Vector2 = cell.world + RealmHex.corner(d + 1, 0.98 - w * 0.5)
-			var verts: Array[Vector3] = [Vector3(o0.x, y, o0.y), Vector3(o1.x, y, o1.y), Vector3(i1.x, y, i1.y), Vector3(i0.x, y, i0.y)]
-			var uvs: Array[Vector2] = [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
-			for idx: int in [0, 1, 2, 0, 2, 3]:
-				stool.set_uv(uvs[idx])
-				stool.add_vertex(verts[idx])
-	for r: Variant in per_region:
-		var stool: SurfaceTool = per_region[r]
-		var mi: MeshInstance3D = MeshInstance3D.new()
-		mi.name = "Border_%d" % int(r)
-		mi.mesh = stool.commit()
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var m: ShaderMaterial = ShaderMaterial.new()
-		m.shader = shader
-		mi.material_override = m
-		add_child(mi)
-		_border_nodes[int(r)] = mi
-		_border_mats[int(r)] = m
-
-# ============================================================== clouds & base
-
-func _build_clouds() -> void:
-	var holder: Node3D = Node3D.new()
-	holder.name = "Clouds"
-	add_child(holder)
-	for i: int in 9:
-		var path: String = "decoration/nature/cloud_big" if i % 3 != 0 else "decoration/nature/cloud_small"
-		var mi: MeshInstance3D = MeshInstance3D.new()
-		mi.mesh = _mesh(path)
-		var cm: ShaderMaterial = material.duplicate() as ShaderMaterial
-		cm.set_shader_parameter(&"emission_boost", 0.35)
-		cm.set_shader_parameter(&"desaturate", 0.6)
-		mi.material_override = cm
-		var c: Vector2i = Vector2i(i, i * 7)
-		var x: float = (_rand(c, 50) - 0.5) * _extent.x * 1.3
-		var z: float = (_rand(c, 51) - 0.5) * _extent.y * 0.9
-		mi.position = Vector3(x, 9.0 + _rand(c, 52) * 3.0, z)
-		mi.rotation.y = _rand(c, 53) * TAU
-		mi.scale = Vector3.ONE * (1.3 + _rand(c, 54) * 0.9)
-		mi.set_meta(&"speed", 0.25 + _rand(c, 55) * 0.35)
-		# Most clouds are felt, not seen: drifting shadows over the land.
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		mi.position.y = 14.0 + _rand(c, 52) * 4.0
-		holder.add_child(mi)
-		_clouds.append(mi)
-
-func _build_base() -> void:
-	# A dark plinth far under the island; the fog swallows its edges so the
-	# diorama reads as floating over a misty void.
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.name = "MistFloor"
-	var pm: PlaneMesh = PlaneMesh.new()
-	pm.size = Vector2(400, 400)
-	mi.mesh = pm
-	var m: StandardMaterial3D = StandardMaterial3D.new()
-	m.albedo_color = Color(0.09, 0.09, 0.08)
-	m.roughness = 1.0
-	mi.material_override = m
-	mi.position.y = -1.3
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+			return ["home_A", "windmill", "home_B", "barracks"]
