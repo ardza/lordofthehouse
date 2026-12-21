@@ -34,13 +34,14 @@ func _run() -> void:
 			realm.set("pitch", 46.0)
 			realm.set("yaw", 20.0)
 		"capital":
-			realm.call("select", "capital_player")
+			realm.call("select", "capital")
 			realm.set("_glide", true)
 			realm.set("zoom", 18.0)
 			realm.set("pitch", 40.0)
 		_:
-			realm.set("zoom", 56.0)
-			realm.set("focus", Vector3(0, 0, 1))
+			realm.set("zoom", 64.0)
+			realm.set("pitch", 60.0)
+			realm.set("focus", Vector3(0, 0, -7))
 			realm.call("select", "")
 	var frames: int = int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 90
 	for i: int in frames:

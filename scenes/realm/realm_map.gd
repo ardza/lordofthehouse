@@ -10,7 +10,8 @@ extends Node3D
 ##   Right stick (IJKL)    orbit slightly / tilt
 ##   Cross (Enter)         open the selected province (Overlays &"province");
 ##                         on your capital: enter the city
-##   Square (F)            on your capital: Enter Capital
+##   Square (F)            on your capital: Enter Capital; elsewhere: Royal Codex
+##   L3 (G)                Royal Codex (houses, people, loyalties)
 ##   Triangle (Tab)        Enter Capital from anywhere
 ##   D-pad up / down       Council / Edicts
 ##   R1 (E)                Throne Room (prompt pulses when a petition waits)
@@ -22,15 +23,14 @@ extends Node3D
 ## City or a Battle. Camera and selection live in member variables and survive;
 ## _enter_tree refreshes everything from Game.
 
-const PLAYER_CAPITAL_KEY: String = "capital_player"
-const RIVAL_CAPITAL_KEY: String = "capital_rival"
-const PLAYER_CAPITAL_POS: Vector2 = Vector2(30, 60)
-const RIVAL_CAPITAL_POS: Vector2 = Vector2(75, 30)
+## Seat keys match the Simulation's capital ids (Game.get_capitals()).
+const PLAYER_CAPITAL_KEY: String = "capital"
+const RIVAL_CAPITAL_KEY: String = "rival_capital"
 
 const SNAP_RADIUS: float = 4.2
 const CURSOR_SPEED: float = 16.0
 const ZOOM_MIN: float = 14.0
-const ZOOM_MAX: float = 56.0
+const ZOOM_MAX: float = 64.0
 const ZOOM_DEFAULT: float = 40.0
 const PITCH_DEFAULT: float = 54.0
 const YAW_LIMIT: float = 35.0
@@ -130,6 +130,20 @@ func _player_house() -> Dictionary:
 func _rival() -> Dictionary:
 	return Game.get_rival() if _has_campaign() else RealmDevFixture.rival()
 
+func _capitals() -> Dictionary:
+	var c: Dictionary = Game.get_capitals() if _has_campaign() else {}
+	if not c.has("player") or not c.has("rival"):
+		c = RealmDevFixture.capitals()
+	return c
+
+func _capital_pos(side: String) -> Vector2:
+	var d: Dictionary = _capitals().get(side, {})
+	var v: Variant = d.get("map_pos", Vector2(30, 60) if side == "player" else Vector2(75, 30))
+	if v is Array:
+		var a: Array = v
+		return Vector2(float(a[0]), float(a[1]))
+	return v as Vector2
+
 func _date_text() -> String:
 	return Game.get_date_text() if _has_campaign() else RealmDevFixture.date_text()
 
@@ -201,8 +215,8 @@ func _build_environment() -> void:
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-24.0, -62.0, 0.0)
-	sun.light_color = Color(1.0, 0.78, 0.55)
-	sun.light_energy = 1.55
+	sun.light_color = Color(1.0, 0.85, 0.66)
+	sun.light_energy = 1.4
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
@@ -223,9 +237,9 @@ func _build_world() -> void:
 	cycle_order.clear()
 	var provinces: Array[Dictionary] = _get_provinces()
 	var region: int = 0
-	seats.append(_make_seat(PLAYER_CAPITAL_KEY, &"capital", "player", &"heartland", PLAYER_CAPITAL_POS, region))
+	seats.append(_make_seat(PLAYER_CAPITAL_KEY, &"capital", "player", &"heartland", _capital_pos("player"), region))
 	region += 1
-	seats.append(_make_seat(RIVAL_CAPITAL_KEY, &"capital", "rival", &"heartland_rival", RIVAL_CAPITAL_POS, region))
+	seats.append(_make_seat(RIVAL_CAPITAL_KEY, &"capital", "rival", &"heartland_rival", _capital_pos("rival"), region))
 	region += 1
 	for p: Dictionary in provinces:
 		if region >= RealmTerrain.MAX_REGIONS:
@@ -360,20 +374,21 @@ func _build_seat_dressing(s: Dictionary) -> void:
 	sub.no_depth_test = true
 	sub.render_priority = 2
 	sub.outline_render_priority = 1
-	sub.position = name_l.position + Vector3(0, -1.15, 0)
+	sub.position = name_l.position
+	sub.offset = Vector2(0, -118)
 	terrain.add_child(sub)
 	var entry: Dictionary = {"name": name_l, "sub": sub}
 	if s["kind"] == &"province":
 		var meter: MeshInstance3D = MeshInstance3D.new()
 		var qm: QuadMesh = QuadMesh.new()
-		qm.size = Vector2(2.6, 0.26)
+		qm.size = Vector2(3.2, 0.32)
 		meter.mesh = qm
 		var mm: ShaderMaterial = ShaderMaterial.new()
 		mm.shader = preload("res://scenes/realm/shaders/realm_meter.gdshader")
 		mm.render_priority = 3
 		meter.material_override = mm
 		meter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		meter.position = sub.position + Vector3(0, -0.62, 0)
+		meter.position = name_l.position
 		terrain.add_child(meter)
 		entry["meter"] = meter
 		var ring: MeshInstance3D = MeshInstance3D.new()
@@ -382,8 +397,9 @@ func _build_seat_dressing(s: Dictionary) -> void:
 		ring.mesh = pm
 		var rm: ShaderMaterial = ShaderMaterial.new()
 		rm.shader = preload("res://scenes/realm/shaders/realm_ring.gdshader")
-		rm.set_shader_parameter(&"inner", 0.84)
+		rm.set_shader_parameter(&"inner", 0.88)
 		rm.set_shader_parameter(&"outer", 0.95)
+		rm.set_shader_parameter(&"brightness", 1.1)
 		ring.material_override = rm
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ring.position = base + Vector3(0, 0.06, 0)
@@ -406,13 +422,13 @@ func _build_cursor() -> void:
 	_cursor_mat = ShaderMaterial.new()
 	_cursor_mat.shader = preload("res://scenes/realm/shaders/realm_ring.gdshader")
 	_cursor_mat.set_shader_parameter(&"fill", 1.0)
-	_cursor_mat.set_shader_parameter(&"inner", 0.70)
-	_cursor_mat.set_shader_parameter(&"outer", 0.92)
+	_cursor_mat.set_shader_parameter(&"inner", 0.86)
+	_cursor_mat.set_shader_parameter(&"outer", 0.93)
 	_cursor_mat.set_shader_parameter(&"dashes", 8.0)
 	_cursor_mat.set_shader_parameter(&"spin", 0.08)
 	_cursor_mat.set_shader_parameter(&"fill_color", Color(0.95, 0.80, 0.45, 0.95))
 	_cursor_mat.set_shader_parameter(&"back_color", Color(0, 0, 0, 0))
-	_cursor_mat.set_shader_parameter(&"brightness", 2.2)
+	_cursor_mat.set_shader_parameter(&"brightness", 1.2)
 	cursor.material_override = _cursor_mat
 	cursor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(cursor)
@@ -451,13 +467,16 @@ func refresh() -> void:
 		var sub: Label3D = entry["sub"]
 		var owner: String = String(s["house"])
 		if s["kind"] == &"capital":
+			var caps: Dictionary = _capitals()
 			if key == PLAYER_CAPITAL_KEY:
-				name_l.text = String(house.get("name", "Your House"))
-				sub.text = "Your Capital"
+				name_l.text = String((caps["player"] as Dictionary).get("name", "Your Capital"))
+				sub.text = "Your Capital · %s" % String(house.get("name", "Your House"))
 				sub.modulate = (pc["secondary"] as Color).lerp(Color.WHITE, 0.3)
 			else:
-				name_l.text = String(rival.get("house_name", rival.get("name", "The Rival")))
-				sub.text = "Rival Seat"
+				var rcap: Dictionary = caps["rival"]
+				name_l.text = String(rcap.get("name", "Rival Seat"))
+				var fallen: bool = bool(rcap.get("defeated", false))
+				sub.text = ("Fallen · %s" if fallen else "Seat of %s") % String(rival.get("house_name", "the Rival"))
 				sub.modulate = Color(0.95, 0.55, 0.45)
 		else:
 			var p: Dictionary = _provinces.get(key, {})
@@ -509,7 +528,7 @@ func _apply_owner(s: Dictionary, owner: String) -> void:
 	var region: int = s["region"]
 	var strength: float = 0.0 if owner == "independent" else 0.16
 	terrain.set_region_tint(region, prim, strength)
-	var glow: Color = prim.lightened(0.35) if owner != "independent" else Color(0.85, 0.78, 0.60)
+	var glow: Color = prim.lightened(0.35) if owner != "independent" else Color(0.62, 0.52, 0.34)
 	terrain.set_border_color(region, glow)
 
 # ============================================================ selection
@@ -573,15 +592,18 @@ func _update_card() -> void:
 	var info: Dictionary = {}
 	if selected_key == PLAYER_CAPITAL_KEY:
 		var house: Dictionary = _player_house()
-		info = {"name": String(house.get("name", "Your House")), "owner_text": "Your Capital",
+		info = {"name": String((_capitals()["player"] as Dictionary).get("name", "Your Capital")),
+			"owner_text": String(house.get("name", "Your House")),
 			"owner_color": _colors("player")["primary"], "loyalty": -1.0,
 			"specialty": "The keep, the court and your city.",
 			"action_glyph": &"triangle", "action_text": "Enter Capital"}
 	elif selected_key == RIVAL_CAPITAL_KEY:
 		var rival: Dictionary = _rival()
-		info = {"name": String(rival.get("house_name", "The Rival")), "owner_text": String(rival.get("name", "")),
+		info = {"name": String((_capitals()["rival"] as Dictionary).get("name", "Rival Seat")),
+			"owner_text": String(rival.get("house_name", "The Rival")),
 			"owner_color": _colors("rival")["primary"], "loyalty": -1.0,
-			"specialty": String(rival.get("stance_text", "")), "action_text": ""}
+			"specialty": String(rival.get("stance_text", "")),
+			"action_glyph": &"cross", "action_text": "Rival Seat: Siege & Diplomacy"}
 	else:
 		var p: Dictionary = _provinces.get(selected_key, {})
 		var owner: String = String(p.get("owner", "independent"))
@@ -618,9 +640,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if selected_key == PLAYER_CAPITAL_KEY:
 			enter_capital()
 		else:
-			return
+			_open(&"codex")
 	elif event.is_action_pressed(&"action_triangle"):
 		enter_capital()
+	elif event.is_action_pressed(&"stick_l3"):
+		_open(&"codex")
 	elif event.is_action_pressed(&"tab_next"):
 		_open(&"throne_room")
 	elif event.is_action_pressed(&"map"):
@@ -644,9 +668,6 @@ func activate_selected() -> void:
 		return
 	if selected_key == PLAYER_CAPITAL_KEY:
 		enter_capital()
-	elif selected_key == RIVAL_CAPITAL_KEY:
-		var r: Dictionary = _rival()
-		Overlays.toast("%s — %s" % [String(r.get("house_name", "The Rival")), String(r.get("stance_text", ""))], &"info")
 	else:
 		AudioDirector.ui(&"confirm")
 		Haptics.pulse(&"confirm")
@@ -714,7 +735,7 @@ func _update_cursor() -> void:
 	cursor.scale = cursor.scale.lerp(Vector3.ONE * s, 0.2)
 
 func _scale_labels() -> void:
-	var k: float = clampf(zoom / ZOOM_DEFAULT, 0.7, 1.35)
+	var k: float = clampf(zoom / ZOOM_DEFAULT, 0.7, 1.22)
 	for key: Variant in _labels:
 		var e: Dictionary = _labels[key]
 		var sel: bool = String(key) == selected_key
@@ -725,9 +746,9 @@ func _scale_labels() -> void:
 		sub.scale = Vector3.ONE * k
 		if e.has("meter"):
 			var m: MeshInstance3D = e["meter"]
-			m.scale = Vector3.ONE * k
-			m.position.y = nl.position.y + (-1.15 - 0.7) * k
-		sub.position.y = nl.position.y - 1.15 * k
+			var mm: ShaderMaterial = m.material_override as ShaderMaterial
+			mm.set_shader_parameter(&"size_scale", k)
+			mm.set_shader_parameter(&"lift", -2.05 * k)
 
 # ============================================================ events
 

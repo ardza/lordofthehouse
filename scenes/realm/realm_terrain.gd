@@ -165,7 +165,7 @@ func build_seat_buildings(s: Dictionary) -> void:
 	var c0: Vector2i = seat_cell[key]
 	var region: int = s["region"]
 	var main: String = _main_building(s)
-	_place_building(holder, "buildings/%s/building_%s_%s" % [variant, main, variant], c0, region, _rot_for(c0), 1.0)
+	_place_building(holder, "buildings/%s/building_%s_%s" % [variant, main, variant], c0, region, _rot_for(c0), 1.3 if main == "castle" else 1.1)
 	var ring: Array[Vector2i] = _seat_ring(c0)
 	var extras: Array[String] = _extra_buildings(s)
 	var i: int = 0
@@ -879,7 +879,7 @@ func _build_clouds() -> void:
 		var z: float = (_rand(c, 51) - 0.5) * _extent.y * 0.9
 		mi.position = Vector3(x, 9.0 + _rand(c, 52) * 3.0, z)
 		mi.rotation.y = _rand(c, 53) * TAU
-		mi.scale = Vector3.ONE * (1.6 + _rand(c, 54) * 1.2)
+		mi.scale = Vector3.ONE * (1.3 + _rand(c, 54) * 0.9)
 		mi.set_meta(&"speed", 0.25 + _rand(c, 55) * 0.35)
 		# Most clouds are felt, not seen: drifting shadows over the land.
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY

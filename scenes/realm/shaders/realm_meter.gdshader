@@ -6,8 +6,11 @@ uniform float fill : hint_range(0.0, 1.0) = 0.5;
 uniform vec4 fill_color : source_color = vec4(0.85, 0.7, 0.3, 1.0);
 uniform vec4 rival_color : source_color = vec4(0.6, 0.15, 0.15, 1.0);
 uniform float rival_fill : hint_range(0.0, 1.0) = 0.0;
+uniform float lift = 0.0;        // screen-up offset (world units, billboard space)
+uniform float size_scale = 1.0;
 
 void vertex() {
+	VERTEX = VERTEX * size_scale + vec3(0.0, lift, 0.0);
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 }
 

@@ -45,22 +45,31 @@ void fragment() {
 		float h = wave(p, t);
 		float hx = wave(p + vec2(e, 0.0), t);
 		float hz = wave(p + vec2(0.0, e), t);
-		vec3 nw = normalize(vec3(-(hx - h) / e * 0.06, 1.0, -(hz - h) / e * 0.06));
+		vec3 nw = normalize(vec3(-(hx - h) / e * 0.035, 1.0, -(hz - h) / e * 0.035));
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 		float shallow = clamp((v_world.y - water_level + 0.2) * 3.0, 0.0, 1.0);
 		col = mix(water_deep, water_shallow, shallow * 0.6 + h * 0.08);
-		float spark = pow(max(sin(p.x * 4.1 + t * 1.6) * sin(p.y * 3.7 - t * 1.3), 0.0), 12.0);
-		EMISSION = vec3(0.55, 0.50, 0.38) * spark * 0.35;
-		ROUGHNESS = 0.12;
-		SPECULAR = 0.6;
+		float spark = pow(max(sin(p.x * 4.1 + t * 1.6) * sin(p.y * 3.7 - t * 1.3), 0.0), 24.0);
+		EMISSION = vec3(0.55, 0.50, 0.38) * spark * 0.08;
+		ROUGHNESS = 0.32;
+		SPECULAR = 0.35;
 		METALLIC = 0.0;
 	} else {
-		col = mix(src, vec3(lum), desaturate);
+		float sat = max(src.r, max(src.g, src.b)) - min(src.r, min(src.g, src.b));
+		// Foliage (yellow-green .. green texels): remap onto a muted moss /
+		// pine palette instead of KayKit's lime.
+		float foliage = clamp((src.g - src.b) * 2.5, 0.0, 1.0) * clamp((src.g - src.r + 0.16) * 5.0, 0.0, 1.0);
+		vec3 moss = mix(vec3(0.11, 0.15, 0.07), vec3(0.36, 0.40, 0.21), smoothstep(0.25, 0.85, lum));
+		// Warm saturated texels (roofs, fields, wood): earthy, less candy.
+		float warm = clamp((src.r - src.b) * 1.5, 0.0, 1.0) * (1.0 - foliage);
+		col = mix(src, vec3(lum), desaturate + warm * 0.25);
 		col = (col - 0.5) * contrast + 0.5;
 		col = max(col, vec3(0.0)) * brightness * grade_tint;
-		// Tame the candy yellows/oranges (roofs, fields) toward earthy ochre.
-		float warm = clamp((src.r - src.b) * 1.5, 0.0, 1.0) * clamp((src.r - src.g) * 4.0, 0.0, 1.0);
-		col = mix(col, col * vec3(0.92, 0.88, 0.85), warm);
+		col = mix(col, col * vec3(0.86, 0.80, 0.74), warm * 0.6);
+		// Neutral stone / plaster: cooler and darker.
+		float neutral = 1.0 - clamp(sat * 4.0, 0.0, 1.0);
+		col = mix(col, col * vec3(0.80, 0.82, 0.86), neutral * 0.7);
+		col = mix(col, moss, foliage);
 		ROUGHNESS = 0.92;
 		SPECULAR = 0.25;
 	}

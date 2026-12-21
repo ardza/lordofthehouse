@@ -13,6 +13,7 @@ var _mat: ShaderMaterial
 var _primary: Color = Color.GRAY
 var _secondary: Color = Color.WHITE
 var _tween: Tween
+var _target: Color = Color.GRAY
 
 func _init() -> void:
 	var pole: MeshInstance3D = MeshInstance3D.new()
@@ -58,12 +59,14 @@ func _init() -> void:
 func _ready() -> void:
 	_mat.set_shader_parameter(&"phase", position.x * 0.7 + position.z * 0.3)
 
+## The colour this banner shows (or is animating towards).
 func primary() -> Color:
-	return _primary
+	return _target
 
 func set_colors(p: Color, s: Color, animate: bool = false) -> void:
-	if p.is_equal_approx(_primary) and s.is_equal_approx(_secondary):
+	if p.is_equal_approx(_target) and s.is_equal_approx(_secondary):
 		return
+	_target = p
 	if not animate or not is_inside_tree():
 		_apply(p, s)
 		return

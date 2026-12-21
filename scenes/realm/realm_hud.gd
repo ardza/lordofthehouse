@@ -220,20 +220,20 @@ func _build_footer(root: Control) -> void:
 	root.add_child(bar)
 	var h: HBoxContainer = HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override(&"separation", 10)
+	h.add_theme_constant_override(&"separation", 8)
 	bar.add_child(h)
 	var items: Array[Array] = [
 		[&"cross", "Province"], [&"triangle", "Enter Capital"], [&"leftright", "Cycle"],
 		[&"up", "Council"], [&"down", "Edicts"], [&"R1", "Throne Room"],
-		[&"Create", "Speed"], [&"R3", "Pause"], [&"Options", "Menu"],
+		[&"L3", "Codex"], [&"Create", "Speed"], [&"R3", "Pause"], [&"Options", "Menu"],
 	]
 	for i: int in items.size():
 		var it: Array = items[i]
 		if i > 0:
 			var sp: Control = Control.new()
-			sp.custom_minimum_size = Vector2(14, 0)
+			sp.custom_minimum_size = Vector2(6, 0)
 			h.add_child(sp)
-		h.add_child(RealmGlyph.new(it[0] as StringName, 38))
+		h.add_child(RealmGlyph.new(it[0] as StringName, 36))
 		h.add_child(_label(String(it[1]), 28, INK))
 
 # ------------------------------------------------------------------ updates
