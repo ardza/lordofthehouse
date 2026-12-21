@@ -257,6 +257,12 @@ const BOW_AIMING: Array[StringName] = [&"draw", &"aim", &"release", &"shoot", &"
 	&"attack_alt2", &"thrust", &"bash"]
 const NOCKED: Array[StringName] = [&"draw", &"aim"]
 const GUARDING: Array[StringName] = [&"block", &"block_hit", &"bash"]
+## Fighting stance: pelvis dropped, knees bent, feet a little wider.
+const STANCE: Array[StringName] = [&"ready_idle", &"attack", &"attack_alt", &"attack_alt2", &"thrust",
+	&"bash", &"block", &"block_hit", &"aim", &"draw", &"release", &"shoot"]
+## Clips whose feet travel; foot planting stays off so the heel-toe roll plays.
+const UNPLANTED: Array[StringName] = [&"walk", &"run", &"rout", &"cheer", &"sit", &"work",
+	&"death", &"death_alt", &"death_alt2", &"hit_heavy"]
 
 ## Seconds from the start of a clip to the moment the blow lands (measured from
 ## the weapon-tip speed peak of the source clip, +40 ms). Keyed by real clip name.
@@ -302,6 +308,8 @@ var _w_level: float = 0.0
 var _w_aim: float = 0.0
 var _w_dead: float = 0.0
 var _w_guard: float = 0.0
+var _w_stance: float = 0.0
+var _w_plant: float = 1.0
 
 static var _scene_cache: Dictionary = {}
 static var _material_cache: Dictionary = {}
@@ -412,6 +420,7 @@ func _setup_props(props: Array) -> void:
 	rig.setup(_skeleton, held.has("R"), held.has("L"))
 	_rig = rig
 	rig.spine = _skeleton.find_bone("Spine")
+	rig.setup_legs(_skeleton)
 	rig.ik_chain = PackedInt32Array([_skeleton.find_bone("LeftUpperArm"),
 		_skeleton.find_bone("LeftLowerArm"), _skeleton.find_bone("LeftHand")])
 	rig.ik_chain_r = PackedInt32Array([_skeleton.find_bone("RightUpperArm"),
@@ -436,7 +445,11 @@ func _process(delta: float) -> void:
 	_w_aim = move_toward(_w_aim, 1.0 if BOW_AIMING.has(_current) else 0.0, k)
 	_w_dead = move_toward(_w_dead, 1.0 if _dead else 0.0, k * 0.6)
 	_w_guard = move_toward(_w_guard, 1.0 if GUARDING.has(_current) else 0.0, k)
+	_w_stance = move_toward(_w_stance, 1.0 if STANCE.has(_current) else 0.0, k * 0.7)
+	_w_plant = move_toward(_w_plant, 0.0 if UNPLANTED.has(_current) else 1.0, k)
 	if _rig != null:
+		_rig.stance_weight = _w_stance
+		_rig.plant_weight = _w_plant
 		var want: float = 0.0 if (_dead or _current in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
 		_rig.ik_weight = move_toward(_rig.ik_weight, want, k)
 		if _has_shield:
@@ -521,6 +534,13 @@ class _HandRig extends SkeletonModifier3D:
 	var guard_weight: float = 0.0
 	var guard_reach: float = 0.0
 	var spine: int = -1
+	var stance_weight: float = 0.0
+	var plant_weight: float = 1.0
+	var _hips: int = -1
+	var _legs: Array[PackedInt32Array] = []
+	var _ankle_y: Array[float] = []
+	var _hip_h: float = 1.0
+	const MIN_KNEE: float = 0.32
 	var _bones: PackedInt32Array = PackedInt32Array()
 	var _rots: Array[Quaternion] = []
 
@@ -548,10 +568,25 @@ class _HandRig extends SkeletonModifier3D:
 		_bones.append(b)
 		_rots.append(sk.get_bone_rest(b).basis.get_rotation_quaternion() * Quaternion(axis, angle))
 
+	## Legs: UpperLeg, LowerLeg, Foot, Toes per side (left first).
+	func setup_legs(sk: Skeleton3D) -> void:
+		_hips = sk.find_bone("Hips")
+		for side: String in ["Left", "Right"]:
+			var c := PackedInt32Array([sk.find_bone(side + "UpperLeg"), sk.find_bone(side + "LowerLeg"),
+				sk.find_bone(side + "Foot"), sk.find_bone(side + "Toes")])
+			if c.has(-1) or _hips < 0:
+				_legs.clear()
+				return
+			_legs.append(c)
+			_ankle_y.append(sk.get_bone_global_rest(c[2]).origin.y)
+		_hip_h = maxf(sk.get_bone_global_rest(_hips).origin.y, 0.01)
+
 	func _process_modification_with_delta(_delta: float) -> void:
 		var sk: Skeleton3D = get_skeleton()
 		if sk == null:
 			return
+		if _legs.size() == 2 and (stance_weight > 0.001 or plant_weight > 0.001):
+			_plant_legs(sk)
 		for i: int in _bones.size():
 			sk.set_bone_pose_rotation(_bones[i], _rots[i])
 		if ik_bone >= 0 and ik_chain.size() == 3 and ik_weight > 0.001:
@@ -574,6 +609,55 @@ class _HandRig extends SkeletonModifier3D:
 			_solve(sk, ik_chain, wrist, lh, ik_weight)
 		if guard_weight > 0.001 and ik_chain.size() == 3 and ik_chain_r.size() == 3 and spine >= 0:
 			_guard(sk)
+
+	## Fighting stance and foot planting. The pelvis drops (knees bend) and the
+	## feet spread a little in combat stances; feet near the ground are pinned
+	## at their rest ankle height with level soles so heels stay down.
+	func _plant_legs(sk: Skeleton3D) -> void:
+		var ankles: Array[Vector3] = []
+		var feet: Array[Basis] = []
+		var toes: Array[Vector3] = []
+		for c: PackedInt32Array in _legs:
+			var f: Transform3D = sk.get_bone_global_pose(c[2])
+			ankles.append(f.origin)
+			feet.append(f.basis.orthonormalized())
+			toes.append(sk.get_bone_global_pose(c[3]).origin)
+		var hp: Transform3D = sk.get_bone_global_pose(_hips)
+		var drop: float = stance_weight * 0.07 * _hip_h
+		var widen: float = stance_weight * 0.035 * _hip_h
+		var lat: Vector3 = (ankles[0] - ankles[1])
+		lat.y = 0.0
+		lat = lat.normalized() if lat.length() > 0.0001 else Vector3.RIGHT
+		hp.origin.y -= drop
+		sk.set_bone_global_pose(_hips, hp)
+		for i: int in 2:
+			var c: PackedInt32Array = _legs[i]
+			var target: Vector3 = ankles[i] + lat * (widen if i == 0 else -widen)
+			var lift: float = target.y - _ankle_y[i]
+			# Full plant within 6% of hip height of the floor, fading out by 14%.
+			var plant: float = plant_weight * clampf(1.0 - (lift - 0.06 * _hip_h) / (0.08 * _hip_h), 0.0, 1.0)
+			target.y = lerpf(target.y, _ankle_y[i], plant)
+			# Never lock the knee: keep >= MIN_KNEE of flexion by sliding an
+			# over-reaching foot along the floor toward the hip.
+			var hip: Vector3 = sk.get_bone_global_pose(c[0]).origin
+			var la: float = hip.distance_to(sk.get_bone_global_pose(c[1]).origin)
+			var lb: float = sk.get_bone_global_pose(c[1]).origin.distance_to(sk.get_bone_global_pose(c[2]).origin)
+			var max_d: float = sqrt(la * la + lb * lb + 2.0 * la * lb * cos(MIN_KNEE))
+			var to_t: Vector3 = target - hip
+			if to_t.length() > max_d:
+				var dy: float = clampf(to_t.y, -max_d, max_d)
+				var h := Vector3(to_t.x, 0.0, to_t.z)
+				var hl: float = sqrt(maxf(max_d * max_d - dy * dy, 0.0))
+				if h.length() > 0.0001:
+					target = hip + h.normalized() * hl + Vector3(0, dy, 0)
+			var d: Vector3 = (toes[i] - ankles[i]).normalized()
+			var flat := Vector3(d.x, 0.0, d.z)
+			var basis: Basis = feet[i]
+			if flat.length() > 0.001:
+				var level := Quaternion(d, flat.normalized())
+				basis = Basis(Quaternion.IDENTITY.slerp(level, plant)) * feet[i]
+			var pole: Vector3 = flat.normalized() if flat.length() > 0.001 else Vector3.BACK
+			_solve(sk, PackedInt32Array([c[0], c[1], c[2]]), target, basis, 1.0, pole)
 
 	## Shield guard: left forearm brought across the front of the chest (the
 	## strapped shield squares up to the enemy), sword hand drawn back and up
@@ -773,7 +857,11 @@ func freeze_pose(logical: StringName, t: float) -> void:
 	_w_aim = 1.0 if BOW_AIMING.has(logical) else 0.0
 	_w_dead = 1.0 if _dead else 0.0
 	_w_guard = 1.0 if GUARDING.has(logical) else 0.0
+	_w_stance = 1.0 if STANCE.has(logical) else 0.0
+	_w_plant = 0.0 if UNPLANTED.has(logical) else 1.0
 	if _rig != null:
+		_rig.stance_weight = _w_stance
+		_rig.plant_weight = _w_plant
 		_rig.ik_weight = 0.0 if (_dead or logical in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
 	_player.speed_scale = 1.0
 	_player.play(real, 0.0)
