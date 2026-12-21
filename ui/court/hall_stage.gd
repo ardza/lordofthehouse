@@ -49,6 +49,20 @@ const FACTION_DRESS: Dictionary = {
 }
 const HAIR: Array[Color] = [Color(1, 1, 1), Color(0.42, 0.34, 0.3), Color(0.22, 0.19, 0.18), Color(0.62, 0.5, 0.4),
 	Color(0.3, 0.25, 0.22), Color(0.5, 0.48, 0.47)]
+## Bodies with free hands (no props) that take a held arm pose.
+const CIVILIAN: Array[String] = ["mrpg_peasant", "mrpg_peasant_f"]
+## Arm pose per seat (see _BodyPose): coin and steward clasp their hands,
+## the spymaster keeps his behind his back, as do others.
+const SEAT_POSE: Dictionary = {"coin": 2, "spymaster": 4, "steward": 2}
+const CROWD_POSES: Array[int] = [1, 2, 3, 1, 4, 2, 1, 3, 2, 1]
+## Petitions that bring something to court: keyword in the petitioner's
+## name or the title -> a prop set beside them. (No animal models exist, so
+## a goose or a cow is left to the words.)
+const PETITION_PROPS: Dictionary = {
+	"grain": "res://assets/buildings/village/Bags.glb", "baker": "res://assets/buildings/village/Bags.glb",
+	"bread": "res://assets/buildings/village/Bags.glb", "harvest": "res://assets/buildings/village/Bags.glb",
+	"chandler": "res://assets/buildings/village/Crate.glb", "merchant": "res://assets/buildings/village/Barrel.glb",
+}
 ## Champions for a trial by combat: [crown side, challenger side].
 const DUEL_MODEL: Dictionary = {
 	"knight": ["mrpg_knight", "mrpg_rival_knight"], "barbarian": ["mrpg_general", "mrpg_rival_general"],
@@ -72,6 +86,8 @@ var _look_target: Vector3 = LOOK_HOME
 var _heights: Dictionary = {}
 var _duelists: Array[CharacterVisual] = []
 var _guards: Array[CharacterVisual] = []
+## Second and third petitioners and anything they brought.
+var _extras: Array[Node3D] = []
 var _glance_t: float = 2.0
 var _mats: Dictionary = {}
 
@@ -117,8 +133,8 @@ func _build_env() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.015, 0.018, 0.03)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.3, 0.32, 0.4)
-	env.ambient_light_energy = 0.32
+	env.ambient_light_color = Color(0.4, 0.42, 0.48)
+	env.ambient_light_energy = 0.36
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.2
 	env.glow_enabled = true
@@ -128,29 +144,36 @@ func _build_env() -> void:
 	env.fog_light_color = Color(0.1, 0.11, 0.15)
 	env.fog_density = 0.022
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.92
+	env.adjustment_saturation = 0.86
 	env.adjustment_contrast = 1.06
 	we.environment = env
 	add_child(we)
 	# Warm key on the petitioner's spot (the only shadowed spot).
 	var key := SpotLight3D.new()
-	key.light_color = Color(1.0, 0.82, 0.62)
-	key.light_energy = 5.0
+	key.light_color = Color(1.0, 0.9, 0.78)
+	key.light_energy = 4.2
 	key.spot_range = 15.0
 	key.spot_angle = 28.0
 	key.spot_angle_attenuation = 1.6
 	key.shadow_enabled = true
 	add_child(key)
 	key.look_at_from_position(Vector3(0.8, 7.8, -1.2), PETITIONER_POS, Vector3.UP)
-	# Cool moonlight raking through the clerestory windows.
-	var moon := DirectionalLight3D.new()
-	moon.light_color = Color(0.36, 0.5, 1.0)
-	moon.light_energy = 1.5
-	moon.shadow_enabled = true
-	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	moon.directional_shadow_max_distance = 40.0
+	# Cool fill from the windows' side (no shadows: no hard pools on the
+	# floor), so the stone reads grey-brown against the warm fires.
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color(0.62, 0.72, 0.95)
+	fill.light_energy = 0.42
+	add_child(fill)
+	fill.look_at_from_position(Vector3(6, 10, -12), Vector3(-1, 0, -4), Vector3.UP)
+	# Soft moonlight falling from the back windows over the crowd.
+	var moon := SpotLight3D.new()
+	moon.light_color = Color(0.5, 0.64, 1.0)
+	moon.light_energy = 2.2
+	moon.spot_range = 16.0
+	moon.spot_angle = 48.0
+	moon.spot_angle_attenuation = 2.2
 	add_child(moon)
-	moon.look_at_from_position(Vector3(9, 12, -3), Vector3(-2, 0, -7), Vector3.UP)
+	moon.look_at_from_position(Vector3(0, 7.5, HALL_BACK + 0.6), Vector3(0, 0, -8.5), Vector3.UP)
 
 # ------------------------------------------------------------- piece helpers
 func _mat(mat_name: String) -> Material:
@@ -374,6 +397,13 @@ func _build_carpet_and_rail() -> void:
 	_box(Vector3(7.4, 0.1, 0.1), Vector3(0, 0.5, -8.0), wood)
 	for x: float in [-3.6, -1.8, 1.8, 3.6]:
 		_box(Vector3(0.16, 1.05, 0.16), Vector3(x, 0.52, -8.0), wood)
+	# Long benches down the side aisles, under the banners.
+	for bz: float in [-4.2, -8.6, -13.0]:
+		for side: float in [-1.0, 1.0]:
+			var bx: float = side * (HALL_HALF - 0.75)
+			_box(Vector3(0.42, 0.08, 1.9), Vector3(bx, 0.46, bz), wood)
+			for lz: float in [-0.75, 0.75]:
+				_box(Vector3(0.36, 0.42, 0.08), Vector3(bx, 0.21, bz + lz), wood)
 
 ## The house charge painted once into a texture (the cloth shader tints it
 ## with the second colour), so every game emblem shows on the 3D banners.
@@ -504,7 +534,7 @@ func _flame(pos: Vector3, r: float, mat: Material) -> void:
 
 func _light(pos: Vector3, energy: float, reach: float) -> void:
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.6, 0.3)
+	l.light_color = Color(1.0, 0.72, 0.48)
 	l.light_energy = energy
 	l.omni_range = reach
 	l.omni_attenuation = 1.3
@@ -562,8 +592,10 @@ func _spawn(model: String, pos: Vector3, face: Vector3) -> CharacterVisual:
 	add_child(v)
 	face_toward(v, face)
 	for n: Node in v.find_children("*", "Skeleton3D", true, false):
-		var h := _HeadTurn.new()
-		h.name = "HeadTurn"
+		var h := _BodyPose.new()
+		h.name = "BodyPose"
+		h.phase = randf() * TAU
+		h.sway = randf_range(0.02, 0.035)
 		n.add_child(h)
 		v.set_meta(&"head", h)
 		break
@@ -626,6 +658,10 @@ func set_cast(hearing: Dictionary, extra_models: Array[String]) -> void:
 			n.queue_free()
 	for c: Dictionary in crowd:
 		(c["node"] as Node).queue_free()
+	for x: Node3D in _extras:
+		if is_instance_valid(x):
+			x.queue_free()
+	_extras.clear()
 	councillors.clear()
 	crowd.clear()
 	petitioner = null
@@ -639,6 +675,8 @@ func set_cast(hearing: Dictionary, extra_models: Array[String]) -> void:
 			_dye(petitioner, Color(0.55, 0.3, 0.6) if pm == "mrpg_peasant_f" else Color(0.32, 0.38, 0.62))
 		elif portrait == "mage":
 			_dye(petitioner, Color(1.2, 1.15, 1.05))
+		_pose(petitioner, 2)
+		_add_companions(hearing, pm)
 	var council: Array = UiStyle.arr(hearing, "council")
 	for i: int in mini(council.size(), COUNCIL_SPOTS.size()):
 		var cd: Dictionary = council[i]
@@ -647,6 +685,7 @@ func set_cast(hearing: Dictionary, extra_models: Array[String]) -> void:
 		var cv := _spawn(_council_model(seat, UiStyle.s(cd, "portrait")), spot, Vector3(0, 0, spot.z + 1.2))
 		cv.set_team_colors(_primary, _secondary)
 		_hair(cv, i * 2 + 2)
+		_pose(cv, int(SEAT_POSE.get(seat, 4)))
 		if SEAT_DYE.has(seat):
 			_dye(cv, SEAT_DYE[seat] as Color)
 		councillors.append(cv)
@@ -672,12 +711,78 @@ func set_cast(hearing: Dictionary, extra_models: Array[String]) -> void:
 				model = _petitioner_model(extra_models[(slot * 7 + fi) % extra_models.size()])
 			var cv2 := _spawn(model, pos, Vector3(pos.x * 0.4, 0, PETITIONER_POS.z))
 			_hair(cv2, slot * 5 + 1)
+			_pose(cv2, CROWD_POSES[slot % CROWD_POSES.size()])
 			if faction == "army":
 				cv2.set_team_colors(_primary, _secondary)
 			elif dye != Color(1, 1, 1):
 				_dye(cv2, dye)
 			crowd.append({"node": cv2, "faction": faction, "home": pos})
 			slot += 1
+
+## How many people bring this petition: "Two Farmers..." -> 2; a guild or
+## a village sends two; one otherwise.
+static func petitioner_count(who: String) -> int:
+	var w: String = who.to_lower()
+	if w.begins_with("three "):
+		return 3
+	if w.begins_with("two ") or w.begins_with("both "):
+		return 2
+	for k: String in ["villagers", "guild", "merchants", "farmers", "brothers", "sisters"]:
+		if w.contains(k):
+			return 2
+	return 1
+
+## Companions stand a pace back on either side; a named prop sits by the
+## petitioner's feet.
+func _add_companions(hearing: Dictionary, model: String) -> void:
+	var who: String = UiStyle.s(hearing, "petitioner")
+	var n: int = petitioner_count(who)
+	var spots: Array[Vector3] = [Vector3(0.85, 0, -0.35), Vector3(-0.85, 0, -0.35)]
+	for i: int in mini(n - 1, spots.size()):
+		var m: String = model if model != "mrpg_knight" else "mrpg_man_at_arms"
+		if CIVILIAN.has(m) and i == 1:
+			m = "mrpg_peasant_f" if m == "mrpg_peasant" else "mrpg_peasant"
+		var pos: Vector3 = PETITIONER_POS + spots[i]
+		var c := _spawn(m, pos, THRONE)
+		if CIVILIAN.has(m):
+			_dye(c, [Color(0.78, 0.7, 0.56), Color(0.6, 0.64, 0.5)][i] as Color)
+		_hair(c, i * 3 + 2)
+		_pose(c, 1 if i == 0 else 4)
+		_extras.append(c)
+	var text: String = (who + " " + UiStyle.s(hearing, "title")).to_lower()
+	for k: String in PETITION_PROPS:
+		if text.contains(k):
+			var path: String = str(PETITION_PROPS[k])
+			var ab: AABB = _bounds(path)
+			var sc: float = 0.55 / maxf(ab.size.y, 0.01)
+			var prop: Node3D = _place(path, PETITIONER_POS + Vector3(-0.6, 0, 0.25), 0.4, ab.size * sc)
+			_extras.append(prop)
+			break
+
+func _pose(v: CharacterVisual, arms: int) -> void:
+	if v == null or not v.has_meta(&"head") or not CIVILIAN.has(String(v.model_id)):
+		return
+	var h: _BodyPose = v.get_meta(&"head") as _BodyPose
+	h.arms = arms
+
+## Lets the animation have the arms for a while (a wave, a walk).
+func _free_arms(v: CharacterVisual, secs: float) -> void:
+	if not is_instance_valid(v) or not v.has_meta(&"head"):
+		return
+	var h: _BodyPose = v.get_meta(&"head") as _BodyPose
+	var tw: Tween = create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(h, "arm_w", 0.0, 0.15)
+	if secs > 0.0:
+		tw.tween_interval(secs)
+		tw.tween_property(h, "arm_w", 1.0, 0.4)
+
+func _hold_arms(v: CharacterVisual) -> void:
+	if is_instance_valid(v) and v.has_meta(&"head"):
+		var h: _BodyPose = v.get_meta(&"head") as _BodyPose
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(h, "arm_w", 1.0, 0.4)
 
 func head_position(v: Node3D) -> Vector3:
 	if v == null or not is_instance_valid(v):
@@ -719,6 +824,7 @@ func step_forward(i: int, forward: bool) -> void:
 	var home: Vector3 = COUNCIL_SPOTS[i]
 	var dest: Vector3 = home + Vector3(-signf(home.x) * 0.55, 0, 0.7) if forward else home
 	v.play(&"walk")
+	_free_arms(v, 0.0)
 	face_toward(v, dest)
 	var tw: Tween = create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -733,6 +839,7 @@ func _arrive(v: CharacterVisual, forward: bool, home: Vector3) -> void:
 	if not is_instance_valid(v):
 		return
 	v.play(&"idle")
+	_hold_arms(v)
 	var target: Vector3 = Vector3(_cam_base.x, 0, _cam_base.z) if forward else Vector3(0, 0, home.z + 1.2)
 	var from: float = v.rotation.y
 	var to: float = from
@@ -742,7 +849,7 @@ func _arrive(v: CharacterVisual, forward: bool, home: Vector3) -> void:
 	var tw: Tween = create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(v, "rotation:y", to, 0.35).set_trans(Tween.TRANS_SINE)
-	var h: _HeadTurn = v.get_meta(&"head", null) as _HeadTurn
+	var h: _BodyPose = v.get_meta(&"head", null) as _BodyPose
 	if h != null:
 		tw.parallel().tween_property(h, "pitch", -0.28 if forward else 0.0, 0.4).set_trans(Tween.TRANS_SINE)
 
@@ -775,6 +882,7 @@ func _react_one(v: CharacterVisual, kind: String) -> void:
 	if kind == "cheer":
 		if randf() < 0.35:
 			v.play_once(&"cheer")
+			_free_arms(v, maxf(v.get_anim_length(&"cheer") - 0.4, 0.6))
 		if tw != null:
 			for _k: int in 2:
 				tw.tween_method(_set_head.bind(v, 0.0), 0.0, 0.32, 0.18).set_trans(Tween.TRANS_SINE)
@@ -796,7 +904,7 @@ func _react_one(v: CharacterVisual, kind: String) -> void:
 func _head_tween(v: CharacterVisual) -> Tween:
 	if not v.has_meta(&"head"):
 		return null
-	var h: _HeadTurn = v.get_meta(&"head") as _HeadTurn
+	var h: _BodyPose = v.get_meta(&"head") as _BodyPose
 	if h.busy != null and h.busy.is_valid():
 		h.busy.kill()
 	var tw: Tween = create_tween()
@@ -808,7 +916,7 @@ func _head_tween(v: CharacterVisual) -> Tween:
 ## shake or a glance); the bound argument holds the other angle.
 func _set_head(pitch: float, v: CharacterVisual, yaw: float) -> void:
 	if is_instance_valid(v) and v.has_meta(&"head"):
-		var h: _HeadTurn = v.get_meta(&"head") as _HeadTurn
+		var h: _BodyPose = v.get_meta(&"head") as _BodyPose
 		h.pitch = pitch
 		h.yaw = yaw
 
@@ -830,6 +938,9 @@ func play_duel(a_model: String, b_model: String, a_wins: bool) -> void:
 	_duelists.clear()
 	if petitioner != null:
 		petitioner.visible = false
+	for x: Node3D in _extras:
+		if is_instance_valid(x):
+			x.visible = false
 	var a := _spawn(_duel_model(a_model, true), Vector3(-2.2, 0, -5.6), Vector3(2, 0, -5.6))
 	var b := _spawn(_duel_model(b_model, false), Vector3(2.2, 0, -5.6), Vector3(-2, 0, -5.6))
 	a.set_team_colors(_primary, _secondary)
@@ -870,20 +981,61 @@ func play_duel(a_model: String, b_model: String, a_wins: bool) -> void:
 	tw.tween_interval(1.2)
 	tw.tween_callback(func() -> void: duel_finished.emit())
 
-## Adds a head turn on top of whatever the body is playing. Angles are in
-## skeleton space (+Z forward): pitch > 0 nods down, yaw turns the head.
-class _HeadTurn extends SkeletonModifier3D:
+## Layered on top of whatever the body is playing, in skeleton space (+X the
+## character's left, +Y up, +Z forward):
+## - a slow weight shift through the spine;
+## - an arm pose for bodies with no props (CharacterVisual relaxes armed
+##   bodies itself): hands hanging, clasped in front, on the hips, or behind
+##   the back, solved as two-bone IK from the shoulder. (Folded arms don't
+##   fit: these forearms are too short to cross this torso.)
+## - a head turn: pitch > 0 nods down, yaw turns the head.
+class _BodyPose extends SkeletonModifier3D:
+	const ARMS_NONE: int = 0
+	const ARMS_REST: int = 1
+	const ARMS_CLASPED: int = 2
+	const ARMS_AKIMBO: int = 3
+	const ARMS_BEHIND: int = 4
+	## Hand target from the shoulder, in rig units, for the LEFT arm (x is
+	## mirrored for the right), and the elbow's pole direction.
+	const HAND: Dictionary = {
+		1: [Vector3(0.07, -0.97, 0.08), Vector3(0.3, 0.0, -1.0)],
+		2: [Vector3(-0.44, -0.8, 0.42), Vector3(0.7, -0.2, -0.5)],
+		3: [Vector3(-0.12, -0.72, 0.1), Vector3(1.0, 0.1, -0.35)],
+		4: [Vector3(-0.4, -0.82, -0.42), Vector3(0.6, 0.0, -0.2)],
+	}
 	var pitch: float = 0.0
 	var yaw: float = 0.0
+	var arms: int = ARMS_NONE
+	var arm_w: float = 1.0
+	var sway: float = 0.0
+	var phase: float = 0.0
 	var busy: Tween
+	var _t: float = 0.0
 	var _head: int = -2
+	var _spine: int = -1
+	var _left: PackedInt32Array = []
+	var _right: PackedInt32Array = []
 
-	func _process_modification_with_delta(_delta: float) -> void:
+	func _process_modification_with_delta(delta: float) -> void:
 		var sk: Skeleton3D = get_skeleton()
 		if sk == null:
 			return
 		if _head == -2:
 			_head = sk.find_bone("Head")
+			_spine = sk.find_bone("Spine")
+			_left = PackedInt32Array([sk.find_bone("LeftUpperArm"), sk.find_bone("LeftLowerArm"), sk.find_bone("LeftHand")])
+			_right = PackedInt32Array([sk.find_bone("RightUpperArm"), sk.find_bone("RightLowerArm"), sk.find_bone("RightHand")])
+		_t += delta
+		if _spine >= 0 and sway > 0.0:
+			# Weight shift: the torso rolls over one hip, then the other.
+			var a: float = sin(_t * 0.7 + phase) * sway
+			var sp: Transform3D = sk.get_bone_global_pose(_spine)
+			var b: Basis = Basis(Vector3.BACK, a) * Basis(Vector3.UP, a * 0.6) * sp.basis
+			sk.set_bone_global_pose(_spine, Transform3D(b, sp.origin))
+		if arms != ARMS_NONE and arm_w > 0.001 and _spine >= 0 and not _left.has(-1) and not _right.has(-1):
+			var frame: Basis = sk.get_bone_global_pose(_spine).basis.orthonormalized()
+			_arm(sk, _left, 1.0, frame)
+			_arm(sk, _right, -1.0, frame)
 		if _head < 0 or (absf(pitch) < 0.001 and absf(yaw) < 0.001):
 			return
 		var gp: Transform3D = sk.get_bone_global_pose(_head)
@@ -891,3 +1043,33 @@ class _HeadTurn extends SkeletonModifier3D:
 		var pg: Basis = sk.get_bone_global_pose(parent).basis if parent >= 0 else Basis()
 		var turned: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * gp.basis.orthonormalized()
 		sk.set_bone_pose_rotation(_head, (pg.orthonormalized().inverse() * turned).get_rotation_quaternion())
+
+	func _arm(sk: Skeleton3D, chain: PackedInt32Array, side: float, frame: Basis) -> void:
+		var spec: Array = HAND[arms]
+		var off: Vector3 = spec[0]
+		var pole_l: Vector3 = spec[1]
+		var mirror := Vector3(side, 1.0, 1.0)
+		var s: Vector3 = sk.get_bone_global_pose(chain[0]).origin
+		var e0: Vector3 = sk.get_bone_global_pose(chain[1]).origin
+		var h0: Vector3 = sk.get_bone_global_pose(chain[2]).origin
+		var la: float = (e0 - s).length()
+		var lb: float = (h0 - e0).length()
+		var target: Vector3 = s + frame * (off * mirror)
+		var to_t: Vector3 = target - s
+		var d: float = clampf(to_t.length(), absf(la - lb) + 0.01, la + lb - 0.01)
+		var u: Vector3 = to_t.normalized()
+		var pole: Vector3 = frame * (pole_l * mirror)
+		var perp: Vector3 = (pole - u * pole.dot(u)).normalized()
+		var cos_a: float = clampf((la * la + d * d - lb * lb) / (2.0 * la * d), -1.0, 1.0)
+		var elbow: Vector3 = s + (u * cos_a + perp * sqrt(1.0 - cos_a * cos_a)) * la
+		_aim(sk, chain[0], chain[1], elbow)
+		_aim(sk, chain[1], chain[2], s + u * d)
+
+	func _aim(sk: Skeleton3D, bone: int, child: int, target: Vector3) -> void:
+		var p: Transform3D = sk.get_bone_global_pose(bone)
+		var v: Vector3 = sk.get_bone_global_pose(child).origin - p.origin
+		var t: Vector3 = target - p.origin
+		if v.length() < 0.0001 or t.length() < 0.0001:
+			return
+		var q: Quaternion = Quaternion.IDENTITY.slerp(Quaternion(v.normalized(), t.normalized()), arm_w)
+		sk.set_bone_global_pose(bone, Transform3D(Basis(q) * p.basis, p.origin))
