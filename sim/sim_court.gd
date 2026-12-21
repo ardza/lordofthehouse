@@ -422,6 +422,8 @@ static func _plot_step(c: SimCampaign, id: String) -> void:
 			start_p = 0.5
 		if c.approval("nobles") < 25.0 and loyalty < 45.0:
 			start_p += 0.1
+		if SimArmies.king_away(c):
+			start_p *= 1.5
 		if start_p > 0.0 and c.chance(start_p):
 			var kind: String = "defect"
 			if (ch["land"] as Array).size() > 0 or String(ch.get("ambition_id", "")) == "wants_crown":

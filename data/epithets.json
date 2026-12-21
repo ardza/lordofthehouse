@@ -1076,6 +1076,87 @@
    "hint": "The realm cannot decide what to call you.",
    "baseline": 0.55,
    "when": []
+  },
+  {
+   "id": "landgiver",
+   "name": "Giver of Lands",
+   "category": "realm",
+   "flavor": "Every hill has a lord now, and every lord owes you.",
+   "effect_text": "Nobles +1 a month; vassals' loyalty +1 a month.",
+   "when": [
+    {
+     "stat": "fiefs_granted",
+     "gte": 4
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 1
+    },
+    "council_loyalty": 0.5
+   },
+   "hint": "Younger sons pray you notice them.",
+   "heir_name": "Child of the Giver"
+  },
+  {
+   "id": "landtaker",
+   "name": "the Ungrateful",
+   "category": "realm",
+   "flavor": "You give land with one hand and take it with the other.",
+   "effect_text": "Nobles -1 a month.",
+   "when": [
+    {
+     "stat": "revocations",
+     "gte": 2
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": -1
+    }
+   },
+   "hint": "Lords count their acres twice before they kneel.",
+   "heir_name": "Child of the Ungrateful"
+  },
+  {
+   "id": "wanderer",
+   "name": "the Wanderer",
+   "category": "realm",
+   "flavor": "Your throne is a saddle. The provinces know your face.",
+   "effect_text": "Commoners +1 a month; provinces you visit grow loyal faster.",
+   "when": [
+    {
+     "stat": "progress_months",
+     "gte": 4
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": 1
+    }
+   },
+   "hint": "Innkeepers swear you slept under their roof.",
+   "heir_name": "Child of the Wanderer"
+  },
+  {
+   "id": "rebel_breaker",
+   "name": "the Hammer of Rebels",
+   "category": "war",
+   "flavor": "Every lord who rose against you now sleeps in your dungeon.",
+   "effect_text": "Order +1 a month.",
+   "when": [
+    {
+     "stat": "rebellions_crushed",
+     "gte": 2
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "order": 1
+    }
+   },
+   "hint": "Vassals stand very straight when your name is said.",
+   "heir_name": "Child of the Hammer"
   }
  ],
  "npc": [

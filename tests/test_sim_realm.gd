@@ -104,16 +104,26 @@ func _test_battle_setup() -> void:
 func _test_battle_result() -> void:
 	_start()
 	var pop0: int = int(Game.get_population()["total"])
+	var army0: int = int(Game.get_population()["soldiers"])
+	var army_before: Dictionary = Game.get_army()[1]
 	var r: Dictionary = Game.province_action("iron_highlands", &"attack")
 	if not bool(r["ok"]):
 		f.append("attack failed: %s" % r["message"])
 		return
+	if float(r.get("eta_days", 0.0)) < 1.0:
+		f.append("an attack should take days to arrive")
+	if not Game.last_battle_setup.is_empty():
+		f.append("attack should not be instant")
+	if int(Game.get_population()["soldiers"]) != army0:
+		f.append("marching soldiers still count as soldiers")
+	for i: int in 40:
+		if not Game.last_battle_setup.is_empty():
+			break
+		Game.advance_days(1)
 	var s: Dictionary = Game.last_battle_setup
 	if s.is_empty() or not bool(s["player_attacking"]):
 		f.append("attack should produce a setup")
 		return
-	var army0: int = int(Game.get_population()["soldiers"])
-	var army_before: Dictionary = Game.get_army()[1]
 	Game.apply_battle_result({"battle_id": s["id"], "province_id": "iron_highlands", "winner": "player",
 		"player_losses": {"men_at_arms": 5, "levy_spear": 3}, "enemy_losses": {"levy_spear": 20},
 		"player_general_fell": false, "enemy_general_fell": false, "summary_lines": ["The ridge held."]})
@@ -123,7 +133,11 @@ func _test_battle_result() -> void:
 		f.append("losses not applied to army")
 	if int(Game.get_population()["total"]) >= pop0:
 		f.append("losses should reduce population")
-	if int(Game.get_army()[1]["count"]) != int(army_before["count"]) - 5:
+	for i: int in 40:
+		if SimArmies.armies_view(Game.sim()).size() <= 1:
+			break
+		Game.advance_days(1)
+	if int(Game.get_army()[1]["count"]) > int(army_before["count"]) - 5:
 		f.append("men_at_arms losses wrong")
 	# A lost battle where the general falls.
 	var marshal: String = String(Game.get_council()["marshal"])

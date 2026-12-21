@@ -74,6 +74,9 @@ static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, 
 	_make_provinces(c, b)
 	_make_rival(c)
 	SimIntel.init(c)
+	SimLand.st(c)
+	SimRoads.init(c)
+	SimArmies.st(c)
 	# Keep at the origin.
 	(s["buildings"] as Array).append({"uid": 1, "def_id": "keep", "pos": [0.0, 0.0, 0.0], "rot_y": 0.0})
 	s["next_uid"] = 2

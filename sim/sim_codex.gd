@@ -63,6 +63,7 @@ static func build(c: SimCampaign) -> Dictionary:
 		for cid: String in _members(c, hid):
 			if SimIntel.person_visible(c, cid):
 				people.append(_person(c, cid))
+	houses.append_array(SimLand.codex_houses(c))
 	var provinces: Array[Dictionary] = []
 	for pid: String in c.province_ids():
 		var v: Dictionary = SimRealm.view(c, pid)
@@ -109,7 +110,7 @@ static func _house(c: SimCampaign, hid: String) -> Dictionary:
 		sigil = {"emblem": String(sg["emblem"]), "primary": Color(String(sg["primary"])), "secondary": Color(String(sg["secondary"]))}
 		active = true
 		provinces = c.player_absorbed()
-		strength = "%d soldiers under arms." % c.soldiers()
+		strength = "%d soldiers under arms." % c.all_soldiers()
 		lore = ["Your house. Its story is still being written."]
 	else:
 		sigil = {"emblem": String(hd.get("sigil", "crown")), "primary": Color(String(cols.get("primary", "#666666"))),
