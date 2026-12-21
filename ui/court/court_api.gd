@@ -104,8 +104,10 @@ static func hearing(letter_id: String) -> Dictionary:
 			"portrait": UiStyle.s(ch, "portrait"), "line": clean_advice(UiStyle.s(wd, "advice"), verdicts), "backs": int(wd.get("backs_verdict", -1)),
 			"motive": UiStyle.s(wd, "motive_text")})
 	h["council"] = council
-	h["crowd"] = crowd_entries(UiStyle.dict(h, "crowd"), UiStyle.dict(h, "crowd_wants"), verdicts.size(),
-		verdict_factions(UiStyle.s(h, "petition_id"), verdicts.size()))
+	if not (h.get("crowd") is Array):
+		# Older sims sent a {faction: lean} summary; newer ones send ready rows.
+		h["crowd"] = crowd_entries(UiStyle.dict(h, "crowd"), UiStyle.dict(h, "crowd_wants"), verdicts.size(),
+			verdict_factions(UiStyle.s(h, "petition_id"), verdicts.size(), verdicts))
 	var gambits: Array = []
 	for g: Variant in UiStyle.arr(h, "gambits"):
 		var gd: Dictionary = (g as Dictionary).duplicate()
@@ -137,7 +139,13 @@ static func clean_advice(line: String, verdicts: Array) -> String:
 
 ## Each verdict's faction effects from the petition data: [{faction: delta}]
 ## (empty when the data can't be found).
-static func verdict_factions(petition_id: String, n: int) -> Array:
+static func verdict_factions(petition_id: String, n: int, sim_verdicts: Array = []) -> Array:
+	# Prefer the sim's own per-verdict faction map when it supplies one.
+	if sim_verdicts.size() == n and n > 0 and (sim_verdicts[0] as Dictionary).has("factions"):
+		var own: Array = []
+		for sv: Variant in sim_verdicts:
+			own.append(UiStyle.dict(sv as Dictionary, "factions"))
+		return own
 	var out: Array = []
 	var vs: Array = UiStyle.arr(Data.get_def("petitions", petition_id), "verdicts") if petition_id != "" else []
 	if vs.size() != n:

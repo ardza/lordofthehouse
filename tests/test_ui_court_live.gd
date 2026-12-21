@@ -132,7 +132,9 @@ func _hear(id: String) -> void:
 	if str(hall.call("phase_name")) != "speak":
 		f.append("hall should open on the petitioner (got %s)" % hall.call("phase_name"))
 	var h: Dictionary = Game.get_hearing(id)
-	if not _all_text(hall).contains(String((h["petitioner"] as Dictionary)["name"])):
+	var pet: Variant = h["petitioner"]
+	var pet_name: String = String((pet as Dictionary)["name"]) if pet is Dictionary else str(pet)
+	if not _all_text(hall).contains(pet_name):
 		f.append("hall: the petitioner's name should be shown")
 	await _to_decide(hall, not (h["whispers"] as Array).is_empty())
 	if str(hall.call("phase_name")) != "decide":
