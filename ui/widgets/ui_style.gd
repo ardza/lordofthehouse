@@ -29,6 +29,21 @@ const FONT_HEAD: Font = preload("res://assets/fonts/Cinzel_700Bold.ttf")
 const SIZE_BODY: int = 30
 const SIZE_SMALL: int = 28
 
+static var _italic: FontVariation = null
+
+## Slanted body font (the font family has no italic file).
+static func italic() -> Font:
+	if _italic == null:
+		_italic = FontVariation.new()
+		_italic.base_font = FONT_BODY
+		_italic.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.22, 1), Vector2.ZERO)
+	return _italic
+
+static func italic_label(text: String, color: Color = INK_DIM, font_size: int = SIZE_BODY) -> Label:
+	var l := para(text, color, font_size)
+	l.add_theme_font_override(&"font", italic())
+	return l
+
 ## A Label. variation: "", "HeadingXL", "Heading", "SubHeading", "Caption".
 static func label(text: String, variation: StringName = &"", color: Color = Color(0, 0, 0, 0), font_size: int = 0) -> Label:
 	var l := Label.new()

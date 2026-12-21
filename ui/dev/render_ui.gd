@@ -142,6 +142,26 @@ func _shot(s: String) -> void:
 					_ov().call("open", &"province", {"province_id": pid})
 				"army":
 					_ov().call("open", &"army")
+				"codex_houses":
+					var rv: Dictionary = root.get_node("Game").call("get_rival")
+					_ov().call("open", &"codex", {"house_id": str(rv.get("id", ""))})
+				"codex_person", "codex_rival_person":
+					var want_rival: bool = s == "codex_rival_person"
+					var pick: String = ""
+					var best: int = -1
+					for ch: Variant in root.get_node("Game").call("get_characters", "all"):
+						var cd: Dictionary = ch
+						if (str(cd.get("side", "")) == "rival") != want_rival:
+							continue
+						var score: int = (cd.get("friends", []) as Array).size() + (cd.get("rivals", []) as Array).size() + (2 if bool(cd.get("secret_known", false)) else 0)
+						if score > best:
+							best = score
+							pick = str(cd.get("id", ""))
+					_ov().call("open", &"codex", {"person_id": pick})
+				"codex_provinces":
+					_ov().call("open", &"codex", {"tab": "provinces"})
+				"codex_legends":
+					_ov().call("open", &"codex", {"tab": "legends"})
 				"crisis":
 					_ov().call("open", &"crisis")
 				"victory":

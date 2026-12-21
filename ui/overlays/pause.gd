@@ -1,5 +1,5 @@
 extends OverlayBase
-## Pause menu: Resume, Save, Load, Settings, Tutorial tips, Quit to menu.
+## Pause menu: Resume, Save, Load, Royal Codex, Settings, Tutorial tips, Quit to menu.
 
 var _buttons: Array[Control] = []
 var _tips: Button
@@ -18,6 +18,7 @@ func build() -> void:
 	_add("Resume", close)
 	_add("Save Game", _open.bind(&"save_load", {"mode": "save"}))
 	_add("Load Game", _open.bind(&"save_load", {"mode": "load"}))
+	_add("Royal Codex", _open.bind(&"codex", {}))
 	_add("Settings", _open.bind(&"settings", {}))
 	_tips = _add("", _toggle_tips)
 	_refresh_tips()

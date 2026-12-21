@@ -16,6 +16,7 @@ extends Node
 ## Extra keys (used internally, usable by anyone):
 ##   Overlays.open(&"confirm", {"text", "on_confirm": Callable, "confirm_label", "danger"})
 ##   Overlays.open(&"picker", {"title", "options": [{label, hint, value, disabled}], "on_pick": Callable(value)})
+##   Overlays.open(&"codex", {"tab", "house_id", "person_id", "province_id"})  # Royal Codex
 ##   Overlays.open(&"army")      # War Council: field general, raise / dismiss troops
 ##   Overlays.open(&"crisis")    # opening crisis card (Game.get_crisis()); campaign start opens it
 ##   Overlays.open(&"victory")   # shown automatically once Game.is_victory() turns true

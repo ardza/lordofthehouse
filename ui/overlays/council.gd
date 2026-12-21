@@ -57,7 +57,7 @@ func build() -> void:
 	body.add_child(_result_panel)
 	_result = UiStyle.vbox(8)
 	_result_panel.add_child(_result)
-	set_footer([[&"dpad", "Choose"], [&"cross", "Select"], [&"l1+r1", "Tabs"], [&"triangle", "War Council"], [&"circle", "Back"]])
+	set_footer([[&"dpad", "Choose"], [&"cross", "Select"], [&"l1+r1", "Tabs"], [&"square", "Codex"], [&"triangle", "War Council"], [&"circle", "Back"]])
 	_rebuild()
 
 func default_focus() -> Control:
@@ -72,6 +72,15 @@ func on_tab(dir: int) -> bool:
 	AudioDirector.ui(&"page")
 	_rebuild()
 	focus_default()
+	return true
+
+## Square: open the Royal Codex on whoever is selected.
+func on_square() -> bool:
+	AudioDirector.ui(&"confirm")
+	var a: Dictionary = {}
+	if _selected != "" and not _selected.begins_with("seat:") and not _selected.begins_with("faction:"):
+		a = {"person_id": _selected}
+	Overlays.open(&"codex", a)
 	return true
 
 func on_triangle() -> bool:
