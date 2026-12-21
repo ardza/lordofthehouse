@@ -20,11 +20,11 @@ const TIME_CAP: float = 480.0
 const CELL: float = 3.0
 const INTRO_TIME: float = 9.0
 ## Pacing (tuned so 40-120 a side fight for roughly 3-5 minutes at 1x).
-const SWING_MIN: float = 1.7
-const SWING_MAX: float = 2.9
-const ROUT_AT: float = 16.0
+const SWING_MIN: float = 1.9
+const SWING_MAX: float = 3.1
+const ROUT_AT: float = 13.0
 const DMG_MUL: float = 1.1
-const LOSS_MORALE: float = 46.0
+const LOSS_MORALE: float = 40.0
 ## Bodies that stay on the field; older ones sink into the mud.
 const MAX_CORPSES: int = 150
 
@@ -231,7 +231,7 @@ func _build_army(side: int) -> void:
 			var r: BattleRegiment = _new_regiment(side, tid, troop, role, model, c, ai, skill)
 			r.display_name = String(troop.get("name", tid.capitalize()))
 	# The General himself, with a bigger banner.
-	var gtroop: Dictionary = {"id": "general", "role": "general", "hp": 340.0, "attack": 20.0, "defense": 18.0,
+	var gtroop: Dictionary = {"id": "general", "role": "general", "hp": 420.0, "attack": 20.0, "defense": 20.0,
 		"speed": 1.8, "morale": 100.0, "formations": ["line"], "name": "General"}
 	var gen_model: StringName = BattleLook.resolve_model(String(models.get("general", "mrpg_general")), "general", "general", side)
 	var gr: BattleRegiment = _new_regiment(side, "general", gtroop, "general", gen_model, 1, ai, skill)
@@ -741,10 +741,17 @@ func _update_regiment(r: BattleRegiment, dt: float) -> void:
 			_on_first_contact(r, foe)
 	else:
 		r.contact_t = 0.0
-	# Live targets: chase what we were sent at.
-	if r.order_target != null and r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE, BattleRegiment.Order.REINFORCE]:
-		if r.order_target.present_count() > 0:
-			r.goal = r.order_target.c_step
+	# Live targets: chase what we were sent at. Formed enemies are met front
+	# to front at the part of their line ahead of us (lines, not a scrum);
+	# only routers are run through.
+	if r.order_target != null and r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE,
+			BattleRegiment.Order.REINFORCE, BattleRegiment.Order.ADVANCE]:
+		var ot: BattleRegiment = r.order_target
+		if ot.present_count() > 0:
+			if r.order == BattleRegiment.Order.PURSUE or ot.status == BattleRegiment.Status.ROUTING:
+				r.goal = ot.c_step
+			elif r.order != BattleRegiment.Order.ADVANCE or r.stop_dist <= 0.0:
+				r.goal = front_point(r, ot, 1.6)
 	var target_p: Vector3 = r.waypoints[0] if not r.waypoints.is_empty() else r.goal
 	var to: Vector3 = BattleGeneralAI._flat(target_p - r.anchor)
 	var dist: float = to.length()
@@ -761,9 +768,9 @@ func _update_regiment(r: BattleRegiment, dt: float) -> void:
 				gap += BattleGeneralAI._flat(s.target.pos - s.pos).length()
 				gn += 1
 		gap /= float(maxi(1, gn))
-		if gap > 1.7:
-			var fdir: Vector3 = BattleGeneralAI._flat(foe.c_step - r.anchor)
-			if fdir.length() > 0.5:
+		if gap > 1.9:
+			var fdir: Vector3 = BattleGeneralAI._flat(front_point(r, foe, 1.2) - r.anchor)
+			if fdir.length() > 0.3:
 				r.anchor += fdir.normalized() * minf(0.6 * dt, fdir.length())
 	elif not halted and dist > 0.6:
 		var walk: float = BattleSoldier.walk_of(r.troop)
@@ -784,6 +791,23 @@ func _update_regiment(r: BattleRegiment, dt: float) -> void:
 	r.anchor.x = clampf(r.anchor.x, -BattleTerrain.HALF + 4.0, BattleTerrain.HALF - 4.0)
 	r.anchor.z = clampf(r.anchor.z, -BattleTerrain.HALF + 4.0, BattleTerrain.HALF - 4.0)
 	r.anchor.y = terrain.height_at(r.anchor.x, r.anchor.z)
+
+## Where our front rank should stand to meet `ot`: just off its front, at
+## the stretch of its line that lies ahead of us.
+func front_point(r: BattleRegiment, ot: BattleRegiment, gap: float) -> Vector3:
+	var cdir: Vector3 = BattleGeneralAI._flat(ot.c_step - r.anchor)
+	if cdir.length() < 0.5:
+		return r.anchor
+	cdir = cdir.normalized()
+	# Frontal approach: keep our place along the battle line. Flank and rear
+	# attacks go straight for the body of the enemy.
+	var fwd: Vector3 = ais[r.side].fwd()
+	if cdir.dot(fwd) < 0.6:
+		return ot.c_step - cdir * (ot.d_step * 0.5 + gap)
+	var side_v: Vector3 = fwd.cross(Vector3.UP)
+	var lim: float = ot.w_step * 0.5 + r.w_step * 0.5 + 1.0
+	var lat: float = clampf((r.anchor - ot.c_step).dot(side_v), -lim, lim)
+	return ot.c_step + side_v * lat - fwd * (ot.d_step * 0.5 + gap)
 
 func _on_first_contact(r: BattleRegiment, foe: BattleRegiment) -> void:
 	var p: Vector3 = r.centroid().lerp(foe.centroid(), 0.5)
@@ -841,7 +865,7 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 		if r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE, BattleRegiment.Order.REINFORCE] or r.engaged:
 			radius = 4.5
 		if s.is_general:
-			radius = 3.2
+			radius = 2.4
 		if not melee_ok:
 			radius = 1.9
 		var e: BattleSoldier = _nearest_enemy(s.pos, radius, s.side)

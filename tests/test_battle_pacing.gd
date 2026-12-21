@@ -4,14 +4,17 @@ extends RefCounted
 ## so doctrine variety doesn't make this flaky), and carry the §6 result plus
 ## player_fled / enemy_fled.
 
-const SIZES: Array[String] = ["small", "medium", "large"]
+## [size, seed, player doctrine, enemy doctrine]
+const CASES: Array = [["small", 4242, "tactician", "flanker"], ["medium", 4242, "ridge_holder", "brawler"],
+	["large", 913, "flanker", "tactician"]]
 const MIN_T: float = 150.0
 const MAX_T: float = 360.0
 
 func run(tree: SceneTree) -> Array[String]:
 	var f: Array[String] = []
-	for size: String in SIZES:
-		var setup: Dictionary = BattleDevData.sized_setup(size)
+	for c: Array in CASES:
+		var size: String = String(c[0])
+		var setup: Dictionary = BattleDevData.sized_setup(size, int(c[1]), String(c[2]), String(c[3]))
 		var b: BattleField = (load("res://scenes/battle/battle.tscn") as PackedScene).instantiate() as BattleField
 		b.visuals = false
 		b.setup = setup
@@ -25,7 +28,7 @@ func run(tree: SceneTree) -> Array[String]:
 			if String(e["kind"]) == "clash":
 				clash = float(e["time"])
 				break
-		print("    pacing %-6s %3d v %3d -> %s at %3ds (lines met %3ds), sim %d ms" % [size, b._start_counts[0], b._start_counts[1],
+		print("    pacing %-6s %-12s v %-12s %3d v %3d -> %s at %3ds (lines met %3ds), sim %d ms" % [size, c[2], c[3], b._start_counts[0], b._start_counts[1],
 			r.get("winner", "?"), int(b.time), int(clash), ms])
 		if b.phase != BattleField.Phase.ENDED:
 			f.append("%s: did not end" % size)

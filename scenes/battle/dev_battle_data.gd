@@ -78,8 +78,8 @@ static func test_setup(player_doctrine: String = "ridge_holder", enemy_doctrine:
 
 ## Seeded setups of three sizes (per side ~40 / ~80 / ~120) for pacing and
 ## performance measurements (tests/test_battle_pacing.gd, dev_perf.gd).
-static func sized_setup(size: String, seed_value: int = 4242) -> Dictionary:
-	var s: Dictionary = test_setup("ridge_holder", "brawler", seed_value)
+static func sized_setup(size: String, seed_value: int = 4242, p_doc: String = "ridge_holder", e_doc: String = "brawler") -> Dictionary:
+	var s: Dictionary = test_setup(p_doc, e_doc, seed_value)
 	var k: float = {"small": 0.67, "medium": 1.34, "large": 2.0}.get(size, 1.0)
 	for side: String in ["player", "enemy"]:
 		var army: Array = (s[side] as Dictionary)["army"] as Array
