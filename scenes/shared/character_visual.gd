@@ -421,6 +421,14 @@ func _setup_props(props: Array) -> void:
 	_rig = rig
 	rig.spine = _skeleton.find_bone("Spine")
 	rig.setup_legs(_skeleton)
+	# Skeleton units per metre: undo the model scale and any armature scale.
+	var sk_scale: float = 1.0
+	var n: Node = _skeleton
+	while n != null and n != self:
+		if n is Node3D:
+			sk_scale *= (n as Node3D).scale.x
+		n = n.get_parent()
+	rig.metre = 1.0 / maxf(sk_scale, 0.0001)
 	rig.ik_chain = PackedInt32Array([_skeleton.find_bone("LeftUpperArm"),
 		_skeleton.find_bone("LeftLowerArm"), _skeleton.find_bone("LeftHand")])
 	rig.ik_chain_r = PackedInt32Array([_skeleton.find_bone("RightUpperArm"),
@@ -450,6 +458,7 @@ func _process(delta: float) -> void:
 	if _rig != null:
 		_rig.stance_weight = _w_stance
 		_rig.plant_weight = _w_plant
+		_update_action(k)
 		var want: float = 0.0 if (_dead or _current in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
 		_rig.ik_weight = move_toward(_rig.ik_weight, want, k)
 		if _has_shield:
@@ -540,7 +549,29 @@ class _HandRig extends SkeletonModifier3D:
 	var _legs: Array[PackedInt32Array] = []
 	var _ankle_y: Array[float] = []
 	var _hip_h: float = 1.0
-	const MIN_KNEE: float = 0.32
+	var _hips_rest_y: float = 1.0
+	var _foot_rest: Array[Basis] = []
+	const MIN_KNEE: float = 0.245
+	## Skeleton units per metre (the model is scaled down to human size).
+	var metre: float = 1.0
+	var stance_kind: StringName = &"guard"
+	var action: float = 0.0
+	## Authored stances in metres / degrees, character frame (+Z fwd, +X left =
+	## lead side). Feet are ankle positions relative to the stance centre.
+	const STANCES: Dictionary = {
+		&"guard": {"lead": Vector3(0.1, 0, 0.36), "rear": Vector3(-0.2, 0, -0.3),
+			"lead_yaw": 10.0, "rear_yaw": -38.0, "drop": 0.075, "pelvis": Vector3(0, 0, 0.0),
+			"hip_yaw": -22.0, "lean": 4.0, "counter": 0.6},
+		&"lunge": {"lead": Vector3(0.12, 0, 0.48), "rear": Vector3(-0.2, 0, -0.41),
+			"lead_yaw": 5.0, "rear_yaw": -40.0, "drop": 0.16, "pelvis": Vector3(0, 0, 0.17),
+			"hip_yaw": -12.0, "lean": 20.0, "counter": 0.3, "heel_lift": 0.04, "heel_deg": 14.0},
+		&"swing": {"lead": Vector3(0.12, 0, 0.5), "rear": Vector3(-0.2, 0, -0.26),
+			"lead_yaw": 8.0, "rear_yaw": -35.0, "drop": 0.12, "pelvis": Vector3(0, 0, 0.04),
+			"hip_yaw": 14.0, "lean": 12.0, "counter": 0.25, "heel_lift": 0.02, "heel_deg": 8.0},
+		&"bash": {"lead": Vector3(0.12, 0, 0.44), "rear": Vector3(-0.2, 0, -0.4),
+			"lead_yaw": 5.0, "rear_yaw": -40.0, "drop": 0.13, "pelvis": Vector3(0, 0, 0.14),
+			"hip_yaw": -30.0, "lean": 12.0, "counter": 0.2, "heel_lift": 0.04, "heel_deg": 14.0},
+	}
 	var _bones: PackedInt32Array = PackedInt32Array()
 	var _rots: Array[Quaternion] = []
 
@@ -579,7 +610,9 @@ class _HandRig extends SkeletonModifier3D:
 				return
 			_legs.append(c)
 			_ankle_y.append(sk.get_bone_global_rest(c[2]).origin.y)
+			_foot_rest.append(sk.get_bone_global_rest(c[2]).basis.orthonormalized())
 		_hip_h = maxf(sk.get_bone_global_rest(_hips).origin.y, 0.01)
+		_hips_rest_y = _hip_h
 
 	func _process_modification_with_delta(_delta: float) -> void:
 		var sk: Skeleton3D = get_skeleton()
@@ -610,9 +643,20 @@ class _HandRig extends SkeletonModifier3D:
 		if guard_weight > 0.001 and ik_chain.size() == 3 and ik_chain_r.size() == 3 and spine >= 0:
 			_guard(sk)
 
-	## Fighting stance and foot planting. The pelvis drops (knees bend) and the
-	## feet spread a little in combat stances; feet near the ground are pinned
-	## at their rest ankle height with level soles so heels stay down.
+	## Fighting stance and foot planting.
+	##
+	## The KayKit source clips keep the feet side by side and tip the whole body
+	## forward from the ankles. In combat the leg pass replaces that with an
+	## authored stance in the character's own frame (skeleton space: +Z forward,
+	## +X the character's left, which leads for these right-handed fighters):
+	##   guard  - staggered feet, both knees bent, pelvis centred, torso upright;
+	##   lunge  - (thrust) lead foot steps far forward, deep front knee, long
+	##            rear leg, pelvis drops and travels, lean only from the hip;
+	##   swing  - step in with the lead foot, hips rotate into the blow;
+	##   bash   - short driving step, shoulder behind the shield.
+	## `action` (0..1) is the clip's wind-up -> impact -> recover envelope.
+	## The source tilt of hips and spine is removed so lean comes from the hip.
+	## Out of combat (stance_weight 0) feet are only planted flat near the floor.
 	func _plant_legs(sk: Skeleton3D) -> void:
 		var ankles: Array[Vector3] = []
 		var feet: Array[Basis] = []
@@ -622,23 +666,61 @@ class _HandRig extends SkeletonModifier3D:
 			ankles.append(f.origin)
 			feet.append(f.basis.orthonormalized())
 			toes.append(sk.get_bone_global_pose(c[3]).origin)
+		var sw: float = stance_weight
+		var act: float = action * sw
+		var u: float = metre
+		var pose: Dictionary = STANCES.get(stance_kind, STANCES[&"guard"]) as Dictionary
+		var guard: Dictionary = STANCES[&"guard"] as Dictionary
+		# Anchor: midpoint of the animated feet on the floor.
+		var centre: Vector3 = (ankles[0] + ankles[1]) * 0.5
+		centre.y = 0.0
+		var targets: Array[Vector3] = []
+		var yaws: Array[float] = []
+		for i: int in 2:
+			var key: String = "lead" if i == 0 else "rear"
+			var g: Vector3 = guard[key] as Vector3
+			var a: Vector3 = pose[key] as Vector3
+			var local: Vector3 = g.lerp(a, action) * u
+			var t: Vector3 = centre + local
+			t.y = _ankle_y[i] + (float(pose.get("heel_lift", 0.0)) * u * action if i == 1 else 0.0)
+			targets.append(t)
+			yaws.append(deg_to_rad(lerpf(float(guard[key + "_yaw"]), float(pose[key + "_yaw"]), action)))
+		# Pelvis: level it (drop the source's forward tilt), centre it over the
+		# stance, lower it, and turn it (lead hip forward in guard, into the blow
+		# on a swing).
 		var hp: Transform3D = sk.get_bone_global_pose(_hips)
-		var drop: float = stance_weight * 0.07 * _hip_h
-		var widen: float = stance_weight * 0.035 * _hip_h
-		var lat: Vector3 = (ankles[0] - ankles[1])
-		lat.y = 0.0
-		lat = lat.normalized() if lat.length() > 0.0001 else Vector3.RIGHT
-		hp.origin.y -= drop
+		var hb: Basis = hp.basis.orthonormalized()
+		var level_h := Basis(Quaternion(hb.y, Vector3.UP))
+		var drop: float = lerpf(float(guard["drop"]), float(pose["drop"]), action) * u
+		var shift: Vector3 = (guard["pelvis"] as Vector3).lerp(pose["pelvis"] as Vector3, action) * u
+		var hip_yaw: float = deg_to_rad(lerpf(float(guard["hip_yaw"]), float(pose["hip_yaw"]), action))
+		var mid_feet: Vector3 = (targets[0] + targets[1]) * 0.5
+		var want_origin := Vector3(mid_feet.x + shift.x, _hips_rest_y - drop, mid_feet.z + shift.z)
+		var want_basis: Basis = Basis(Vector3.UP, hip_yaw) * level_h * hb
+		hp = Transform3D(hb.slerp(want_basis.orthonormalized(), sw), hp.origin.lerp(want_origin, sw))
 		sk.set_bone_global_pose(_hips, hp)
+		# Torso: upright plus an authored hip-hinge lean, and a counter-turn so
+		# the chest stays more square to the enemy than the hips.
+		if spine >= 0:
+			var sp: Transform3D = sk.get_bone_global_pose(spine)
+			var sb: Basis = sp.basis.orthonormalized()
+			var lean: float = deg_to_rad(lerpf(float(guard["lean"]), float(pose["lean"]), action))
+			var fwd_h := Vector3(sb.z.x, 0.0, sb.z.z)
+			fwd_h = fwd_h.normalized() if fwd_h.length() > 0.001 else Vector3.BACK
+			var side: Vector3 = Vector3.UP.cross(fwd_h).normalized()
+			var want_up: Vector3 = Vector3.UP.rotated(side, lean)
+			var counter: float = -hip_yaw * float(pose.get("counter", 0.6))
+			var want_s: Basis = Basis(Vector3.UP, counter) * Basis(Quaternion(sb.y, want_up)) * sb
+			sk.set_bone_global_pose(spine, Transform3D(sb.slerp(want_s.orthonormalized(), sw), sp.origin))
 		for i: int in 2:
 			var c: PackedInt32Array = _legs[i]
-			var target: Vector3 = ankles[i] + lat * (widen if i == 0 else -widen)
-			var lift: float = target.y - _ankle_y[i]
-			# Full plant within 6% of hip height of the floor, fading out by 14%.
+			var anim_t: Vector3 = ankles[i]
+			var lift: float = anim_t.y - _ankle_y[i]
+			# Out of combat: full plant within 6% of hip height of the floor.
 			var plant: float = plant_weight * clampf(1.0 - (lift - 0.06 * _hip_h) / (0.08 * _hip_h), 0.0, 1.0)
-			target.y = lerpf(target.y, _ankle_y[i], plant)
-			# Never lock the knee: keep >= MIN_KNEE of flexion by sliding an
-			# over-reaching foot along the floor toward the hip.
+			anim_t.y = lerpf(anim_t.y, _ankle_y[i], plant)
+			var target: Vector3 = anim_t.lerp(targets[i], sw)
+			# Never lock the knee: keep >= MIN_KNEE by sliding the foot toward the hip.
 			var hip: Vector3 = sk.get_bone_global_pose(c[0]).origin
 			var la: float = hip.distance_to(sk.get_bone_global_pose(c[1]).origin)
 			var lb: float = sk.get_bone_global_pose(c[1]).origin.distance_to(sk.get_bone_global_pose(c[2]).origin)
@@ -650,13 +732,21 @@ class _HandRig extends SkeletonModifier3D:
 				var hl: float = sqrt(maxf(max_d * max_d - dy * dy, 0.0))
 				if h.length() > 0.0001:
 					target = hip + h.normalized() * hl + Vector3(0, dy, 0)
+			# Sole: the animated foot levelled, or the authored foot (rest
+			# orientation turned by its stance yaw, rear heel lifted in a lunge).
 			var d: Vector3 = (toes[i] - ankles[i]).normalized()
 			var flat := Vector3(d.x, 0.0, d.z)
 			var basis: Basis = feet[i]
 			if flat.length() > 0.001:
-				var level := Quaternion(d, flat.normalized())
-				basis = Basis(Quaternion.IDENTITY.slerp(level, plant)) * feet[i]
-			var pole: Vector3 = flat.normalized() if flat.length() > 0.001 else Vector3.BACK
+				basis = Basis(Quaternion.IDENTITY.slerp(Quaternion(d, flat.normalized()), plant)) * feet[i]
+			var authored: Basis = Basis(Vector3.UP, yaws[i]) * _foot_rest[i]
+			if i == 1 and act > 0.0:
+				var lat_axis: Vector3 = (Basis(Vector3.UP, yaws[i]) * Vector3.RIGHT)
+				authored = Basis(lat_axis, deg_to_rad(float(pose.get("heel_deg", 0.0))) * action) * authored
+			basis = basis.slerp(authored, sw)
+			var toe_dir: Vector3 = basis * (_foot_rest[i].inverse() * Vector3.BACK)
+			var pole := Vector3(toe_dir.x, 0.0, toe_dir.z)
+			pole = pole.normalized() if pole.length() > 0.001 else Vector3.BACK
 			_solve(sk, PackedInt32Array([c[0], c[1], c[2]]), target, basis, 1.0, pole)
 
 	## Shield guard: left forearm brought across the front of the chest (the
@@ -868,6 +958,36 @@ func freeze_pose(logical: StringName, t: float) -> void:
 	var len: float = _player.get_animation(real).length
 	_player.seek(clampf(get_attack_impact_time(logical) if t < 0.0 else t, 0.0, len), true)
 	_player.speed_scale = 0.0
+	if _rig != null:
+		_update_action(1.0)
+
+## Stance kind for the current clip and its wind-up -> impact -> recover
+## envelope (0 at guard, 1 fully committed), from the clip's normalised time.
+func _update_action(k: float) -> void:
+	var real: String = _real(_current)
+	var kind: StringName = &"guard"
+	if _current in [&"thrust", &"attack", &"attack_alt", &"attack_alt2", &"bash"]:
+		if real.contains("Stab"):
+			kind = &"lunge"
+		elif _current == &"bash" or real.contains("Block_Attack"):
+			kind = &"bash"
+		else:
+			kind = &"swing"
+	var want: float = 0.0
+	if kind != &"guard" and _player != null and _player.current_animation != "":
+		var length: float = maxf(_player.current_animation_length, 0.01)
+		var t: float = clampf(_player.current_animation_position / length, 0.0, 1.0)
+		# Clip-time impact (not divided by speed_scale, which is 0 when frozen).
+		var imp_s: float = float(IMPACT.get(real, length * 0.45))
+		var imp: float = clampf(imp_s / length, 0.15, 0.85)
+		var rec: float = imp + (1.0 - imp) * 0.35
+		want = smoothstep(0.0, imp, t) * (1.0 - smoothstep(rec, 1.0, t))
+	if kind != _rig.stance_kind:
+		if _rig.action < 0.05 or k >= 1.0:
+			_rig.stance_kind = kind
+		else:
+			want = 0.0   # ease out of the old action before switching kind
+	_rig.action = want if k >= 1.0 else move_toward(_rig.action, want, maxf(k * 1.5, 0.0))
 
 func is_dead() -> bool:
 	return _dead

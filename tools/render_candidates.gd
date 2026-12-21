@@ -3,7 +3,8 @@ extends SceneTree
 ##   MODE=lineup MODELS=mrpg_knight,mrpg_peasant OUT=/abs/out.png \
 ##     xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1600x900 -s res://tools/render_candidates.gd
-##   MODE=poses MODELS=mrpg_knight ANIMS=idle,walk,attack,block,hit,death OUT=...
+##   MODE=poses MODELS=mrpg_knight ANIMS=idle,walk,attack,thrust@0.2,block,death OUT=...
+##   (attack ids freeze at impact; "id@0.2" freezes at 20% of the clip)
 ## Optional: PRESET=menu|battle|city|realm, LABELS=0, SPACING=1.3
 
 const DEFAULT_ANIMS: String = "idle,walk,attack,block,hit,death"
@@ -61,7 +62,7 @@ func _run() -> void:
 			l.outline_size = 8
 			world.add_child(l)
 		if mode == "poses":
-			var logical: StringName = StringName(anims[i])
+			var logical: StringName = StringName(anims[i].get_slice("@", 0))
 			if _env("RAW", "0") == "1":
 				pass
 			elif CharacterVisual.LOOPING.has(logical):
@@ -81,11 +82,18 @@ func _run() -> void:
 		var vis: Array[Node] = world.find_children("*", "CharacterVisual", true, false)
 		for i: int in vis.size():
 			var cv: CharacterVisual = vis[i] as CharacterVisual
-			var logical: StringName = StringName(anims[i])
-			var frac: float = float(_env("FRAC_" + String(anims[i]).to_upper(), "0.45"))
-			if String(anims[i]).to_lower().contains("death"):
+			# "thrust@0.2" freezes at 20% of the clip; plain attack ids freeze
+			# at the impact frame, everything else at 45%.
+			var logical: StringName = StringName(anims[i].get_slice("@", 0))
+			var frac: float = 0.45
+			if CharacterVisual.LEVELLED.has(logical):
+				frac = -1.0
+			frac = float(_env("FRAC_" + String(logical).to_upper(), str(frac)))
+			if anims[i].contains("@"):
+				frac = float(anims[i].get_slice("@", 1))
+			if String(logical).to_lower().contains("death"):
 				frac = 0.98
-			cv.freeze_pose(logical, _clip_len(cv, logical) * frac)
+			cv.freeze_pose(logical, -1.0 if frac < 0.0 else _clip_len(cv, logical) * frac)
 	for f: int in 24:
 		await process_frame
 	var img: Image = root.get_texture().get_image()
