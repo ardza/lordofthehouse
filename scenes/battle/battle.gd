@@ -72,6 +72,10 @@ var _own_pause: bool = false
 var _march_t: float = 0.0
 var _names: Array[String] = ["", ""]
 var _corpses: Array[BattleSoldier] = []
+## Last frame's cost of the fixed-step simulation / visual update (dev_perf.gd).
+var perf_step_us: int = 0
+var _step_n: int = 0
+var perf_vis_us: int = 0
 
 ## Resumes from our own fallback pause (when Overlays has no pause screen).
 class PauseWatch extends Node:
@@ -527,10 +531,13 @@ func _process(delta: float) -> void:
 		Phase.FIGHT, Phase.ENDED:
 			_acc += delta * sim_speed
 			var steps: int = 0
+			var t0: int = Time.get_ticks_usec()
 			while _acc >= DT and steps < 8:
 				_acc -= DT
 				_step(DT)
 				steps += 1
+			if steps > 0:
+				perf_step_us = Time.get_ticks_usec() - t0
 			if steps >= 8:
 				_acc = 0.0
 	if phase == Phase.ENDED and not _result_shown:
@@ -538,7 +545,9 @@ func _process(delta: float) -> void:
 		if _end_t > 3.5:
 			_show_result()
 	if visuals:
+		var t1: int = Time.get_ticks_usec()
 		_update_visuals(delta)
+		perf_vis_us = Time.get_ticks_usec() - t1
 
 func start_fight() -> void:
 	if phase != Phase.INTRO:
@@ -569,6 +578,7 @@ func _step(dt: float) -> void:
 		_after_step(dt)
 		return
 	time += dt
+	_step_n += 1
 	for s: BattleSoldier in soldiers:
 		s.prev_pos = s.pos
 		s.prev_yaw = s.yaw
@@ -590,6 +600,7 @@ func _step(dt: float) -> void:
 	_morale(dt)
 	_hot_w = maxf(0.0, _hot_w - dt * 0.15)
 	_check_end()
+
 
 ## After the end: winners stand and cheer; the beaten keep running.
 func _after_step(dt: float) -> void:
@@ -677,33 +688,42 @@ func _separation(s: BattleSoldier) -> Vector3:
 
 ## Hard constraint: no two living men share the same ground.
 func _resolve_overlaps() -> void:
-	for k: int in _hash.keys():
-		var cell: Array = _hash[k] as Array
-		var cx: int = k / 1000
-		var cz: int = k % 1000
-		for a_v: Variant in cell:
-			var a: BattleSoldier = a_v as BattleSoldier
+	# Each pair once: same cell (b after a), then the 4 "forward" neighbours.
+	for k: int in _hash:
+		var cell: Array = _hash[k]
+		var n: int = cell.size()
+		for ia: int in n:
+			var a: BattleSoldier = cell[ia]
 			if a.gone():
 				continue
-			for i: int in range(cx - 1, cx + 2):
-				for j: int in range(cz - 1, cz + 2):
-					var k2: int = i * 1000 + j
-					if not _hash.has(k2):
-						continue
+			for ib: int in range(ia + 1, n):
+				_push_apart(a, cell[ib] as BattleSoldier)
+			for off: int in HALF_NEIGH:
+				var k2: int = k + off
+				if _hash.has(k2):
 					for b_v: Variant in (_hash[k2] as Array):
-						var b: BattleSoldier = b_v as BattleSoldier
-						if b.uid <= a.uid or b.gone():
-							continue
-						var dx: float = b.pos.x - a.pos.x
-						var dz: float = b.pos.z - a.pos.z
-						var d2: float = dx * dx + dz * dz
-						var md: float = 1.05 if a.side != b.side else 0.8
-						if d2 < md * md:
-							var d: float = sqrt(d2)
-							var n := Vector3(dx / d, 0.0, dz / d) if d > 0.0001 else Vector3(1.0, 0.0, 0.0)
-							var push: float = (md - maxf(d, 0.0001)) * 0.5
-							a.pos -= n * push
-							b.pos += n * push
+						_push_apart(a, b_v as BattleSoldier)
+
+## Cell-key offsets (x * 1000 + z) of half the 8-neighbourhood.
+const HALF_NEIGH: Array[int] = [1000, 1001, 1, -999]
+
+func _push_apart(a: BattleSoldier, b: BattleSoldier) -> void:
+	if b.gone():
+		return
+	var dx: float = b.pos.x - a.pos.x
+	var dz: float = b.pos.z - a.pos.z
+	var d2: float = dx * dx + dz * dz
+	var md: float = 1.05 if a.side != b.side else 0.8
+	if d2 >= md * md:
+		return
+	var d: float = sqrt(d2)
+	var nx: float = dx / d if d > 0.0001 else 1.0
+	var nz: float = dz / d if d > 0.0001 else 0.0
+	var push: float = (md - maxf(d, 0.0001)) * 0.5
+	a.pos.x -= nx * push
+	a.pos.z -= nz * push
+	b.pos.x += nx * push
+	b.pos.z += nz * push
 
 # ------------------------------------------------------------------ regiments
 
@@ -864,7 +884,9 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 	var n: int = maxi(1, r.n_step)
 	var slot_p: Vector3 = slot_of(s, n)
 	var melee_ok: bool = s.role != "ranged" or r.ammo <= 0
-	if s.state == BattleSoldier.State.FORMED and r.near_enemy_d < r.w_step + r.d_step + 8.0:
+	# Waiting men look for a foe every few steps (staggered), not every step.
+	if s.state == BattleSoldier.State.FORMED and r.near_enemy_d < r.w_step + r.d_step + 8.0 \
+			and (s.uid + _step_n) % (2 if (r.engaged or r.chasing()) else 3) == 0:
 		var radius: float = 2.6
 		if r.chasing() or r.order == BattleRegiment.Order.REINFORCE or r.engaged:
 			radius = 4.5

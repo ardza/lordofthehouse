@@ -29,7 +29,8 @@ func _run() -> void:
 	for i: int in 30:
 		await process_frame
 	var n: int = int(_env("FRAMES", "600"))
-	var proc: Array[float] = []
+	var steps: Array[float] = []
+	var vis: Array[float] = []
 	var wall: Array[float] = []
 	var t_prev: int = Time.get_ticks_usec()
 	for i: int in n:
@@ -37,7 +38,10 @@ func _run() -> void:
 		var now: int = Time.get_ticks_usec()
 		wall.append(float(now - t_prev) / 1000.0)
 		t_prev = now
-		proc.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+		if int(b.get("perf_step_us")) > 0:
+			steps.append(float(int(b.get("perf_step_us"))) / 1000.0)
+			b.set("perf_step_us", 0)
+		vis.append(float(int(b.get("perf_vis_us"))) / 1000.0)
 	var alive: int = 0
 	var dead: int = 0
 	for s_v: Variant in (b.get("soldiers") as Array):
@@ -48,7 +52,8 @@ func _run() -> void:
 			dead += 1
 	print("PERF size=%s soldiers=%d alive=%d dead=%d t=%.0f speed=%s" % [_env("SIZE", "large"),
 		(b.get("soldiers") as Array).size(), alive, dead, float(b.get("time")), _env("SPEED", "1")])
-	print("PERF process ms: %s" % _stats(proc))
+	print("PERF sim step ms (20 Hz, frames with a step): %s" % _stats(steps))
+	print("PERF battle visual update ms (per frame): %s" % _stats(vis))
 	print("PERF frame wall ms (headless, no GPU): %s" % _stats(wall))
 	quit()
 

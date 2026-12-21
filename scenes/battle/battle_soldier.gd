@@ -85,6 +85,7 @@ var corpse_sink: float = -1.0
 
 var visual: CharacterVisual = null
 var _ap: AnimationPlayer = null
+var _sk: Skeleton3D = null
 var _anim_acc: float = 0.0
 var anim_stride: int = 1
 var _cur: StringName = &""
@@ -141,6 +142,13 @@ func build_visual(primary: Color, secondary: Color) -> void:
 		_ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		# Desync identical men so a formation doesn't move like clockwork.
 		_ap.advance(float(uid % 17) * 0.047)
+	# The hand/guard rig (a skeleton modifier) runs only on frames where this
+	# man's animation advanced, so distant men cost a fraction of near ones.
+	var sks: Array[Node] = visual.find_children("*", "Skeleton3D", true, false)
+	if not sks.is_empty():
+		_sk = sks[0] as Skeleton3D
+		_sk.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+		_sk.advance(0.0)
 
 func alive() -> bool:
 	return state == State.FORMED or state == State.FIGHTING
@@ -341,6 +349,8 @@ func tick_visual(delta: float, frame: int, alpha: float, anim_rate: float) -> vo
 			# The body stays where it fell; its pose is frozen for good, so stop
 			# paying for animation on it.
 			_ap.advance(_anim_acc + delta)
+			if _sk != null:
+				_sk.advance(_anim_acc + delta)
 			_corpse_done = true
 			visual.set_process(false)
 			return
@@ -352,4 +362,6 @@ func tick_visual(delta: float, frame: int, alpha: float, anim_rate: float) -> vo
 	_anim_acc += delta * anim_rate
 	if anim_stride <= 1 or (frame + uid) % anim_stride == 0:
 		_ap.advance(_anim_acc)
+		if _sk != null:
+			_sk.advance(_anim_acc)
 		_anim_acc = 0.0
