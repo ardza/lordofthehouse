@@ -79,6 +79,16 @@
     "Corvin keeps a ledger of how many remain.",
     "This year the number has started to fall."
    ]
+  },
+  {
+   "id": "the_old_way",
+   "title": "The Old Way",
+   "known": true,
+   "lines": [
+    "Nobody remembers who laid the Old Way to the Iron Highlands.",
+    "The stones fit so close a knife will not pass, and grass will not grow on them.",
+    "Carters do not stop on it after dark. None of them will say why."
+   ]
   }
  ]
 }

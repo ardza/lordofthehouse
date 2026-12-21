@@ -10,6 +10,9 @@ var rumble_enabled: bool = true
 var rumble_strength: float = 1.0
 var ui_scale: float = 1.0           # 1.0 = 1080p baseline; UI applies via content_scale_factor
 var tutorials_enabled: bool = true
+## Frame-rate cap. 0 = no cap: VSync follows the display (60 Hz TV -> 60, 120 Hz TV -> 120).
+var frame_cap: int = 0
+const FRAME_CAPS: Array[int] = [0, 60, 120, 144]
 var seen_hints: Dictionary = {}      # hint_id -> true
 
 signal changed
@@ -37,6 +40,9 @@ func apply() -> void:
 	_set_bus("SFX", sfx_volume)
 	var win: Window = get_tree().root
 	win.content_scale_factor = ui_scale
+	Engine.max_fps = frame_cap
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	changed.emit()
 
 func _set_bus(bus_name: String, linear: float) -> void:
@@ -65,6 +71,7 @@ func save_settings() -> void:
 	cfg.set_value("input", "rumble", rumble_enabled)
 	cfg.set_value("input", "rumble_strength", rumble_strength)
 	cfg.set_value("display", "ui_scale", ui_scale)
+	cfg.set_value("display", "frame_cap", frame_cap)
 	cfg.set_value("tutorial", "enabled", tutorials_enabled)
 	cfg.set_value("tutorial", "seen", seen_hints)
 	cfg.save(PATH)
@@ -79,6 +86,9 @@ func load_settings() -> void:
 	rumble_enabled = bool(cfg.get_value("input", "rumble", rumble_enabled))
 	rumble_strength = float(cfg.get_value("input", "rumble_strength", rumble_strength))
 	ui_scale = clampf(float(cfg.get_value("display", "ui_scale", ui_scale)), 0.75, 1.5)
+	frame_cap = int(cfg.get_value("display", "frame_cap", frame_cap))
+	if not FRAME_CAPS.has(frame_cap):
+		frame_cap = 0
 	tutorials_enabled = bool(cfg.get_value("tutorial", "enabled", tutorials_enabled))
 	var seen: Variant = cfg.get_value("tutorial", "seen", {})
 	seen_hints = seen if seen is Dictionary else {}

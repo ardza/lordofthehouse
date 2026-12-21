@@ -42,6 +42,13 @@ func build() -> void:
 		Settings.apply())
 	list.add_child(scale)
 	_items.append(scale)
+	var caps: Array = Array(Settings.FRAME_CAPS)
+	var fps := Stepper.new("Frame rate", caps, ["Match TV", "60", "120", "144"], maxi(caps.find(Settings.frame_cap), 0))
+	fps.changed.connect(func(i: int) -> void:
+		Settings.frame_cap = int(caps[i])
+		Settings.apply())
+	list.add_child(fps)
+	_items.append(fps)
 	list.add_child(UiStyle.label("Tutorial", &"SubHeading"))
 	var reset := Button.new()
 	reset.text = "Show all tutorial tips again"

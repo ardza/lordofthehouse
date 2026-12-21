@@ -75,8 +75,8 @@ func _test_shape() -> void:
 	if float(own["loyalty"]) < 0.0 or int(own["intel"]) != 3:
 		f.append("own court should show exact loyalty")
 	var n_lore: int = (cx["lore"] as Array).size()
-	if n_lore < 6 or n_lore > 8:
-		f.append("expected 6-8 lore entries")
+	if n_lore < 6 or n_lore > 10:
+		f.append("expected 6-10 lore entries")
 	if (cx["provinces"] as Array).size() != 4:
 		f.append("codex should list 4 provinces")
 
@@ -162,8 +162,8 @@ func _test_spy() -> void:
 			var r: Dictionary = Game.intel_action("caddoc", &"plant_spy")
 			if String(r["message"]) == "":
 				f.append("plant_spy gave no message")
-			planted = planted or bool(hs["spy"])
 		Game.advance_days(30)
+		planted = planted or bool(hs["spy"])
 		if Game.is_game_over():
 			break
 	if not planted:

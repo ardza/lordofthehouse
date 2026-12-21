@@ -94,15 +94,21 @@ static func rival_general(c: SimCampaign) -> Dictionary:
 
 const DESERTION: float = 0.3
 
-static func make_setup(c: SimCampaign, pid: String, player_attacking: bool) -> Dictionary:
+## opts (all optional, used by map armies): player_troops, player_general_id,
+## army_id, enemy_troops, enemy_general, enemy_army_id, enemy_source,
+## enemy_house_name, enemy_colors, kind ("field"|"rebellion"), fief_id,
+## player_fatigue / enemy_fatigue (0..1, lowers morale).
+static func make_setup(c: SimCampaign, pid: String, player_attacking: bool, opts: Dictionary = {}) -> Dictionary:
 	var kind: String = "province"
 	if pid == "capital" or pid == "rival_capital":
 		kind = pid
 	elif c.prov(pid).is_empty():
 		return {}
+	if opts.has("kind"):
+		kind = String(opts["kind"])
 	var h: Dictionary = c.s["house"]
 	var sig: Dictionary = h["sigil"]
-	var pf: Dictionary = field(c.s["army"])
+	var pf: Dictionary = field(opts.get("player_troops", c.s["army"]))
 	var pad: int = int(pf["pad"])
 	var modifiers: Array[String] = []
 	# Defending an absorbed province: its garrison fights with you.
@@ -127,7 +133,20 @@ static func make_setup(c: SimCampaign, pid: String, player_attacking: bool) -> D
 	var enemy_army: Dictionary = {}
 	var enemy_source: String = "garrison"
 	var owner: String = "rival" if kind != "province" else String(c.prov(pid)["owner"])
-	if kind != "province" or owner == "rival" or not player_attacking:
+	if opts.has("enemy_troops"):
+		enemy_source = String(opts.get("enemy_source", "rival"))
+		enemy_army = (opts["enemy_troops"] as Dictionary).duplicate()
+		enemy_general = (opts.get("enemy_general", rival_general(c)) as Dictionary).duplicate()
+		if enemy_source == "rival":
+			enemy_house = String(c.rival()["id"])
+			enemy_name = String(c.rival()["name"])
+			var rc0: Dictionary = c.rival()["colors"]
+			enemy_cols = _colors(String(rc0["primary"]), String(rc0["secondary"]))
+		else:
+			enemy_name = String(opts.get("enemy_house_name", "Rebels"))
+			var ec: Dictionary = opts.get("enemy_colors", {})
+			enemy_cols = _colors(String(ec.get("primary", "#555555")), String(ec.get("secondary", "#dddddd")))
+	elif kind != "province" or owner == "rival" or not player_attacking:
 		enemy_source = "rival"
 		enemy_house = String(c.rival()["id"])
 		enemy_name = String(c.rival()["name"])
@@ -169,7 +188,7 @@ static func make_setup(c: SimCampaign, pid: String, player_attacking: bool) -> D
 	var day: int = c.day()
 	var bc: int = int(c.s.get("battle_count", 0)) + 1
 	c.s["battle_count"] = bc
-	var pgen: Dictionary = player_general(c)
+	var pgen: Dictionary = player_general(c) if String(opts.get("player_general_id", "")) == "" else SimArmies.general_dict(c, String(opts["player_general_id"]))
 	var setup: Dictionary = {
 		"id": "battle_%d_%d" % [day, bc],
 		"location_name": location_name(c, pid),
@@ -191,13 +210,17 @@ static func make_setup(c: SimCampaign, pid: String, player_attacking: bool) -> D
 			"troop_models": _troop_models(c, enemy_house),
 		},
 		"kind": kind,
+		"army_id": String(opts.get("army_id", "")),
+		"enemy_army_id": String(opts.get("enemy_army_id", "")),
+		"fief_id": String(opts.get("fief_id", "")),
 		"modifiers": modifiers,
 		"traitor_gates": traitor,
 	}
 	# Reputation: an earned name steadies your men or unnerves theirs.
 	# morale_mod: fraction added to starting morale; rout_mod: fraction added to rout threshold.
-	(setup["player"] as Dictionary)["morale_mod"] = SimEpithets.effect(c, "morale_player")
-	(setup["enemy"] as Dictionary)["morale_mod"] = -SimEpithets.effect(c, "morale_enemy")
+	# Long marches on short supply tell on the men.
+	(setup["player"] as Dictionary)["morale_mod"] = SimEpithets.effect(c, "morale_player") - 0.15 * float(opts.get("player_fatigue", 0.0))
+	(setup["enemy"] as Dictionary)["morale_mod"] = -SimEpithets.effect(c, "morale_enemy") - 0.15 * float(opts.get("enemy_fatigue", 0.0))
 	(setup["enemy"] as Dictionary)["rout_mod"] = SimEpithets.effect(c, "rout_enemy")
 	var ppow: float = _strength(c, setup["player"])
 	var epow: float = _strength(c, setup["enemy"])
@@ -205,7 +228,9 @@ static func make_setup(c: SimCampaign, pid: String, player_attacking: bool) -> D
 		"id": String(setup["id"]), "province_id": pid, "kind": kind, "player_attacking": player_attacking,
 		"sent": (pf["sent"] as Dictionary).duplicate(), "militia": pad,
 		"enemy_sent": (ef["sent"] as Dictionary).duplicate(), "enemy_source": enemy_source,
-		"general_id": String(pgen["id"]), "enemy_general_id": String(enemy_general["id"]), "day": day,
+		"general_id": String(pgen["id"]), "enemy_general_id": String(enemy_general.get("id", "")), "day": day,
+		"army_id": String(opts.get("army_id", "")), "enemy_army_id": String(opts.get("enemy_army_id", "")),
+		"fief_id": String(opts.get("fief_id", "")),
 		"player_power": snappedf(ppow, 0.01), "enemy_power": snappedf(epow, 0.01),
 	}
 	if traitor:
@@ -294,8 +319,12 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 		if mil > 0 and reg + mil > 0:
 			mil_loss = mini(mil, int(round(float(n) * float(mil) / float(reg + mil))))
 			reg_loss = n - mil_loss
-		reg_loss = mini(reg_loss, c.army_count(tid))
-		c.add_troops(tid, -reg_loss)
+		if String(pb.get("army_id", "")) != "":
+			reg_loss = SimArmies.take_losses(c, String(pb["army_id"]), tid, reg_loss + mil_loss)
+			mil_loss = 0
+		else:
+			reg_loss = mini(reg_loss, c.army_count(tid))
+			c.add_troops(tid, -reg_loss)
 		lost_regular += reg_loss
 		lost_militia += mil_loss
 	if lost_militia > 0:
@@ -319,6 +348,8 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 				continue
 			if won:
 				enemy_deserters[tid] = d
+			elif String(pb.get("army_id", "")) != "":
+				deserters += SimArmies.take_losses(c, String(pb["army_id"]), tid, d)
 			else:
 				d = mini(d, c.army_count(tid))
 				c.add_troops(tid, -d)
@@ -329,10 +360,14 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 	for t: Variant in el:
 		var n: int = maxi(0, int(el[t]))
 		enemy_lost += n
-		if String(pb.get("enemy_source", "rival")) == "rival":
+		if String(pb.get("enemy_army_id", "")) != "":
+			SimArmies.take_losses(c, String(pb["enemy_army_id"]), String(t), n)
+		elif String(pb.get("enemy_source", "rival")) == "rival":
 			c.add_troops_rival(String(t), -mini(n, int((pb.get("enemy_sent", {}) as Dictionary).get(String(t), n))))
 	for t: String in enemy_deserters:
-		if String(pb.get("enemy_source", "rival")) == "rival":
+		if String(pb.get("enemy_army_id", "")) != "":
+			SimArmies.take_losses(c, String(pb["enemy_army_id"]), t, int(enemy_deserters[t]))
+		elif String(pb.get("enemy_source", "rival")) == "rival":
 			c.add_troops_rival(t, -int(enemy_deserters[t]))
 		else:
 			enemy_lost += int(enemy_deserters[t])
@@ -402,8 +437,15 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 			else:
 				c.faction_add("army", -10.0, "Army: 'We bled on their walls for nothing.'", true)
 				c.notify("The assault on Blackmere has failed.", "bad")
+		"rebellion":
+			SimLand.rebellion_result(c, String(pb.get("fief_id", "")), won)
+		"field":
+			var r2: Dictionary = c.rival()
+			r2["aggression"] = clampf(float(r2["aggression"]) + (-8.0 if won else 4.0), 0.0, 100.0)
+			c.faction_add("army", 5.0 if won else -4.0)
 		_:
 			_province_outcome(c, pid, attacking, won)
+	SimArmies.after_battle(c, pb, won)
 	c.add_res("order", 5.0 if won else -5.0)
 	for line: Variant in (result.get("summary_lines", []) as Array).slice(0, 2):
 		c.notify(String(line), "good" if won else "bad")

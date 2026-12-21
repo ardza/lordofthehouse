@@ -29,7 +29,7 @@ static func labour(c: SimCampaign) -> Dictionary:
 
 static func population(c: SimCampaign) -> Dictionary:
 	var l: Dictionary = labour(c)
-	var sol: int = c.soldiers()
+	var sol: int = c.all_soldiers()
 	return {"total": int(floor(c.civilians())) + sol, "housing": int(l["housing"]), "workers": int(l["employed"]),
 		"idle": int(l["idle"]), "soldiers": sol, "jobs": int(l["jobs"]), "manpower": c.manpower()}
 
@@ -82,7 +82,10 @@ static func compute_month(c: SimCampaign) -> Dictionary:
 		for r: String in up:
 			_add(outgo, r, float(up[r]))
 	# Army upkeep
-	var army: Dictionary = c.s["army"]
+	var army: Dictionary = (c.s["army"] as Dictionary).duplicate()
+	var ft: Dictionary = c.field_troops()
+	for t: String in ft:
+		army[t] = int(army.get(t, 0)) + int(ft[t])
 	for t: String in army:
 		_add(outgo, "gold", float(army[t]) * float(c.defs.ref("troops", t).get("upkeep_gold", 0.5)))
 	# Provinces
@@ -100,14 +103,18 @@ static func compute_month(c: SimCampaign) -> Dictionary:
 		elif c.is_loyal_to_player(pid):
 			var f: float = clampf((float(p["loyalty"]) - 40.0) / 60.0, 0.0, 1.0)
 			var lb: Dictionary = pd.get("loyalty_benefits", {})
-			_add(inc, "gold", float(lb.get("tariff_gold", 0)) * f * tm)
+			_add(inc, "gold", float(lb.get("tariff_gold", 0)) * f * tm * SimRoads.trade_bonus(c, pid))
 			var sh: Dictionary = lb.get("shipment", {})
 			for r: String in sh:
 				_add(inc, r, float(sh[r]) * f)
 		if String(p["owner"]) == "independent" and int(p.get("trade_until", 0)) > c.day():
-			_add(inc, "gold", 15.0 * tm)
+			_add(inc, "gold", 15.0 * tm * SimRoads.trade_bonus(c, pid))
 		if int(p.get("protected_until", 0)) > c.day():
 			_add(outgo, "gold", 8.0)
+	# Crown lands (parcels): demesne yields plus vassal taxes
+	var land: Dictionary = SimLand.crown_income(c)
+	for r: String in land:
+		_add(inc, r, float(land[r]))
 	# Crisis raids
 	var cd: Dictionary = c.crisis_def()
 	var raid: Dictionary = cd.get("monthly_raid", {})
@@ -116,7 +123,7 @@ static func compute_month(c: SimCampaign) -> Dictionary:
 			_add(outgo, r, float(raid[r]))
 	# Food
 	var steward_save: float = 1.0 - c.seat_skill("steward") * 0.1
-	var need: float = (c.civilians() * FOOD_PER_CIVILIAN + float(c.soldiers()) * FOOD_PER_SOLDIER) * steward_save
+	var need: float = (c.civilians() * FOOD_PER_CIVILIAN + float(c.all_soldiers()) * FOOD_PER_SOLDIER) * steward_save
 	_add(outgo, "food", need)
 	var food_after: float = c.res("food") + float(inc.get("food", 0.0)) - float(outgo.get("food", 0.0))
 	var starving: bool = food_after < 0.0
@@ -138,6 +145,10 @@ static func compute_month(c: SimCampaign) -> Dictionary:
 	for pid: String in c.player_absorbed():
 		unrest_total += float(c.prov(pid)["unrest"])
 	order_target -= unrest_total * 0.05
+	var sh: Dictionary = shanties(c)
+	order_target -= 10.0 * float(sh["severity"])
+	if float(sh["severity"]) > 0.0:
+		notes.append("Shanty towns at the walls")
 	order_target = clampf(order_target, 0.0, 100.0)
 	return {"income": inc, "expense": outgo, "fun_target": fun_target, "order_target": order_target,
 		"starving": starving, "food_need": need, "notes": notes, "staffing": staffing}
@@ -219,21 +230,44 @@ static func _unpaid_army(c: SimCampaign, unpaid: float) -> void:
 	if unpaid > 50.0:
 		c.faction_add("merchants", -4.0, "Crown debts go unpaid.", true)
 
+## Shanty towns: people the houses cannot hold squat at the town edge.
+## {count (shacks), people, severity 0..1}
+static func shanties(c: SimCampaign) -> Dictionary:
+	var housing: float = float(labour(c)["housing"])
+	var over: float = maxf(0.0, floorf(c.civilians() - housing))
+	var cap: float = shanty_cap(housing)
+	return {"count": int(ceil(over / 5.0)), "people": int(over), "severity": snappedf(clampf(over / maxf(1.0, cap), 0.0, 1.0), 0.01)}
+
+## Most squatters a town tolerates: ~40% of its housing.
+static func shanty_cap(housing: float) -> float:
+	return ceilf(housing * 0.4) + 4.0
+
 static func _population(c: SimCampaign, starving: bool) -> void:
 	var l: Dictionary = labour(c)
 	var housing: float = float(l["housing"])
 	var civ: float = c.civilians()
 	var growth_mult: float = float(c.crisis_def().get("growth_mult", 1.0))
+	var cap: float = shanty_cap(housing)
 	if not starving and c.res("order") > 30.0 and civ < housing:
 		var g: float = minf(housing - civ, maxf(2.0, civ * 0.08)) * growth_mult
 		if c.res("fun") > 60.0:
 			g *= 1.25
 		c.add_civilians(floorf(g))
-	elif civ > housing:
-		var leave: float = ceilf((civ - housing) * 0.3)
+	elif not starving and c.res("order") > 40.0 and civ < housing + cap:
+		# The town still draws people; without roofs they build shacks.
+		c.add_civilians(floorf(maxf(1.0, civ * 0.03) * growth_mult))
+	elif civ > housing + cap:
+		var leave: float = ceilf((civ - housing - cap) * 0.6)
 		c.add_civilians(-leave)
 		if leave >= 2.0:
 			c.notify("%d families left for want of a roof." % int(leave), "info")
+	var sh: Dictionary = shanties(c)
+	if float(sh["severity"]) > 0.25:
+		c.faction_add("commoners", -1.5 * float(sh["severity"]), "Commoners: 'Shacks in the ditch, and the crown builds walls.'", float(sh["severity"]) > 0.6)
+	# Townhouses please the merchants.
+	var th: int = c.building_count("townhouse")
+	if th > 0:
+		c.faction_add("merchants", minf(1.5, 0.15 * float(th)))
 
 static func _edict_monthly(c: SimCampaign) -> void:
 	for e: Variant in c.s["edicts"]:
@@ -244,7 +278,7 @@ static func _edict_monthly(c: SimCampaign) -> void:
 	var lev: int = int(c.edict_sum("levy_per_month"))
 	if lev > 0:
 		var n: int = mini(lev, c.manpower())
-		n = mini(n, maxi(0, ARMY_CAP - c.soldiers()))
+		n = mini(n, maxi(0, ARMY_CAP - c.all_soldiers()))
 		if n > 0:
 			c.add_civilians(-float(n))
 			c.add_troops("levy_spear", n)
@@ -347,6 +381,37 @@ static func place(c: SimCampaign, def_id: String, pos: Vector3, rot_y: float) ->
 	c.emit("resources_changed")
 	return uid
 
+## Upgrade a dwelling in place (hovel -> cottage -> townhouse); pays the cost difference.
+static func upgrade(c: SimCampaign, uid: int) -> Dictionary:
+	for b: Variant in c.s["buildings"]:
+		var bd: Dictionary = b
+		if int(bd["uid"]) != uid:
+			continue
+		var d: Dictionary = c.defs.ref("buildings", String(bd["def_id"]))
+		var to: String = String(d.get("upgrades_to", ""))
+		if to == "":
+			return {"ok": false, "message": "%s cannot be improved further." % String(d.get("name", "It"))}
+		var nd: Dictionary = c.defs.ref("buildings", to)
+		var cost: Dictionary = {}
+		var nc: Dictionary = nd.get("cost", {})
+		var oc: Dictionary = d.get("cost", {})
+		for k: String in nc:
+			var diff: float = float(nc[k]) - float(oc.get(k, 0))
+			if diff > 0.0:
+				cost[k] = diff
+		if not can_afford(c, cost):
+			return {"ok": false, "message": "Not enough materials to rebuild it as a %s." % String(nd["name"]).to_lower()}
+		spend(c, cost)
+		bd["def_id"] = to
+		SimEpithets.bump(c, "buildings_built")
+		if to == "townhouse":
+			SimEpithets.bump(c, "stonework")
+		c.emit("building_removed", [uid])
+		c.emit("building_placed", [uid, to])
+		c.emit("resources_changed")
+		return {"ok": true, "message": "The %s is rebuilt as a %s." % [String(d["name"]).to_lower(), String(nd["name"]).to_lower()], "def_id": to}
+	return {"ok": false, "message": "No such building."}
+
 static func remove(c: SimCampaign, uid: int) -> void:
 	var arr: Array = c.s["buildings"]
 	for i: int in arr.size():
@@ -400,7 +465,7 @@ static func recruit(c: SimCampaign, troop_id: String, count: int) -> Dictionary:
 		return {"ok": false, "message": "Raise how many?"}
 	if not troop_unlocked(c, troop_id):
 		return {"ok": false, "message": "You lack the horses. Absorb the Horse Plains first."}
-	if c.soldiers() + count > ARMY_CAP:
+	if c.all_soldiers() + count > ARMY_CAP:
 		return {"ok": false, "message": "The realm cannot feed a larger host."}
 	var unit: Dictionary = troop_cost(c, troop_id)
 	var total: Dictionary = {}

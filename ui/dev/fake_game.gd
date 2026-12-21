@@ -30,7 +30,8 @@ func has_campaign() -> bool:
 func is_game_over() -> bool:
 	return false
 func get_player_house() -> Dictionary:
-	return {"name": "Varn", "sigil": {"emblem": "stag", "primary": Color(0.64, 0.09, 0.11), "secondary": Color(0.88, 0.68, 0.20)}, "boon_id": "coin_charter", "ruler_id": "", "heir_id": ""}
+	return {"name": "Varn", "sigil": {"emblem": "stag", "primary": Color(0.64, 0.09, 0.11), "secondary": Color(0.88, 0.68, 0.20)}, "boon_id": "coin_charter", "ruler_id": "", "heir_id": "",
+		"display_title": "Lord Lambert Varn the Unbowed" if fake_epithet else "Lord Lambert Varn"}
 func get_house_colors(house: String) -> Dictionary:
 	match house:
 		"player":
@@ -159,71 +160,70 @@ var fake_epithet: bool = false
 
 func get_docket() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
-		{"id": "l_goat", "title": "The Miller's Goat", "sender": "Wat the Miller", "faction": "commoners", "urgency": "normal", "days_left": 6,
-			"summary": "A goat, three sacks of flour and a question of God's will.", "seal": {"primary": Color(0.45, 0.33, 0.18), "secondary": Color(0.9, 0.8, 0.6)}},
-		{"id": "l_toll", "title": "Tolls on the Greyford Bridge", "sender": "The Guild of Salt", "faction": "merchants", "urgency": "pressing", "days_left": 2,
-			"summary": "The guild asks you to halve the bridge toll. Lord Dunmore objects.", "seal": {"primary": Color(0.12, 0.38, 0.40), "secondary": Color(0.9, 0.86, 0.7), "emblem": "key"}},
-		{"id": "l_bones", "title": "Bones in the Abbey Well", "sender": "Abbess Elinor", "faction": "clergy", "urgency": "urgent", "days_left": 1,
-			"summary": "A child's bones were drawn up with the water. The village blames the old lord.", "seal": {"primary": Color(0.85, 0.83, 0.76), "secondary": Color(0.4, 0.1, 0.1), "emblem": "rose"}},
-		{"id": "l_raven", "title": "A Letter Without a Name", "sender": "Unknown", "urgency": "normal", "days_left": -1,
-			"summary": "Black wax, no crest. It smells of the sea.", "seal": {"primary": Color(0.08, 0.07, 0.07), "secondary": Color(0.7, 0.7, 0.7), "emblem": "raven"}},
+		{"id": "d1", "title": "The Miller's Goat", "from": "Wat the Miller", "seal": "faction:commoners", "seal_name": "The Commons", "urgency": "normal", "days_left": 6,
+			"summary": "A goat, three sacks of flour and a question of God's will.", "status": "new"},
+		{"id": "d2", "title": "Tolls on the Greyford Bridge", "from": "The Guild of Salt", "seal": "faction:merchants", "seal_name": "The Merchants", "urgency": "normal", "major": true, "days_left": 2,
+			"summary": "The guild asks you to halve the bridge toll. Lord Dunmore objects.", "status": "new"},
+		{"id": "d3", "title": "Bones in the Abbey Well", "from": "Abbess Elinor", "seal": "faction:clergy", "seal_name": "The Clergy", "urgency": "urgent", "days_left": 1,
+			"summary": "A child's bones were drawn up with the water. The village blames the old lord.", "status": "new"},
+		{"id": "d4", "title": "A Letter Without a Name", "from": "Unknown", "seal": "", "urgency": "low", "days_left": 20,
+			"summary": "Black wax, no crest. It smells of the sea.", "status": "ignored"},
 	]
 	return out
 
+func get_wit() -> float:
+	return 2.0
+
 func get_hearing(letter_id: String) -> Dictionary:
-	return {"id": "h_" + letter_id, "letter_id": letter_id, "title": "The Miller's Goat", "petitioner": "Wat the Miller", "portrait": "rogue_hooded",
+	return {"id": letter_id, "title": "The Miller's Goat", "petitioner": {"name": "Wat the Miller", "portrait": "rogue_hooded", "house": ""},
 		"lines": ["My neighbour's goat ate three sacks of my flour, Majesty.", "He says the goat is a gift from God and cannot be blamed.", "I say God can pay for my flour."],
 		"verdicts": [{"label": "The neighbour pays for the flour", "hint": "Fair. The clergy will sniff."},
 			{"label": "The goat belongs to the crown", "hint": "One goat richer. Nobody is happy."},
 			{"label": "Send them both home", "hint": "Nothing changes. Wat sulks."}],
-		"council": [
-			{"char_id": "c_aldric", "name": "Ser Aldric Thorne", "seat": "marshal", "portrait": "knight", "line": "A debt is a debt, Majesty. Make the man pay.", "backs": 0},
-			{"char_id": "c_mira", "name": "Lady Mira Coldwell", "seat": "coin", "portrait": "mage", "line": "A crown goat is still a goat. Take it and be done.", "backs": 1, "motive": "Wants the abbey's favour"},
-			{"char_id": "c_osric", "name": "Osric the Quiet", "seat": "spymaster", "portrait": "rogue", "line": "The neighbour is the abbot's cousin. Tread softly.", "backs": 2, "motive": "Owes the abbot"},
-			{"char_id": "c_bran", "name": "Brother Anselm", "seat": "steward", "portrait": "barbarian", "line": "The village is watching, Majesty. Give them justice.", "backs": 0}],
-		"crowd": [{"faction": "commoners", "name": "Commoners", "leans": [0.8, -0.6, -0.2], "model": "rogue_hooded"},
-			{"faction": "clergy", "name": "Clergy", "leans": [-0.5, 0.2, 0.3], "model": "mage"},
-			{"faction": "nobles", "name": "Nobles", "leans": [0.0, 0.5, 0.1], "model": "knight"},
-			{"faction": "merchants", "name": "Merchants", "leans": [0.4, -0.3, 0.0], "model": "rogue"}],
-		"gambits": [{"id": "trial_by_combat", "label": "Trial by Combat", "desc": "Let their champions settle it.", "cost": 2},
-			{"id": "ask_crowd", "label": "Ask the Crowd", "desc": "The hall decides. You take the credit.", "cost": 1},
-			{"id": "omens", "label": "Consult the Omens", "desc": "The abbot reads the entrails.", "cost": 1},
-			{"id": "split", "label": "Split the Difference", "desc": "Half the flour, half the goat.", "cost": 1},
-			{"id": "defer", "label": "Defer", "desc": "Hear it again next month.", "cost": 0},
-			{"id": "jest", "label": "Royal Jest", "desc": "Make them laugh. Make it go away.", "cost": 3, "enabled": false, "reason": "Needs 3 Royal Wit"}],
-		"wit": 2, "wit_max": 3}
+		"whispers": [
+			{"char_id": "c_aldric", "name": "Ser Aldric Thorne", "seat": "marshal", "advice": "A debt is a debt, Majesty. Make the man pay.", "backs_verdict": 0, "motive_text": ""},
+			{"char_id": "c_mira", "name": "Lady Mira Coldwell", "seat": "coin", "advice": "A crown goat is still a goat. Take it and be done.", "backs_verdict": 1, "motive_text": "Wants the abbey's favour"},
+			{"char_id": "c_osric", "name": "Osric the Quiet", "seat": "spymaster", "advice": "The neighbour is the abbot's cousin. Tread softly.", "backs_verdict": 2, "motive_text": ""},
+			{"char_id": "c_bran", "name": "Brother Anselm", "seat": "steward", "advice": "The village is watching, Majesty. Give them justice.", "backs_verdict": 0, "motive_text": ""}],
+		"crowd": {"commoners": 0.8, "clergy": -0.5, "nobles": 0.0, "merchants": 0.4, "army": 0.0},
+		"crowd_wants": {"commoners": 0, "clergy": 2, "nobles": 1, "merchants": 0, "army": -1},
+		"gambits": [{"id": "trial_by_combat", "label": "Trial by Combat", "hint": "Let their champions settle it.", "cost_text": "1 Royal Wit", "enabled": true, "reason": ""},
+			{"id": "ask_the_crowd", "label": "Ask the Crowd", "hint": "The hall decides. You take the credit.", "cost_text": "1 Royal Wit", "enabled": true, "reason": ""},
+			{"id": "consult_the_omens", "label": "Consult the Omens", "hint": "The abbot reads the entrails.", "cost_text": "1 Royal Wit", "enabled": true, "reason": ""},
+			{"id": "split_the_difference", "label": "Split the Difference", "hint": "Half the flour, half the goat.", "cost_text": "1 Royal Wit", "enabled": true, "reason": ""},
+			{"id": "defer", "label": "Defer", "hint": "Hear it again next month.", "cost_text": "3 Order", "enabled": true, "reason": ""},
+			{"id": "royal_jest", "label": "Royal Jest", "hint": "Make them laugh. Make it go away.", "cost_text": "1 Royal Wit", "enabled": false, "reason": "No Royal Wit left this season."}],
+		"wit": 2.0, "urgency": "normal", "days_left": 6}
 
-func resolve_hearing(_hearing_id: String, verdict: int, gambit: String = "") -> Dictionary:
-	var r: Dictionary = {"ok": true, "message": "The neighbour pays, in flour and in pride.",
-		"lines": ["Wat bows so low his hat falls off.", "The abbot's cousin will not forget this."],
-		"reactions": [{"faction": "commoners", "delta": 4.0, "text": "Justice for the little man!"}, {"faction": "clergy", "delta": -3.0, "text": "The abbot frowns."}],
-		"crowd": "cheer", "chronicle_text": "The Goat of Greyford, judged in the spring of the first year."}
-	if gambit == "trial_by_combat":
-		r["duel"] = {"a": {"name": "Wat's nephew", "model": "barbarian"}, "b": {"name": "The abbot's man", "model": "knight"}, "winner": "a"}
-	elif verdict < 0:
-		r = {"ok": true, "continue": true, "message": "The crowd roars for the miller.", "hearing": get_hearing("l_goat")}
+func resolve_hearing(_item_id: String, choice: Variant) -> Dictionary:
+	var r: Dictionary = {"message": "The neighbour pays, in flour and in pride.\nWat bows so low his hat falls off.\nThe abbot's cousin will not forget this.",
+		"effects_text": "+5 Gold, Commoners +4, Clergy -3", "verdict": 0}
+	if choice is String and str(choice) == "trial_by_combat":
+		r["duel"] = {"crown_champion": "Ser Aldric Thorne", "petitioner_champion": "The abbot's man", "winner": "crown"}
 	return r
 
-func docket_action(_letter_id: String, action: StringName, _arg: String = "") -> Dictionary:
-	return {"ok": true, "message": "Lady Mira hears it in your stead." if action == &"delegate" else "The letter curls in the damp."}
+func docket_action(_item_id: String, action: StringName, _char_id: String = "") -> Dictionary:
+	if action == &"delegate":
+		return {"ok": true, "message": "Lady Mira hears the matter in your stead.\nThe goat goes to the crown.", "effects_text": "+2 Food, Commoners -2", "verdict": 1}
+	return {"ok": true, "message": "The letter goes on the pile. It will not stay quiet."}
 
 func get_epithet() -> Dictionary:
 	if not fake_epithet:
 		return {}
-	return {"name": "the Unbowed", "styled": "Lord Lambert Varn the Unbowed", "reason": "You held the Greywood against three-to-one odds.",
-		"date_text": "Autumn, Year 2 — Day 14", "effects": ["Army morale +10%", "Nobles +5", {"text": "Rival aggression -5", "good": true}], "forced": false}
+	return {"id": "unbowed", "name": "the Unbowed", "flavor": "Your walls held when all hope said otherwise.",
+		"effect_text": "Army +1 a month", "earned_day": 374, "reason": "You held the Greywood against three-to-one odds."}
 
 func get_epithet_progress() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
-		{"name": "the Builder", "text": "Masons drink to you in every tavern from here to the coast."},
-		{"name": "the Just", "text": "They say you once judged a goat fairly."},
-		{"name": "the Bloody", "text": "Some remember the gallows more than the bread."}]
+		{"id": "builder", "name": "the Builder", "hint": "Masons drink to you in every tavern from here to the coast.", "progress": 0.6},
+		{"id": "just", "name": "the Just", "hint": "Petitioners speak of your fair rulings.", "progress": 0.4},
+		{"id": "headsman", "name": "the Headsman", "hint": "Some remember the gallows more than the bread.", "progress": 0.2}]
 	return out
 
 func get_chronicle() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
-		{"id": "ch1", "title": "The Goat of Greyford", "date_text": "Spring, Year 1 — Day 19", "lines": ["The King made a neighbour pay for a goat's appetite.", "The village still tells it, with the goat as the hero."]},
-		{"id": "ch2", "title": "The Bones in the Well", "date_text": "Summer, Year 1 — Day 41", "lines": ["The King ordered the old lord's tomb opened.", "What they found there is not spoken of."]},
+		{"day": 19, "date": "Spring, Year 1", "text": "Ruled on 'The Miller's Goat': the neighbour pays for the flour."},
+		{"day": 131, "date": "Summer, Year 2", "text": "Ser Aldric Thorne judged 'Bones in the Abbey Well' in the crown's name."},
 	]
 	return out
 

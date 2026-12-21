@@ -18,6 +18,8 @@ static func _daily(c: SimCampaign) -> void:
 	var pb: Dictionary = c.s["pending_battle"]
 	if not pb.is_empty() and c.day() - int(pb.get("day", 0)) > 10:
 		c.s["pending_battle"] = {}
+	SimRoads.daily(c)
+	SimArmies.daily(c)
 	SimDocket.daily(c)
 
 static func tick_month(c: SimCampaign) -> void:
@@ -29,6 +31,9 @@ static func tick_month(c: SimCampaign) -> void:
 		return
 	SimRealm.tick_month(c)
 	SimIntel.tick_month(c)
+	SimLand.tick_month(c)
+	SimRoads.tick_month(c)
+	SimArmies.tick_month(c)
 	SimDocket.tick_month(c)
 	SimEpithets.tick_month(c)
 	if c.is_over():

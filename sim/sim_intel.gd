@@ -186,6 +186,8 @@ static func _check(c: SimCampaign, hid: String, act: StringName) -> String:
 		&"plant_spy":
 			if bool(h["spy"]):
 				return "Your spy is already in place."
+			if bool(h.get("spy_pending", false)):
+				return "Your agent is still on the road."
 			if not SimEconomy.can_afford(c, {"gold": SPY_COST}):
 				return "Not enough gold."
 		&"recall_spy":
@@ -239,10 +241,43 @@ static func action(c: SimCampaign, hid: String, act: StringName) -> Dictionary:
 		return {"ok": false, "message": reason}
 	var h: Dictionary = _hs(c, hid)
 	var hn: String = _house_name(c, hid)
+	match act:
+		&"plant_spy", &"send_envoy":
+			SimEconomy.spend(c, {"gold": SPY_COST if act == &"plant_spy" else ENVOY_COST})
+			if act == &"send_envoy":
+				h["envoy_until"] = c.day() + ENVOY_COOLDOWN
+			else:
+				h["spy_pending"] = true
+			var t: Dictionary = SimRoads.spawn(c, "courier", "player", "capital", _seat(c, hid), 1,
+				{"on_arrive": "intel_action", "hid": hid, "act": String(act), "label": hn})
+			var days: int = maxi(1, ceili(SimRoads.eta(c, t)))
+			c.emit("resources_changed")
+			var who: String = "Your agent" if act == &"plant_spy" else "Your envoy"
+			return {"ok": true, "message": "%s rides for %s. About %d days on the road." % [who, hn, days],
+				"eta_days": float(days), "en_route": true}
+		&"recall_spy":
+			h["spy"] = false
+			c.emit("resources_changed")
+			return {"ok": true, "message": "Your agent slips out of %s's household and comes home." % hn}
+	return {"ok": false, "message": "Unknown action."}
+
+## Where a house's court sits on the map.
+static func _seat(c: SimCampaign, hid: String) -> String:
+	if hid == rival_id(c):
+		return "rival_capital"
+	var ip: String = String(c.defs.ref("houses", hid).get("interest_province", ""))
+	return ip if ip != "" else "rival_capital"
+
+## The agent or envoy arrives.
+static func deliver(c: SimCampaign, hid: String, act: StringName) -> void:
+	var h: Dictionary = _hs(c, hid)
+	if h.is_empty():
+		return
+	var hn: String = _house_name(c, hid)
 	var msg: String = ""
 	match act:
 		&"plant_spy":
-			SimEconomy.spend(c, {"gold": SPY_COST})
+			h["spy_pending"] = false
 			if c.chance(spy_chance(c.seat_skill("spymaster"))):
 				h["spy"] = true
 				h["spy_since"] = c.day()
@@ -256,12 +291,7 @@ static func action(c: SimCampaign, hid: String, act: StringName) -> Dictionary:
 				else:
 					msg = "Your agent was turned away at the gate.\n%s suspects you, and says so." % hn
 				c.notify("A diplomatic incident with %s." % hn, "bad")
-		&"recall_spy":
-			h["spy"] = false
-			msg = "Your agent slips out of %s's household and comes home." % hn
 		&"send_envoy":
-			SimEconomy.spend(c, {"gold": ENVOY_COST})
-			h["envoy_until"] = c.day() + ENVOY_COOLDOWN
 			_raise(c, hid, 0.4, 2.0)
 			if hid == rival_id(c):
 				_sour(c, hid, -5.0)
@@ -269,8 +299,9 @@ static func action(c: SimCampaign, hid: String, act: StringName) -> Dictionary:
 			else:
 				_sour(c, hid, -8.0)
 				msg = "Your envoy is received at %s's court with gifts and gossip." % hn
+	if msg != "":
+		c.notify(msg.split("\n")[0], "info")
 	c.emit("resources_changed")
-	return {"ok": true, "message": msg}
 
 ## Province diplomacy also gathers a little news from abroad.
 static func on_province_action(c: SimCampaign, pid: String, act: StringName) -> void:
