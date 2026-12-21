@@ -257,6 +257,9 @@ const BOW_AIMING: Array[StringName] = [&"draw", &"aim", &"release", &"shoot", &"
 	&"attack_alt2", &"thrust", &"bash"]
 const NOCKED: Array[StringName] = [&"draw", &"aim"]
 const GUARDING: Array[StringName] = [&"block", &"block_hit", &"bash"]
+## Clips whose arms are pulled in toward the body (the MRPG proportions make
+## the KayKit rest/locomotion arms splay out like a gorilla's).
+const TUCKED: Array[StringName] = [&"idle", &"ready_idle", &"walk", &"run", &"rout"]
 ## Fighting stance: pelvis dropped, knees bent, feet a little wider.
 const STANCE: Array[StringName] = [&"ready_idle", &"attack", &"attack_alt", &"attack_alt2", &"thrust",
 	&"bash", &"block", &"block_hit", &"aim", &"draw", &"release", &"shoot"]
@@ -303,6 +306,12 @@ var _team: Array = []
 var _arrow: Node3D
 var _rig: _HandRig
 var _has_shield: bool = false
+var _spear: bool = false
+var _w_arms: float = 0.0
+var _w_block: float = 0.0
+var _w_tuck: float = 0.0
+var _draw: float = 0.0
+var _strike: float = 0.0
 var _shoulder_l: int = -1
 var _w_level: float = 0.0
 var _w_aim: float = 0.0
@@ -405,6 +414,9 @@ func _setup_props(props: Array) -> void:
 		if slot.mode == &"great":
 			held["L"] = true
 			great = prop
+		if slot.mode == &"spear":
+			held["L"] = true   # two-handed: the lead hand closes on the shaft
+			_spear = true
 		if slot.mode == &"bow":
 			_arrow = _instance_scene(ARROW_SCENE)
 			if _arrow != null:
@@ -434,6 +446,8 @@ func _setup_props(props: Array) -> void:
 	rig.ik_chain_r = PackedInt32Array([_skeleton.find_bone("RightUpperArm"),
 		_skeleton.find_bone("RightLowerArm"), _skeleton.find_bone("RightHand")])
 	rig.ik_palm = PALM_L / maxf(_model.scale.x, 0.001)
+	rig.ik_palm_r = PALM_R / maxf(_model.scale.x, 0.001)
+	rig.arm_mode = &"spear" if _spear else &""
 	rig.ik_weight = 0.0
 	if not great.is_empty():
 		rig.ik_weight = 1.0
@@ -461,8 +475,15 @@ func _process(delta: float) -> void:
 		_update_action(k)
 		var want: float = 0.0 if (_dead or _current in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
 		_rig.ik_weight = move_toward(_rig.ik_weight, want, k)
+		_w_arms = move_toward(_w_arms, 1.0 if (_spear and STANCE.has(_current) and not _dead) else 0.0, k)
+		_w_block = move_toward(_w_block, 1.0 if _current in [&"block", &"block_hit", &"bash"] else 0.0, k)
+		_w_tuck = move_toward(_w_tuck, 1.0 if TUCKED.has(_current) else 0.0, k)
+		_push_arms()
 		if _has_shield:
-			_rig.guard_weight = _w_guard
+			# Shield up in a fight; carried low in front of the belly at ready.
+			var ready: bool = _current == &"ready_idle"
+			_rig.guard_weight = maxf(_w_guard, 0.9 if ready else 0.0) if not _dead else _w_guard
+			_rig.guard_low = move_toward(_rig.guard_low, 1.0 if ready else 0.0, k)
 			_rig.guard_reach = 0.3 if _current == &"bash" else 0.0
 
 func _place_props() -> void:
@@ -484,7 +505,14 @@ func _place_props() -> void:
 				var up_b := Basis(Vector3.RIGHT, -0.1)
 				var rest := Transform3D(up_b, Vector3(palm.x, 0.53, palm.z))
 				var lvl_b := Basis(Vector3.RIGHT, -PI * 0.5 - 0.06)
-				var stance: Transform3D = rest.interpolate_with(_held(lvl_b, palm, grip, slot.size), _w_level)
+				var fight: Transform3D = _held(lvl_b, palm, grip, slot.size)
+				if _rig != null and _rig.arm_mode == &"spear" and _rig.spear_dir != Vector3.ZERO:
+					# The arm layer owns the shaft line: tip along it, rear fist at the grip.
+					var dl: Vector3 = (to_local.basis * _rig.spear_dir).normalized()
+					var side: Vector3 = dl.cross(Vector3.UP)
+					side = side.normalized() if side.length() > 0.01 else Vector3.RIGHT
+					fight = _held(Basis(side, dl, side.cross(dl)), palm, grip, slot.size)
+				var stance: Transform3D = rest.interpolate_with(fight, maxf(_w_level, _w_arms))
 				t = stance.interpolate_with(t, _w_dead)
 			&"bow":
 				# Bow vertical in the left fist, string toward the archer, in the
@@ -542,7 +570,23 @@ class _HandRig extends SkeletonModifier3D:
 	var ik_weight: float = 1.0
 	var guard_weight: float = 0.0
 	var guard_reach: float = 0.0
+	## 1 = shield carried low in front of the belly (ready), sword arm left free.
+	var guard_low: float = 0.0
 	var spine: int = -1
+	var ik_palm_r: Vector3 = Vector3.ZERO
+	## Authored arms (&"spear": two-handed spear). Inputs from CharacterVisual.
+	var arm_mode: StringName = &""
+	var arm_weight: float = 0.0
+	var arm_draw: float = 0.0
+	var arm_strike: float = 0.0
+	var arm_block: float = 0.0
+	var arm_target: int = 0
+	var tuck_weight: float = 0.0
+	## Output: shaft direction (skeleton space, butt -> tip) the prop follows.
+	var spear_dir: Vector3 = Vector3.ZERO
+	## Debug: palms after the arm pass (skeleton space).
+	var dbg_rear: Vector3 = Vector3.ZERO
+	var dbg_lead: Vector3 = Vector3.ZERO
 	var stance_weight: float = 0.0
 	var plant_weight: float = 1.0
 	var _hips: int = -1
@@ -622,6 +666,12 @@ class _HandRig extends SkeletonModifier3D:
 			_plant_legs(sk)
 		for i: int in _bones.size():
 			sk.set_bone_pose_rotation(_bones[i], _rots[i])
+		if tuck_weight > 0.001 and ik_chain.size() == 3 and ik_chain_r.size() == 3 and spine >= 0:
+			_tuck(sk, ik_chain, 1.0, tuck_weight)
+			_tuck(sk, ik_chain_r, -1.0, tuck_weight)
+		spear_dir = Vector3.ZERO
+		if arm_mode == &"spear" and arm_weight > 0.001 and ik_chain.size() == 3 and ik_chain_r.size() == 3 and spine >= 0:
+			_spear(sk)
 		if ik_bone >= 0 and ik_chain.size() == 3 and ik_weight > 0.001:
 			var hand: Transform3D = sk.get_bone_global_pose(ik_bone)
 			hand.basis = hand.basis.orthonormalized()
@@ -765,8 +815,11 @@ class _HandRig extends SkeletonModifier3D:
 		# Left: fist in front of the sternum, knuckles toward the right side,
 		# thumb up, palm to the chest, so the back of the forearm faces out.
 		var lb := Basis(-up_v, -left, -fwd)
-		var lw: Vector3 = chest + fwd * width * (0.9 + guard_reach) - left * width * 0.05
+		var lw: Vector3 = chest + fwd * width * (0.9 + guard_reach - 0.3 * guard_low) - left * width * 0.05 \
+			- up_v * width * 0.75 * guard_low
 		_solve(sk, ik_chain, lw - lb * ik_palm, lb, guard_weight, left * 0.6 - up_v)
+		if guard_low >= 0.999:
+			return
 		# Right: fist high over the sword shoulder, blade raked back at ~45
 		# degrees and angled slightly outward so it clears the helmet.
 		# Uses world up and the level facing so a forward lean in the block
@@ -777,7 +830,117 @@ class _HandRig extends SkeletonModifier3D:
 		var kn: Vector3 = (fwd_h - blade * fwd_h.dot(blade)).normalized()
 		var rb := Basis(blade, kn, blade.cross(kn))
 		var rw: Vector3 = sh_r - left_h * width * 0.3 + Vector3.UP * width * 0.3 - fwd_h * width * 0.15
-		_solve(sk, ik_chain_r, rw, rb, guard_weight, -left - up_v * 0.5 - fwd * 0.5)
+		_solve(sk, ik_chain_r, rw, rb, guard_weight * (1.0 - guard_low), -left - up_v * 0.5 - fwd * 0.5)
+
+	## Pulls a splayed arm in toward the body: the upper arm to at most ~9
+	## degrees out from the torso's vertical and the hand to hang under the
+	## elbow, without touching its swing forward and back. side: +1 left arm.
+	func _tuck(sk: Skeleton3D, chain: PackedInt32Array, side: float, w: float) -> void:
+		var out: Vector3 = sk.get_bone_global_pose(spine).basis.orthonormalized().x * side
+		for j: int in 2:
+			var p: Transform3D = sk.get_bone_global_pose(chain[j])
+			var v: Vector3 = sk.get_bone_global_pose(chain[j + 1]).origin - p.origin
+			var l: float = v.length()
+			if l < 0.0001:
+				continue
+			var lat: float = v.dot(out)
+			var lim: float = sin(deg_to_rad(9.0 if j == 0 else 3.0)) * l
+			if lat <= lim:
+				continue
+			var v2: Vector3 = (v - out * (lat - lim) * w).normalized()
+			var q := Quaternion(v / l, v2)
+			sk.set_bone_global_pose(chain[j], Transform3D(Basis(q) * p.basis, p.origin))
+
+	## Two-handed spear, authored in metres in the character frame relative to
+	## the shoulder midpoint (+Z forward, +X the character's left, +Y up).
+	## "rear" is the right palm on the butt third of the shaft; the left palm
+	## closes SPEAR_GAP further up the shaft. "dir" is the shaft, butt -> tip.
+	##   guard  - rear fist at the right hip, tip forward ~20 degrees up;
+	##   draw   - wind-up: rear fist drawn back to the ribs, tip level at the
+	##            enemy's chest, elbows tucked;
+	##   strike - both hands driven forward along the shaft, lead arm long, the
+	##            tip at chest / face / belly height (attack / alt / alt2);
+	##   block  - shaft held across the body in both fists.
+	const SPEAR_GAP: float = 0.44
+	const SPEAR_KEYS: Dictionary = {
+		&"guard": {"rear": Vector3(-0.17, -0.42, -0.14), "dir": Vector3(0.3, 0.36, 1.0), "twist": 0.0},
+		&"draw": {"rear": Vector3(-0.17, -0.34, -0.26), "dir": Vector3(0.25, 0.08, 1.0), "twist": -10.0},
+		&"strike0": {"rear": Vector3(-0.17, -0.36, 0.02), "dir": Vector3(0.28, 0.16, 1.0), "twist": 10.0},
+		&"strike1": {"rear": Vector3(-0.17, -0.38, 0.0), "dir": Vector3(0.28, 0.3, 1.0), "twist": 10.0},
+		&"strike2": {"rear": Vector3(-0.17, -0.28, 0.02), "dir": Vector3(0.28, -0.05, 1.0), "twist": 8.0},
+		&"block": {"rear": Vector3(-0.26, -0.36, 0.2), "dir": Vector3(1.0, 0.75, 0.12), "twist": 0.0},
+	}
+
+	func _spear(sk: Skeleton3D) -> void:
+		var g: Dictionary = SPEAR_KEYS[&"guard"]
+		var dr: Dictionary = SPEAR_KEYS[&"draw"]
+		var st: Dictionary = SPEAR_KEYS[StringName("strike%d" % clampi(arm_target, 0, 2))]
+		var bl: Dictionary = SPEAR_KEYS[&"block"]
+		var e_w: float = arm_strike * (1.0 - arm_block)
+		var d_w: float = arm_draw * (1.0 - arm_block)
+		var rear: Vector3 = g["rear"] as Vector3
+		var dir: Vector3 = (g["dir"] as Vector3).normalized()
+		var twist: float = 0.0
+		rear += ((dr["rear"] as Vector3) - (g["rear"] as Vector3)) * d_w + ((st["rear"] as Vector3) - (g["rear"] as Vector3)) * e_w
+		dir += ((dr["dir"] as Vector3).normalized() - (g["dir"] as Vector3).normalized()) * d_w \
+			+ ((st["dir"] as Vector3).normalized() - (g["dir"] as Vector3).normalized()) * e_w
+		twist += float(dr["twist"]) * d_w + float(st["twist"]) * e_w
+		rear = rear.lerp(bl["rear"] as Vector3, arm_block) + Vector3(0.04, 0.03, 0.2) * arm_strike * arm_block
+		dir = dir.normalized().lerp((bl["dir"] as Vector3).normalized(), arm_block).normalized()
+		# Chest turns into the thrust (rear shoulder drives forward), coils on
+		# the draw.
+		var sp: Transform3D = sk.get_bone_global_pose(spine)
+		if absf(twist) > 0.01:
+			var tq := Basis(Vector3.UP, deg_to_rad(twist) * arm_weight)
+			sk.set_bone_global_pose(spine, Transform3D(tq * sp.basis, sp.origin))
+		var sh_l: Vector3 = sk.get_bone_global_pose(ik_chain[0]).origin
+		var sh_r: Vector3 = sk.get_bone_global_pose(ik_chain_r[0]).origin
+		var mid: Vector3 = (sh_l + sh_r) * 0.5
+		var u: float = metre
+		var fwd := Vector3.BACK
+		var left := Vector3.RIGHT
+		var down := Vector3.DOWN
+		# Fists: thumbs toward the tip, knuckles down (forward in the block),
+		# palms facing each other across the shaft.
+		var kr: Vector3 = (down - left * 0.35).lerp(fwd, arm_block)
+		kr = (kr - dir * kr.dot(dir)).normalized()
+		var kl: Vector3 = down.lerp(fwd, arm_block)
+		kl = (kl - dir * kl.dot(dir)).normalized()
+		var rb := Basis(dir, kr, dir.cross(kr))
+		var lb := Basis(-dir, kl, -dir.cross(kl))
+		var p_r: Vector3 = mid + rear * u
+		var p_l: Vector3 = p_r + dir * SPEAR_GAP * u
+		# Short arms: if a wrist can't be reached, slide the whole grip toward
+		# that shoulder (the shaft keeps its angle).
+		var reach_l: float = _arm_len(sk, ik_chain) * 0.97
+		var reach_r: float = _arm_len(sk, ik_chain_r) * 0.97
+		for _it: int in 3:
+			var wl: Vector3 = p_l - lb * ik_palm
+			var over_l: float = sh_l.distance_to(wl) - reach_l
+			if over_l > 0.0:
+				var s: Vector3 = (sh_l - wl).normalized() * over_l
+				p_l += s
+				p_r += s
+			var wr: Vector3 = p_r - rb * ik_palm_r
+			var over_r: float = sh_r.distance_to(wr) - reach_r
+			if over_r > 0.0:
+				var s2: Vector3 = (sh_r - wr).normalized() * over_r
+				p_l += s2
+				p_r += s2
+		var w: float = arm_weight
+		_solve(sk, ik_chain_r, p_r - rb * ik_palm_r, rb, w, -fwd * 0.9 + down * 0.8 + left * 0.1)
+		_solve(sk, ik_chain, p_l - lb * ik_palm, lb, w, down + left * 0.35 - fwd * 0.15)
+		spear_dir = dir
+		var hr: Transform3D = sk.get_bone_global_pose(ik_chain_r[2])
+		var hl: Transform3D = sk.get_bone_global_pose(ik_chain[2])
+		dbg_rear = (hr.origin + hr.basis.orthonormalized() * ik_palm_r - mid) / u
+		dbg_lead = (hl.origin + hl.basis.orthonormalized() * ik_palm - mid) / u
+
+	func _arm_len(sk: Skeleton3D, chain: PackedInt32Array) -> float:
+		var a: Vector3 = sk.get_bone_global_pose(chain[0]).origin
+		var b: Vector3 = sk.get_bone_global_pose(chain[1]).origin
+		var c: Vector3 = sk.get_bone_global_pose(chain[2]).origin
+		return a.distance_to(b) + b.distance_to(c)
 
 	func _solve(sk: Skeleton3D, chain: PackedInt32Array, target: Vector3, hand_basis: Basis,
 			w: float, pole: Vector3 = Vector3.ZERO) -> void:
@@ -949,10 +1112,16 @@ func freeze_pose(logical: StringName, t: float) -> void:
 	_w_guard = 1.0 if GUARDING.has(logical) else 0.0
 	_w_stance = 1.0 if STANCE.has(logical) else 0.0
 	_w_plant = 0.0 if UNPLANTED.has(logical) else 1.0
+	_w_arms = 1.0 if (_spear and STANCE.has(logical) and not _dead) else 0.0
+	_w_block = 1.0 if logical in [&"block", &"block_hit", &"bash"] else 0.0
+	_w_tuck = 1.0 if TUCKED.has(logical) else 0.0
 	if _rig != null:
 		_rig.stance_weight = _w_stance
 		_rig.plant_weight = _w_plant
 		_rig.ik_weight = 0.0 if (_dead or logical in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
+		if _has_shield:
+			_rig.guard_weight = 0.9 if logical == &"ready_idle" else _w_guard
+			_rig.guard_low = 1.0 if logical == &"ready_idle" else 0.0
 	_player.speed_scale = 1.0
 	_player.play(real, 0.0)
 	var len: float = _player.get_animation(real).length
@@ -960,6 +1129,7 @@ func freeze_pose(logical: StringName, t: float) -> void:
 	_player.speed_scale = 0.0
 	if _rig != null:
 		_update_action(1.0)
+		_push_arms()
 
 ## Stance kind for the current clip and its wind-up -> impact -> recover
 ## envelope (0 at guard, 1 fully committed), from the clip's normalised time.
@@ -967,13 +1137,15 @@ func _update_action(k: float) -> void:
 	var real: String = _real(_current)
 	var kind: StringName = &"guard"
 	if _current in [&"thrust", &"attack", &"attack_alt", &"attack_alt2", &"bash"]:
-		if real.contains("Stab"):
+		if real.contains("Stab") or (_spear and _current != &"bash"):
 			kind = &"lunge"
 		elif _current == &"bash" or real.contains("Block_Attack"):
 			kind = &"bash"
 		else:
 			kind = &"swing"
 	var want: float = 0.0
+	_draw = 0.0
+	_strike = 0.0
 	if kind != &"guard" and _player != null and _player.current_animation != "":
 		var length: float = maxf(_player.current_animation_length, 0.01)
 		var t: float = clampf(_player.current_animation_position / length, 0.0, 1.0)
@@ -982,12 +1154,32 @@ func _update_action(k: float) -> void:
 		var imp: float = clampf(imp_s / length, 0.15, 0.85)
 		var rec: float = imp + (1.0 - imp) * 0.35
 		want = smoothstep(0.0, imp, t) * (1.0 - smoothstep(rec, 1.0, t))
+		# Arms: draw back over the first half of the wind-up, drive through
+		# the impact, hold briefly, then settle back to guard.
+		_draw = smoothstep(0.0, imp * 0.5, t) * (1.0 - smoothstep(imp * 0.55, imp * 0.95, t))
+		_strike = smoothstep(imp * 0.55, imp, t) * (1.0 - smoothstep(rec, 1.0, t))
 	if kind != _rig.stance_kind:
 		if _rig.action < 0.05 or k >= 1.0:
 			_rig.stance_kind = kind
 		else:
 			want = 0.0   # ease out of the old action before switching kind
 	_rig.action = want if k >= 1.0 else move_toward(_rig.action, want, maxf(k * 1.5, 0.0))
+
+## Hands the authored-arm inputs to the rig (spear fighters).
+func _push_arms() -> void:
+	if _rig == null:
+		return
+	_rig.arm_weight = _w_arms
+	_rig.arm_draw = _draw
+	_rig.arm_strike = _strike
+	_rig.arm_block = _w_block
+	_rig.tuck_weight = _w_tuck * (1.0 - _w_arms)
+	var target: int = 0
+	if _current == &"attack_alt":
+		target = 1
+	elif _current == &"attack_alt2":
+		target = 2
+	_rig.arm_target = target
 
 func is_dead() -> bool:
 	return _dead
