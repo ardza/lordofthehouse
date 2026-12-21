@@ -1388,6 +1388,123 @@ func _scale_labels() -> void:
 		c.sub.visible = zoom < 120.0
 	fx.label_scale = k * 0.9
 	fx.labels_visible = zoom < 130.0
+	_declutter()
+
+# ============================================================ label declutter
+
+var _dc_alpha: Dictionary = {}     # Label3D -> shown fraction (eased)
+
+## Screen-space declutter: labels claim screen space by importance (selected >
+## capitals > seats > ETAs > hosts > castles > parcels). A label that would
+## overlap a more important one, or a HUD panel, tries a nudge (small labels
+## only) and otherwise fades out. Sub-lines and meters follow their label.
+func _declutter() -> void:
+	if camera == null or not camera.is_inside_tree():
+		return
+	var entries: Array[Array] = []    # [prio, Label3D, followers, movable]
+	for key: Variant in _labels:
+		var e: Dictionary = _labels[key]
+		var prio: float = 100.0
+		if String(key) == PLAYER_CAPITAL_KEY:
+			prio = 120.0
+		elif String(key) == RIVAL_CAPITAL_KEY:
+			prio = 110.0
+		if String(key) == selected_key:
+			prio = 200.0
+		var fol: Array[Node3D] = [e["sub"] as Node3D]
+		if e.has("meter"):
+			fol.append(e["meter"] as Node3D)
+		entries.append([prio, e["name"], fol, false])
+	for id: Variant in fx.hosts:
+		var h: Dictionary = fx.hosts[id]
+		var mine: bool = String((h.get("data", {}) as Dictionary).get("owner", "")) == "player"
+		var sel: bool = selected_key == ARMY_PREFIX + String(id)
+		entries.append([190.0 if sel else (75.0 if mine else 65.0), h["name"], [h["sub"] as Node3D] as Array[Node3D], false])
+		entries.append([85.0, h["eta"], [] as Array[Node3D], false])
+	for id: Variant in castles:
+		var c: RealmCastle = castles[id]
+		entries.append([60.0, c.label, [c.sub as Node3D] as Array[Node3D], false])
+	for l: Label3D in _parcel_labels:
+		entries.append([10.0, l, [] as Array[Node3D], true])
+	entries.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) > float(y[0]))
+
+	var taken: Array[Rect2] = hud.reserved_rects() if hud != null else ([] as Array[Rect2])
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var screen: Rect2 = Rect2(Vector2.ZERO, vp)
+	for en: Array in entries:
+		var l: Label3D = en[1]
+		var fol: Array[Node3D] = en[2]
+		var want: bool = l.visible and l.text != ""
+		var ok: bool = false
+		if want:
+			var tries: Array[float] = [0.0]
+			if bool(en[3]):
+				tries = [0.0, 70.0, -70.0]
+			for dy: float in tries:
+				var r: Rect2 = _label_rect(l, dy)
+				if r.size == Vector2.ZERO or not screen.intersects(r):
+					break
+				for f: Node3D in fol:
+					var fl: Label3D = f as Label3D
+					if fl != null and fl.visible and fl.text != "":
+						var fr: Rect2 = _label_rect(fl, dy)
+						if fr.size != Vector2.ZERO:
+							r = r.merge(fr)
+				var clear: bool = true
+				for t: Rect2 in taken:
+					if t.intersects(r):
+						clear = false
+						break
+				if clear:
+					taken.append(r)
+					ok = true
+					if bool(en[3]):
+						l.offset = Vector2(0, dy)
+					break
+		var cur: float = float(_dc_alpha.get(l, 1.0))
+		cur = move_toward(cur, 1.0 if ok else 0.0, get_process_delta_time() * 5.0)
+		_dc_alpha[l] = cur
+		_dc_fade(l, cur)
+		for f: Node3D in fol:
+			_dc_fade(f, cur)
+
+var _dc_base: Dictionary = {}      # Label3D -> [base alpha, base outline alpha, written alpha, written outline alpha]
+
+## Fades a decluttered label through its modulate alpha (GeometryInstance3D
+## transparency is not honoured by Label3D on every renderer). Other code may
+## reset the alpha each frame; that new value becomes the base.
+func _dc_fade(n: Node3D, cur: float) -> void:
+	var l: Label3D = n as Label3D
+	if l == null:
+		var g: GeometryInstance3D = n as GeometryInstance3D
+		if g != null and cur < 0.5:
+			g.visible = false
+		return
+	var b: Array = _dc_base.get(l, [1.0, 1.0, -1.0, -1.0])
+	if not is_equal_approx(l.modulate.a, float(b[2])):
+		b[0] = l.modulate.a
+	if not is_equal_approx(l.outline_modulate.a, float(b[3])):
+		b[1] = l.outline_modulate.a
+	l.modulate.a = float(b[0]) * cur
+	l.outline_modulate.a = float(b[1]) * cur
+	b[2] = l.modulate.a
+	b[3] = l.outline_modulate.a
+	_dc_base[l] = b
+
+## Approximate screen rect of a billboard label.
+func _label_rect(l: Label3D, extra_dy: float) -> Rect2:
+	var pos: Vector3 = l.global_position
+	if camera.is_position_behind(pos):
+		return Rect2()
+	var sp: Vector2 = camera.unproject_position(pos)
+	var right: Vector2 = camera.unproject_position(pos + camera.global_basis.x)
+	var ppw: float = sp.distance_to(right)            # screen px per world unit at the label
+	var unit: float = l.pixel_size * l.global_basis.get_scale().y * ppw  # screen px per label pixel
+	var h: float = float(l.font_size) * unit * 1.05
+	var w: float = float(l.text.length()) * float(l.font_size) * 0.62 * unit
+	var c: Vector2 = sp - Vector2(l.offset.x, l.offset.y + extra_dy) * unit
+	var r: Rect2 = Rect2(c - Vector2(w, h) * 0.5, Vector2(w, h))
+	return r.grow(4.0)
 
 # ============================================================ events
 

@@ -29,6 +29,10 @@ uniform sampler2D tex_rock : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_dirt : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_sand : source_color, filter_linear_mipmap, repeat_enable;
 uniform float tex_scale = 0.35;
+uniform sampler2D tex_rock_n : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform bool use_rock_normal = false;
+uniform sampler2D road_mask : filter_linear, repeat_disable;
+uniform float map_half = 112.0;
 
 varying vec3 v_world;
 varying vec3 v_normal;
@@ -68,6 +72,11 @@ float fbm(vec2 p) {
 vec2 warp(vec2 m) {
 	return vec2(sin(m.y * 0.09 + 1.3) + 0.5 * sin(m.y * 0.23 + m.x * 0.05 + 0.7),
 		sin(m.x * 0.08 + 0.4) + 0.5 * sin(m.x * 0.21 - m.y * 0.06 + 2.1)) * 3.2;
+}
+
+vec3 tri_weights(vec3 n) {
+	vec3 w = pow(abs(n), vec3(4.0));
+	return w / (w.x + w.y + w.z);
 }
 
 vec3 tex_or(sampler2D t, vec2 uv, vec3 fallback, float amount) {
@@ -126,9 +135,17 @@ void fragment() {
 	grass = tex_or(tex_grass, xz * tex_scale, grass, 0.8);
 	vec3 forest_floor = mix(vec3(0.115, 0.135, 0.075), vec3(0.17, 0.15, 0.09), mid) * (0.9 + 0.15 * fine);
 	forest_floor = tex_or(tex_dirt, xz * tex_scale, forest_floor, 0.5);
-	vec3 rock = mix(vec3(0.30, 0.29, 0.27), vec3(0.43, 0.41, 0.38), fbm(vec2(xz.x * 0.6, w.y * 1.8 + xz.y * 0.2)));
+	// Rock is triplanar: no stretching on cliffs.
+	vec3 tw = tri_weights(n);
+	float rn = fbm(w.zy * 0.6) * tw.x + fbm(w.xz * 0.6) * tw.y + fbm(w.xy * 0.6) * tw.z;
+	vec3 rock = mix(vec3(0.30, 0.29, 0.27), vec3(0.43, 0.41, 0.38), rn);
 	rock *= 0.85 + 0.2 * fine;
-	rock = tex_or(tex_rock, vec2(xz.x + xz.y, w.y * 1.5) * tex_scale, rock, 0.8);
+	if (use_textures) {
+		float rs = tex_scale * 0.5;
+		vec3 rt = texture(tex_rock, w.zy * rs).rgb * tw.x + texture(tex_rock, w.xz * rs).rgb * tw.y + texture(tex_rock, w.xy * rs).rgb * tw.z;
+		float rl = dot(rt, vec3(0.333));
+		rock = mix(rock, mix(rock * (rl / 0.42), rt * 0.75, 0.35), 0.8);
+	}
 	vec3 sand = vec3(0.52, 0.47, 0.36) * (0.92 + 0.1 * mid);
 	sand = tex_or(tex_sand, xz * tex_scale, sand, 0.7);
 
@@ -137,6 +154,10 @@ void fragment() {
 	float pa = hash12(vec2(float(i1) * 1.7, 3.1)) * 3.14159;
 	vec2 fsz = vec2(5.0, 3.0) * (0.75 + 0.6 * hash12(vec2(float(i1), 8.4)));
 	vec2 fr = mat2(vec2(cos(pa), sin(pa)), vec2(-sin(pa), cos(pa))) * (xz + warp(xz * 0.6) * 0.5);
+	// strips: each row of fields gets its own width, rows are offset
+	float row = floor(fr.y / fsz.y);
+	fsz.x *= 0.5 + 1.4 * hash12(vec2(row, float(i1)));
+	fr.x += hash12(vec2(row, 4.2)) * fsz.x;
 	vec2 cell = floor(fr / fsz);
 	float fh = hash12(cell + float(i1) * 13.0);
 	vec3 field = fh < 0.25 ? vec3(0.42, 0.38, 0.20) : (fh < 0.5 ? vec3(0.30, 0.33, 0.16) : (fh < 0.75 ? vec3(0.36, 0.30, 0.20) : grass * 1.05));
@@ -145,8 +166,19 @@ void fragment() {
 	float hedge = smoothstep(0.47, 0.5, max(fe.x, fe.y));
 	field = mix(field * furrow, vec3(0.16, 0.19, 0.09), hedge * 0.65);
 
+	// Open country: meadow, heath and scrub instead of one even lawn.
+	float lc = fbm(xz * 0.03 + vec2(11.0, 3.0));
+	vec3 heath = vec3(0.30, 0.25, 0.19) * (0.9 + 0.2 * mid);
+	vec3 scrub = mix(vec3(0.19, 0.21, 0.11), vec3(0.25, 0.26, 0.13), smoothstep(0.3, 0.8, vnoise(xz * 1.7)));
+	vec3 meadow = grass * vec3(1.06, 1.08, 0.95);
 	vec3 col = grass;
-	float farm = clamp(v_mask.b * smoothstep(0.3, 0.55, vnoise(xz * 0.05)) * 1.5, 0.0, 1.0);
+	col = mix(col, meadow, smoothstep(0.45, 0.6, lc) * (1.0 - smoothstep(0.62, 0.72, lc)));
+	col = mix(col, heath, smoothstep(0.64, 0.76, lc) * (1.0 - v_mask.r));
+	col = mix(col, scrub, smoothstep(0.38, 0.26, lc) * 0.6);
+	vec2 ruv = (xz + vec2(map_half)) / (2.0 * map_half);
+	float near_road = texture(road_mask, ruv).r;
+	float farm_zone = max(v_mask.b, near_road * 0.9 * (1.0 - v_mask.r) * (1.0 - v_mask.g));
+	float farm = clamp(farm_zone * smoothstep(0.25, 0.5, vnoise(xz * 0.07) * 0.7 + farm_zone * 0.45) * 1.6, 0.0, 1.0);
 	farm *= smoothstep(0.0, 1.2, edge);   // fields stop short of parcel boundaries (hedgerows)
 	col = mix(col, field, farm * (1.0 - smoothstep(0.08, 0.2, slope)));
 	col = mix(col, forest_floor, clamp(v_mask.g * 1.2, 0.0, 1.0));
@@ -231,6 +263,16 @@ void fragment() {
 		}
 	}
 
+	// Detail normal (triplanar rock normal map on steep ground) for sculpted relief.
+	if (use_rock_normal) {
+		float rs2 = tex_scale * 0.5;
+		vec3 n1 = texture(tex_rock_n, w.zy * rs2).xyz * 2.0 - 1.0;
+		vec3 n2 = texture(tex_rock_n, w.xz * rs2).xyz * 2.0 - 1.0;
+		vec3 n3 = texture(tex_rock_n, w.xy * rs2).xyz * 2.0 - 1.0;
+		vec3 bump = vec3(0.0, n1.y, n1.x) * tw.x + vec3(n2.x, 0.0, n2.y) * tw.y + vec3(n3.x, n3.y, 0.0) * tw.z;
+		vec3 nw = normalize(n + bump * (0.06 + 0.6 * rocky));
+		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	}
 	ALBEDO = col;
 	ROUGHNESS = mix(0.95, 0.6, snow);
 	SPECULAR = 0.2;
