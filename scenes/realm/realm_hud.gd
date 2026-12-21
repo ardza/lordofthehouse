@@ -35,6 +35,15 @@ var card_action: HBoxContainer
 var _card_action_glyph: RealmGlyph
 var _card_action_label: Label
 var _loyalty_row: HBoxContainer
+var _card_action2: HBoxContainer
+var _card_action2_glyph: RealmGlyph
+var _card_action2_label: Label
+var _footer_box: HBoxContainer
+var footer_texts: Array[String] = []
+var mode_banner: PanelContainer
+var _mode_title: Label
+var _mode_body: Label
+var _mode_status: Label
 
 func _init() -> void:
 	layer = 5
@@ -49,6 +58,7 @@ func _init() -> void:
 	_build_petition(root)
 	_build_card(root)
 	_build_footer(root)
+	_build_mode_banner(root)
 
 # ------------------------------------------------------------------ builders
 
@@ -156,8 +166,8 @@ func _build_petition(root: Control) -> void:
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override(&"separation", 0)
 	h.add_child(v)
-	v.add_child(_label("Throne Room", 34, GOLD, _head_font))
-	v.add_child(_label("A petitioner awaits your judgement", 26, INK))
+	v.add_child(_label("The Docket", 34, GOLD, _head_font))
+	v.add_child(_label("A matter awaits your judgement", 26, INK))
 	_petition.visible = false
 
 func _build_card(root: Control) -> void:
@@ -209,7 +219,23 @@ func _build_card(root: Control) -> void:
 	card_action.add_child(_card_action_glyph)
 	_card_action_label = _label("", 30, INK, _bold_font)
 	card_action.add_child(_card_action_label)
+	_card_action2 = HBoxContainer.new()
+	_card_action2.add_theme_constant_override(&"separation", 10)
+	card_action.add_child(_card_action2)
+	var gap: Control = Control.new()
+	gap.custom_minimum_size = Vector2(26, 0)
+	_card_action2.add_child(gap)
+	_card_action2_glyph = RealmGlyph.new(&"square", 40)
+	_card_action2.add_child(_card_action2_glyph)
+	_card_action2_label = _label("", 30, INK, _bold_font)
+	_card_action2.add_child(_card_action2_label)
 	card.visible = false
+
+const NORMAL_FOOTER: Array[Array] = [
+	[&"cross", "Select"], [&"square", "Divide Lands"], [&"triangle", "Enter Capital"], [&"leftright", "Cycle"],
+	[&"L1", "To Capital"], [&"up", "Council"], [&"down", "Edicts"], [&"R1", "Docket"],
+	[&"L3", "Codex"], [&"Create", "Speed"], [&"R3", "Pause"], [&"Options", "Menu"],
+]
 
 func _build_footer(root: Control) -> void:
 	var bar: PanelContainer = _panel(0, 24, 8)
@@ -218,23 +244,65 @@ func _build_footer(root: Control) -> void:
 	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bar.offset_top = -62
 	root.add_child(bar)
-	var h: HBoxContainer = HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override(&"separation", 8)
-	bar.add_child(h)
-	var items: Array[Array] = [
-		[&"cross", "Province"], [&"triangle", "Enter Capital"], [&"leftright", "Cycle"],
-		[&"up", "Council"], [&"down", "Edicts"], [&"R1", "Throne Room"],
-		[&"L3", "Codex"], [&"Create", "Speed"], [&"R3", "Pause"], [&"Options", "Menu"],
-	]
+	_footer_box = HBoxContainer.new()
+	_footer_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_footer_box.add_theme_constant_override(&"separation", 8)
+	bar.add_child(_footer_box)
+	set_footer(NORMAL_FOOTER)
+
+## items: [[glyph StringName, text], ...]
+func set_footer(items: Array[Array]) -> void:
+	for c: Node in _footer_box.get_children():
+		_footer_box.remove_child(c)
+		c.queue_free()
+	footer_texts.clear()
 	for i: int in items.size():
 		var it: Array = items[i]
 		if i > 0:
 			var sp: Control = Control.new()
 			sp.custom_minimum_size = Vector2(6, 0)
-			h.add_child(sp)
-		h.add_child(RealmGlyph.new(it[0] as StringName, 36))
-		h.add_child(_label(String(it[1]), 28, INK))
+			_footer_box.add_child(sp)
+		_footer_box.add_child(RealmGlyph.new(it[0] as StringName, 36))
+		_footer_box.add_child(_label(String(it[1]), 28, INK))
+		footer_texts.append(String(it[1]))
+
+func _build_mode_banner(root: Control) -> void:
+	mode_banner = _panel(14, 30, 14)
+	mode_banner.name = "ModeBanner"
+	mode_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	mode_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	mode_banner.offset_left = -420
+	mode_banner.offset_right = 420
+	mode_banner.offset_top = 96
+	root.add_child(mode_banner)
+	var v: VBoxContainer = VBoxContainer.new()
+	v.add_theme_constant_override(&"separation", 4)
+	mode_banner.add_child(v)
+	_mode_title = _label("", 42, GOLD, _head_font)
+	_mode_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_mode_title)
+	_mode_body = _label("", 28, INK)
+	_mode_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mode_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mode_body.custom_minimum_size = Vector2(780, 0)
+	v.add_child(_mode_body)
+	_mode_status = _label("", 30, Color(0.95, 0.80, 0.50), _bold_font)
+	_mode_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_mode_status)
+	mode_banner.visible = false
+
+## Shows the editor / march banner. Empty title hides it.
+func show_mode(title: String, body: String, accent: Color = GOLD) -> void:
+	mode_banner.visible = title != ""
+	_mode_title.text = title
+	_mode_title.add_theme_color_override(&"font_color", accent)
+	_mode_body.text = body
+	if title != "":
+		_petition.visible = false
+
+func set_mode_status(text: String, bad: bool = false) -> void:
+	_mode_status.text = text
+	_mode_status.add_theme_color_override(&"font_color", Color(0.98, 0.45, 0.38) if bad else Color(0.95, 0.80, 0.50))
 
 # ------------------------------------------------------------------ updates
 
@@ -282,6 +350,8 @@ func set_resources_fallback(res: Dictionary) -> void:
 	_res_fallback.text = "   ".join(parts)
 
 func show_petition(on: bool) -> void:
+	if mode_banner != null and mode_banner.visible:
+		on = false
 	if on == _petition.visible:
 		return
 	_petition.visible = on
@@ -321,6 +391,14 @@ func show_card(info: Dictionary) -> void:
 	_card_action_label.text = at
 	_card_action_glyph.kind = info.get("action_glyph", &"cross") as StringName
 	_card_action_glyph.queue_redraw()
+	var at2: String = String(info.get("action2_text", ""))
+	_card_action2.visible = at2 != ""
+	_card_action2_label.text = at2
+	_card_action2_glyph.kind = info.get("action2_glyph", &"square") as StringName
+	_card_action2_glyph.queue_redraw()
+	card_action.visible = at != "" or at2 != ""
+	_card_action_glyph.visible = at != ""
+	_card_action_label.visible = at != ""
 	# Keep the card centred on its content width.
 	var ms: Vector2 = card.get_combined_minimum_size()
 	var w: float = maxf(ms.x, 760.0)
