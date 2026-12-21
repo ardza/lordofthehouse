@@ -60,7 +60,7 @@ Rules:
 | `cam_*` | Right stick | IJKL | Orbit / pitch |
 | `menu` | Options | P | Pause menu |
 | `map` | Create / Touchpad | M | Realm: cycle speed. City/Battle: back to realm |
-| `dpad_*`, `ui_*` | D-pad | Arrows | Menu navigation, speed (Realm: D-pad L/R) |
+| `dpad_*`, `ui_*` | D-pad | Arrows | Menu navigation; Realm ◄► cycle seats, ▲ Council, ▼ Edicts; City ▲ Edicts, ◄ Council, ► Docket |
 
 **Focus rules**: every screen calls `grab_focus()` on a sensible default when shown;
 every focusable Control has explicit `focus_neighbor_*` (or lives in a Box/Grid where
