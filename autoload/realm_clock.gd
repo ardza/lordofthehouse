@@ -7,7 +7,9 @@ extends Node
 
 const SPEEDS: Array[int] = [0, 1, 2, 4]
 ## Real seconds per in-game day at 1x.
-const SECONDS_PER_DAY: float = 0.5
+## 1x: a day every 1.6 s, a month every ~48 s (4x: ~12 s). Slow enough that
+## a few days of marching between places is felt and can be reacted to.
+const SECONDS_PER_DAY: float = 1.6
 const DAYS_PER_MONTH: int = 30
 
 var speed: int = 0
