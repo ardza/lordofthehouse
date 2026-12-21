@@ -261,6 +261,8 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 	var won: bool = String(result.get("winner", "enemy")) == "player"
 	var stats: Dictionary = c.s["stats"]
 	stats["battles_won" if won else "battles_lost"] = int(stats.get("battles_won" if won else "battles_lost", 0)) + 1
+	if String(pb.get("enemy_source", "")) == "rival":
+		stats["last_rival_battle_day"] = c.day()
 	# --- Player losses: regulars from the army, militia from the townsfolk.
 	var sent: Dictionary = pb.get("sent", {})
 	var militia: int = int(pb.get("militia", 0))
@@ -362,6 +364,7 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 		c.notify(String(line), "good" if won else "bad")
 	if lost_regular + lost_militia > 0:
 		c.notify("%d of our men will not come home." % (lost_regular + lost_militia), "info")
+	SimCodex.update_lore(c)
 	c.emit("resources_changed")
 	c.emit("factions_changed")
 	c.emit("council_changed")

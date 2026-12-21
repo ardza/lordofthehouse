@@ -198,3 +198,18 @@ the sim and flushed to `EventBus` by `Game` after every call.
 **Data notes for other engineers**: building `model` paths contain `{color}` (blue/red/green/yellow); also `model_scale` (3.0), optional `model_variants` and `decor` (house, farm), `removable: false` on the keep. `data/crises.json` lists the opening crises. Tutorial hints emitted by the sim: `first_realm` (new campaign), `throne_room` (first petition), `province_loyalty`, `council`, `edicts` (months 1–3), `dispatch_general` (first battle setup). Scenes emit `first_city`, `build_snap`, `battle_camera` themselves.
 
 **Time**: `Game.advance_days()` emits `day_passed` each day and `month_passed` every 30 days. Seasons are 90 days; a year is 360.
+
+### Royal Codex and intel (Simulation)
+
+`Game.get_codex()` builds the glossary on demand (no signal; re-read on open):
+`{"houses": [...], "people": [...], "provinces": [...], "lore": [...]}`.
+- **house**: `id, name, seat, sigil{emblem, primary: Color, secondary: Color}, lore[<=3], active, distant, claimant, head_id, people[char ids], provinces[ids], stance_to_player ("self"|"ally"|"friendly"|"neutral"|"wary"|"hostile"|"at_war"), stance_text, relations[{house_id, stance, text}], strength_text, intel, intel_text, spy`.
+- **person**: `id, name, title, house_id, role, status, portrait, traits[names], loyalty_text, loyalty (-1 if hidden), liege (char or house id), ambition_text, relations[{char_id, kind, text}], known_secret_text, notes[<=2], intel, intel_text`.
+- **province**: `id, name, owner, loyalty, rival_loyalty, specialty_text, warden_name, lore`. **lore**: `id, title, lines[<=3], known` (unknown entries have the title "An Untold Tale" and no lines).
+
+Intel levels (per house, and per person = max(house, personal)): 0 Unknown (name/title/public notes), 1 Rumoured ("Rumoured: Cruel?" for up to 2 traits, kin/spouse/sworn only), 2 Known (traits, loyalty band, ambition band, non-secret relations, house-to-house relations), 3 Well known (exact loyalty, secret relations such as lovers, uncovered secrets). Your court and anyone in your dungeon are always 3. Stance to the player is always shown; house-to-house relations below 2 come back as `stance: "unknown"`. Non-public people (e.g. Brother Corvin) are not listed until intel 2. `get_character()` applies the same masking to foreigners (`loyalty`/`ambition`/`skill` = -1, empty traits/secret).
+
+Sources: envoys and friendly or allied houses raise intel to 2; province envoys, trade and gifts add a little; a planted spy adds +1 about every 3 months, up to 3, and can uncover secrets. Spies can be unmasked. Intel decays slowly to the house's base level without sources.
+- `Game.get_intel_actions(house_id)` -> `[{action, label, cost_text, enabled, reason}]`
+- `Game.intel_action(house_id, action)` -> `{ok, message}`; `&"plant_spy"` (80 gold, chance from Spymaster skill; failure is a diplomatic incident, sometimes your agent is captured), `&"recall_spy"`, `&"send_envoy"` (30 gold, 60-day cooldown, warms distant houses / calms Morcant; not allowed at war).
+Data: `data/lore.json` (legends), `houses.json` (`head_id`, `base_intel`, `attitude`, `interest_province`, `relations`, `strength_text`), and character fields `house`, `public`, `public_note`, `relations[{char_id, kind, text, secret}]`, `secret{text, severity}` for foreigners.

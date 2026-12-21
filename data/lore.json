@@ -1,0 +1,84 @@
+{
+ "items": [
+  {
+   "id": "nine_day_queen",
+   "title": "The Nine-Day Queen",
+   "known": true,
+   "lines": [
+    "Morcant's grandmother took the crown and held it nine days.",
+    "On the tenth, the lords remembered their oaths.",
+    "Her daughter Maelis still keeps the nine days as feasts."
+   ]
+  },
+  {
+   "id": "drowned_abbey",
+   "title": "The Drowned Abbey",
+   "known": true,
+   "lines": [
+    "The abbey of Saint Wend sank into the Blackmere in one night.",
+    "Fishermen say the bells still ring under the water.",
+    "Morcant built its hall on the abbey's stones."
+   ]
+  },
+  {
+   "id": "humming_stones",
+   "title": "The Humming Stones",
+   "unlock": "greywood",
+   "lines": [
+    "Deep in the Greywood stand stones older than any church.",
+    "On still nights they hum. Woodsmen will not camp near them.",
+    "Your foresters say the sound is getting louder."
+   ]
+  },
+  {
+   "id": "salt_widows",
+   "title": "The Salt Widows",
+   "unlock": "saltmere_coast",
+   "lines": [
+    "Saltmere women walk the strand at dawn, calling names.",
+    "Not their husbands' names. Nobody knows whose.",
+    "The harbour-reeves pay them not to stop."
+   ]
+  },
+  {
+   "id": "iron_barrow",
+   "title": "The Iron King's Barrow",
+   "unlock": "iron_highlands",
+   "lines": [
+    "The highland mines broke into a barrow of iron-clad dead.",
+    "The miners sealed it again, and will not say why.",
+    "The ore from that seam rings like a bell when struck."
+   ]
+  },
+  {
+   "id": "pale_riders",
+   "title": "The Pale Riders",
+   "unlock": "first_battle",
+   "lines": [
+    "Before your first battle, sentries saw riders on the ridge.",
+    "Grey horses. No banners. No sound.",
+    "By dawn there were no tracks."
+   ]
+  },
+  {
+   "id": "counting_monks",
+   "title": "The Counting Monks",
+   "unlock": "lights_in_the_mill",
+   "lines": [
+    "The drowned monks of Saint Wend are said to count at night.",
+    "Coins, bones, days. Nobody agrees on what.",
+    "Your priest says they are counting down."
+   ]
+  },
+  {
+   "id": "ravens_leave",
+   "title": "When the Ravens Leave",
+   "unlock": "morcant_intimate",
+   "lines": [
+    "Morcant's ravens have nested in Blackmere tower for a hundred years.",
+    "Corvin keeps a ledger of how many remain.",
+    "This year the number has started to fall."
+   ]
+  }
+ ]
+}

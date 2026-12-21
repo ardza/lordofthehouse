@@ -20,7 +20,8 @@ static func view(c: SimCampaign, id: String) -> Dictionary:
 	var trait_names: Array[String] = []
 	for t: Variant in ch["traits"]:
 		trait_names.append(String(c.defs.ref("traits", String(t)).get("name", String(t))))
-	return {
+	var lv: int = SimIntel.person_level(c, id)
+	var v: Dictionary = {
 		"id": id,
 		"name": String(ch["name"]),
 		"title": String(ch["title"]),
@@ -46,7 +47,25 @@ static func view(c: SimCampaign, id: String) -> Dictionary:
 		"friends": (ch["friends"] as Array).duplicate(),
 		"rivals": (ch["rivals"] as Array).duplicate(),
 		"ransom_value": ransom_value(c, id) if String(ch["status"]) == "dungeon" else 0,
+		"house_id": SimIntel.house_of(c, id),
+		"intel": lv,
 	}
+	# Foreigners: never reveal more than the player's intel allows.
+	if lv < 3:
+		v["loyalty"] = -1.0
+		v["secret_text"] = ""
+		v["ambition_text"] = ""
+		v["plotting"] = false
+		v["rivals"] = []
+		v["friends"] = []
+		v["has_secret"] = false
+	if lv < 2:
+		v["traits"] = []
+		v["trait_names"] = []
+		v["ambition"] = -1.0
+		v["skill"] = -1.0
+		v["bio"] = ""
+	return v
 
 static func list(c: SimCampaign, filter: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -316,6 +335,7 @@ static func _join_rival(c: SimCampaign, id: String) -> void:
 	var ch: Dictionary = c.ch(id)
 	ch["side"] = "rival"
 	ch["status"] = "free"
+	ch["loyalty"] = 60.0   # now measured toward their new liege
 	c.add_troops_rival("levy_spear", 8)
 	c.rival()["aggression"] = clampf(float(c.rival()["aggression"]) + 5.0, 0.0, 100.0)
 	c.emit("rival_action", ["%s has joined %s." % [String(ch["name"]), String(c.rival()["name"])]])

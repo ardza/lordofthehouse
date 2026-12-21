@@ -41,8 +41,15 @@ static func from_dict(c: SimCampaign, d: Dictionary) -> void:
 	_ints(pb, ["militia", "day"])
 	_int_values(pb.get("sent", {}))
 	_int_values(pb.get("enemy_sent", {}))
+	_ints(s.get("stats", {}), ["last_rival_battle_day"])
+	var intel: Dictionary = s.get("intel", {})
+	_ints(intel, ["last_wins"])
+	for hid: Variant in intel.get("houses", {}):
+		_ints((intel["houses"] as Dictionary)[hid], ["spy_since", "envoy_until"])
 	_fill_defaults(s)
 	c.s = s
+	if not s.has("intel"):
+		SimIntel.init(c)
 	c.events.clear()
 
 static func _ints(d: Variant, keys: Array) -> void:
@@ -62,7 +69,7 @@ static func _int_values(d: Variant) -> void:
 
 ## Keys added after version 1 get defaults here so older saves keep loading.
 static func _fill_defaults(s: Dictionary) -> void:
-	var defaults: Dictionary = {"edicts": [], "pending_battle": {}, "field_general": "", "log": [],
+	var defaults: Dictionary = {"edicts": [], "pending_battle": {}, "field_general": "", "log": [], "lore_known": [],
 		"flags": {"hints": [], "victory": false, "traitor_gates": ""},
 		"stats": {"months": 0, "battles_won": 0, "battles_lost": 0}}
 	for k: String in defaults:

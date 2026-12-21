@@ -257,6 +257,7 @@ static func action(c: SimCampaign, pid: String, act: StringName) -> Dictionary:
 			var setup: Dictionary = SimWar.make_setup(c, pid, true)
 			c.emit("battle_requested", [setup])
 			msg = "Your host marches on %s." % pname
+	SimIntel.on_province_action(c, pid, act)
 	c.emit("province_changed", [pid])
 	c.emit("resources_changed")
 	return {"ok": true, "message": msg}

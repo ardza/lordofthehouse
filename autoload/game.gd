@@ -432,6 +432,28 @@ func clear_campaign() -> void:
 	_campaign().events.clear()
 	last_battle_setup = {}
 
+## The Royal Codex: {"houses": [...], "people": [...], "provinces": [...], "lore": [...]}.
+## Filtered by intel: nothing the player has not learned is included. Re-read on open.
+func get_codex() -> Dictionary:
+	if not _campaign().active():
+		return {"houses": [], "people": [], "provinces": [], "lore": []}
+	var d: Dictionary = SimCodex.build(_campaign())
+	_flush()
+	return d
+
+## Intelligence actions on a foreign house: [{action, label, cost_text, enabled, reason}]
+## actions: &"plant_spy", &"recall_spy", &"send_envoy".
+func get_intel_actions(house_id: String) -> Array[Dictionary]:
+	return SimIntel.actions(_campaign(), house_id) if _campaign().active() else _empty()
+
+## Performs an intel action. Returns {"ok": bool, "message": String}.
+func intel_action(house_id: String, action: StringName) -> Dictionary:
+	if not _campaign().active():
+		return {"ok": false, "message": ""}
+	var r: Dictionary = SimIntel.action(_campaign(), house_id, action)
+	_flush()
+	return r
+
 func _empty() -> Array[Dictionary]:
 	var a: Array[Dictionary] = []
 	return a

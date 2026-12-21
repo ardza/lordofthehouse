@@ -74,6 +74,7 @@ static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, 
 	_make_characters(c, house_name, b)
 	_make_provinces(c, b)
 	_make_rival(c)
+	SimIntel.init(c)
 	# Keep at the origin.
 	(s["buildings"] as Array).append({"uid": 1, "def_id": "keep", "pos": [0.0, 0.0, 0.0], "rot_y": 0.0})
 	s["next_uid"] = 2
@@ -209,6 +210,11 @@ static func _char_state(d: Dictionary) -> Dictionary:
 		"ambition_id": "",
 		"plot": {"active": false, "progress": 0.0, "kind": "", "known": false},
 		"imprisoned_unjustly": false,
+		"house": String(d.get("house", "")),
+		"relations": (d.get("relations", []) as Array).duplicate(true),
+		"public": bool(d.get("public", true)),
+		"public_note": String(d.get("public_note", "")),
+		"own_secret": (d.get("secret", {}) as Dictionary).duplicate(),
 	}
 
 static func _make_provinces(c: SimCampaign, b: Dictionary) -> void:

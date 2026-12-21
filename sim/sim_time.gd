@@ -28,6 +28,7 @@ static func tick_month(c: SimCampaign) -> void:
 	if c.is_over():
 		return
 	SimRealm.tick_month(c)
+	SimIntel.tick_month(c)
 	_crisis(c)
 	var m: int = int(stats["months"])
 	if m == 1:

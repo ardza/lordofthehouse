@@ -234,7 +234,12 @@ func trait_mult(id: String, key: String) -> float:
 
 func secret_def(id: String) -> Dictionary:
 	var c: Dictionary = ch(id)
-	if c.is_empty() or String(c.get("secret_id", "")) == "":
+	if c.is_empty():
+		return {}
+	if String(c.get("secret_id", "")) == "":
+		var own: Dictionary = c.get("own_secret", {})
+		if own.has("text"):
+			return {"id": "own", "kind": "scandal", "severity": int(own.get("severity", 1)), "plot": false, "text": String(own["text"])}
 		return {}
 	for sd: Variant in defs.doc_ref("characters").get("secret_pool", []):
 		if String((sd as Dictionary)["id"]) == String(c["secret_id"]):

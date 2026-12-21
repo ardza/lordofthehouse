@@ -1,68 +1,192 @@
 {
-  "items": [
+ "items": [
+  {
+   "id": "player",
+   "template": true,
+   "active": true,
+   "name": "House Varn",
+   "seat": "Varnhold",
+   "colors": {
+    "primary": "#2f4f8a",
+    "secondary": "#d8c48a"
+   },
+   "sigil": "stag",
+   "lore": "A lesser house that kept its oaths when greater ones sold theirs.",
+   "troop_models": {},
+   "head_id": "ruler"
+  },
+  {
+   "id": "morcant",
+   "active": true,
+   "rival": true,
+   "name": "House Morcant",
+   "seat": "Blackmere",
+   "sigil": "raven",
+   "colors": {
+    "primary": "#7a1f24",
+    "secondary": "#1c1a1a"
+   },
+   "motto": "We Remember.",
+   "lore": [
+    "Lords of Blackmere since the drowning of the old abbey.",
+    "Their grandmother wore the crown for nine days. They never forgot it.",
+    "They pay in silver, and they collect in blood."
+   ],
+   "claimant_id": "edric_morcant",
+   "general_id": "hagen_morcant",
+   "capital_name": "Blackmere",
+   "capital_map_pos": [
+    75,
+    30
+   ],
+   "troop_models": {
+    "levy_spear": "barbarian",
+    "men_at_arms": "barbarian"
+   },
+   "start_army": {
+    "levy_spear": 30,
+    "men_at_arms": 18,
+    "archers": 12,
+    "knights": 6
+   },
+   "start_treasury": 400,
+   "start_aggression": 30,
+   "head_id": "edric_morcant",
+   "base_intel": 1,
+   "strength_text": "The largest host in the west.",
+   "relations": [
     {
-      "id": "player",
-      "template": true,
-      "active": true,
-      "name": "House Varn",
-      "seat": "Varnhold",
-      "colors": {"primary": "#2f4f8a", "secondary": "#d8c48a"},
-      "sigil": "stag",
-      "lore": "A lesser house that kept its oaths when greater ones sold theirs.",
-      "troop_models": {}
+     "house_id": "aldermere",
+     "stance": "wary",
+     "text": "Owes Aldermere ships it never returned."
     },
     {
-      "id": "morcant",
-      "active": true,
-      "rival": true,
-      "name": "House Morcant",
-      "seat": "Blackmere",
-      "sigil": "raven",
-      "colors": {"primary": "#7a1f24", "secondary": "#1c1a1a"},
-      "motto": "We Remember.",
-      "lore": [
-        "Lords of Blackmere since the drowning of the old abbey.",
-        "Their grandmother wore the crown for nine days. They never forgot it.",
-        "They pay in silver, and they collect in blood."
-      ],
-      "claimant_id": "edric_morcant",
-      "general_id": "hagen_morcant",
-      "capital_name": "Blackmere",
-      "capital_map_pos": [75, 30],
-      "troop_models": {"levy_spear": "barbarian", "men_at_arms": "barbarian"},
-      "start_army": {"levy_spear": 30, "men_at_arms": 18, "archers": 12, "knights": 6},
-      "start_treasury": 400,
-      "start_aggression": 30
+     "house_id": "caddoc",
+     "stance": "friendly",
+     "text": "Hires Caddoc axes by the season."
     },
     {
-      "id": "aldermere",
-      "active": false,
-      "name": "House Aldermere",
-      "seat": "Gullhaven",
-      "sigil": "key",
-      "colors": {"primary": "#1f5f63", "secondary": "#e3dcc2"},
-      "lore": ["Sea lords who lend the crown ships and charge it interest.", "Loyal to the tide, and to whoever owns the harbour."],
-      "troop_models": {}
-    },
-    {
-      "id": "caddoc",
-      "active": false,
-      "name": "House Caddoc",
-      "seat": "Hollowcrag",
-      "sigil": "boar",
-      "colors": {"primary": "#5a4632", "secondary": "#c9a14a"},
-      "lore": ["Mountain clans who bend the knee only when it is cold enough.", "They count wealth in cattle and grudges."],
-      "troop_models": {"levy_spear": "barbarian"}
-    },
-    {
-      "id": "sabine",
-      "active": false,
-      "name": "House Sabine",
-      "seat": "Rosewater",
-      "sigil": "rose",
-      "colors": {"primary": "#8a3a5c", "secondary": "#efe6d2"},
-      "lore": ["River merchant-princes. Their poisoners have better manners than most knights.", "They have never lost a war, mostly by never fighting one."],
-      "troop_models": {}
+     "house_id": "sabine",
+     "stance": "neutral",
+     "text": "Takes Sabine silver, and Sabine advice."
     }
-  ]
+   ]
+  },
+  {
+   "id": "aldermere",
+   "active": false,
+   "name": "House Aldermere",
+   "seat": "Gullhaven",
+   "sigil": "key",
+   "colors": {
+    "primary": "#1f5f63",
+    "secondary": "#e3dcc2"
+   },
+   "lore": [
+    "Sea lords who lend the crown ships and charge it interest.",
+    "Loyal to the tide, and to whoever owns the harbour."
+   ],
+   "troop_models": {},
+   "head_id": "tobias_aldermere",
+   "base_intel": 1,
+   "attitude": 50,
+   "interest_province": "saltmere_coast",
+   "strength_text": "Thirty ships. Few soldiers.",
+   "relations": [
+    {
+     "house_id": "morcant",
+     "stance": "wary",
+     "text": "Still waiting for its ships back."
+    },
+    {
+     "house_id": "caddoc",
+     "stance": "neutral",
+     "text": "Too far apart to quarrel."
+    },
+    {
+     "house_id": "sabine",
+     "stance": "hostile",
+     "text": "Rival fleets, rival banks."
+    }
+   ]
+  },
+  {
+   "id": "caddoc",
+   "active": false,
+   "name": "House Caddoc",
+   "seat": "Hollowcrag",
+   "sigil": "boar",
+   "colors": {
+    "primary": "#5a4632",
+    "secondary": "#c9a14a"
+   },
+   "lore": [
+    "Mountain clans who bend the knee only when it is cold enough.",
+    "They count wealth in cattle and grudges."
+   ],
+   "troop_models": {
+    "levy_spear": "barbarian"
+   },
+   "head_id": "brude_caddoc",
+   "base_intel": 0,
+   "attitude": 40,
+   "interest_province": "iron_highlands",
+   "strength_text": "Hill clans. Many axes, little armour.",
+   "relations": [
+    {
+     "house_id": "morcant",
+     "stance": "friendly",
+     "text": "Morcant pays on time."
+    },
+    {
+     "house_id": "aldermere",
+     "stance": "neutral",
+     "text": "Has never seen the sea. Does not miss it."
+    },
+    {
+     "house_id": "sabine",
+     "stance": "wary",
+     "text": "Thinks Sabine soft. Sabine thinks Caddoc smells."
+    }
+   ]
+  },
+  {
+   "id": "sabine",
+   "active": false,
+   "name": "House Sabine",
+   "seat": "Rosewater",
+   "sigil": "rose",
+   "colors": {
+    "primary": "#8a3a5c",
+    "secondary": "#efe6d2"
+   },
+   "lore": [
+    "River merchant-princes. Their poisoners have better manners than most knights.",
+    "They have never lost a war, mostly by never fighting one."
+   ],
+   "troop_models": {},
+   "head_id": "ambrose_sabine",
+   "base_intel": 0,
+   "attitude": 55,
+   "interest_province": "horse_plains",
+   "strength_text": "Hired swords and very deep purses.",
+   "relations": [
+    {
+     "house_id": "morcant",
+     "stance": "neutral",
+     "text": "Lends Morcant silver at a pleasant rate."
+    },
+    {
+     "house_id": "aldermere",
+     "stance": "hostile",
+     "text": "Holds Aldermere's debts. Enjoys it."
+    },
+    {
+     "house_id": "caddoc",
+     "stance": "wary",
+     "text": "Finds Caddoc useful, and unwashed."
+    }
+   ]
+  }
+ ]
 }
