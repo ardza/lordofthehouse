@@ -1,0 +1,62 @@
+{
+  "items": [
+    {
+      "id": "war_tax",
+      "name": "War Tax",
+      "desc": "Every hearth pays for the spears that guard it. Every hearth complains.",
+      "effects_text": "+60% citizen taxes. Commoners and merchants sour each month. Order -6.",
+      "tax_mult": 1.6,
+      "order_mod": -6,
+      "monthly_factions": {"commoners": -3, "merchants": -2},
+      "enact_text": "The war tax is proclaimed. Purses tighten. So do jaws.",
+      "repeal_text": "The war tax is lifted. Taverns toast your name, briefly."
+    },
+    {
+      "id": "martial_law",
+      "name": "Martial Law",
+      "desc": "Soldiers on every corner. Riots end. So does laughter.",
+      "effects_text": "Order +18, no riots, plots harder. Fun -15. Commoners sour, army pleased.",
+      "order_mod": 18,
+      "fun_mod": -15,
+      "no_riots": true,
+      "plot_suppression": 0.15,
+      "upkeep": {"gold": 10},
+      "monthly_factions": {"commoners": -3, "army": 2, "merchants": -1},
+      "enact_text": "Curfew bells ring at dusk. The streets go very quiet.",
+      "repeal_text": "The soldiers leave the corners. Someone starts singing."
+    },
+    {
+      "id": "feast_day",
+      "name": "Feast Days",
+      "desc": "Roast pig, cheap ale and a monthly reminder of who paid for it.",
+      "effects_text": "Fun +25, order +4. Costs 40 food and 25 gold a month.",
+      "fun_mod": 25,
+      "order_mod": 4,
+      "upkeep": {"food": 40, "gold": 25},
+      "monthly_factions": {"commoners": 2, "nobles": 1, "clergy": -1},
+      "enact_text": "Feast days are declared. The pigs are less pleased than the people.",
+      "repeal_text": "The feasts end. The pigs rejoice. Nobody else does."
+    },
+    {
+      "id": "conscription",
+      "name": "Conscription",
+      "desc": "Every able man owes the banner a season. Fields go untended.",
+      "effects_text": "+6 levies a month from your people. Workers lost, commoners sour.",
+      "levy_per_month": 6,
+      "monthly_factions": {"commoners": -3, "army": 2},
+      "order_mod": -3,
+      "enact_text": "Recruiters ride out with drums and lists. Mothers hide their sons.",
+      "repeal_text": "The drums fall silent. Ploughs find their hands again."
+    },
+    {
+      "id": "merchant_charter",
+      "name": "Merchant Charter",
+      "desc": "Guilds trade freely and pay well. Old nobility find this vulgar.",
+      "effects_text": "+35% trade, tariff and market income. Merchants pleased, nobles sour.",
+      "trade_mult": 1.35,
+      "monthly_factions": {"merchants": 3, "nobles": -2},
+      "enact_text": "The charter is sealed. Merchants bow very low, and count very fast.",
+      "repeal_text": "The charter is torn. The guilds remember the price they paid for it."
+    }
+  ]
+}

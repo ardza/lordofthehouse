@@ -13,166 +13,425 @@ extends Node
 ## Council seats: "marshal", "coin", "spymaster", "steward"
 ## Province owners: "player", "rival", "independent"
 ##
-## STUB: replaced by the Simulation agent. Signatures are final.
+## Implementation: state and rules live in res://sim (SimCampaign + modules).
+## This node only forwards calls and flushes queued signals to EventBus.
+## See docs/ARCHITECTURE.md "Game API additions" for the extra methods.
+
+## When false, battle_requested is NOT emitted (headless tests). Player
+## attacks are parked in last_battle_setup; rival attacks auto-resolve.
+var battle_requests_enabled: bool = true
+## Last setup produced by an attack/defence (read-only copy for debugging/tests).
+var last_battle_setup: Dictionary = {}
+
+var _c: SimCampaign = null
+
+func _ready() -> void:
+	_campaign()
+
+func _campaign() -> SimCampaign:
+	if _c == null:
+		_c = SimCampaign.new(Data.defs if Data.defs != null else SimDefs.load_dir())
+	return _c
+
+## Direct access for sim tests. Presentation code must not use this.
+func sim() -> SimCampaign:
+	return _campaign()
+
+func _flush() -> void:
+	var c: SimCampaign = _campaign()
+	var guard: int = 0
+	while not c.events.is_empty() and guard < 8:
+		guard += 1
+		var evs: Array[Dictionary] = c.take_events()
+		for e: Dictionary in evs:
+			var sig: String = String(e["sig"])
+			var args: Array = e["args"]
+			if sig == "battle_requested":
+				var setup: Dictionary = args[0]
+				last_battle_setup = setup.duplicate(true)
+				if not battle_requests_enabled:
+					if not bool(setup.get("player_attacking", true)):
+						SimWar.apply_result(c, SimWar.quick_resolve(c, setup))
+					continue
+			var call_args: Array = [StringName(sig)]
+			call_args.append_array(args)
+			EventBus.callv("emit_signal", call_args)
 
 # ---------------------------------------------------------------- campaign
 func new_campaign(house_name: String, sigil: Dictionary, boon_id: String, seed_value: int = 0) -> void:
 	## sigil = {"emblem": String (emblem id from data/sigils.json),
 	##          "primary": Color, "secondary": Color}
-	pass
+	last_battle_setup = {}
+	SimSetup.new_campaign(_campaign(), house_name, sigil, boon_id, seed_value)
+	_flush()
 
 func has_campaign() -> bool:
-	return false
+	return _campaign().active()
 
 func is_game_over() -> bool:
-	return false
+	return _campaign().active() and _campaign().is_over()
 
 ## {"name": String, "sigil": {...}, "boon_id": String, "ruler_id": String, "heir_id": String}
 func get_player_house() -> Dictionary:
-	return {}
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return {}
+	var h: Dictionary = c.s["house"]
+	var sig: Dictionary = h["sigil"]
+	return {"name": String(h["name"]),
+		"sigil": {"emblem": String(sig["emblem"]), "primary": Color(String(sig["primary"])), "secondary": Color(String(sig["secondary"]))},
+		"boon_id": String(h["boon_id"]), "ruler_id": String(h["ruler_id"]), "heir_id": String(h.get("heir_id", ""))}
 
 func get_house_colors(house: String) -> Dictionary:
 	## house = "player" | "rival" | "independent" -> {"primary": Color, "secondary": Color}
-	return {"primary": Color.GRAY, "secondary": Color.WHITE}
+	var c: SimCampaign = _campaign()
+	if c.active():
+		if house == "player":
+			var sig: Dictionary = (c.s["house"] as Dictionary)["sigil"]
+			return {"primary": Color(String(sig["primary"])), "secondary": Color(String(sig["secondary"]))}
+		if house == "rival":
+			var rc: Dictionary = c.rival()["colors"]
+			return {"primary": Color(String(rc["primary"])), "secondary": Color(String(rc["secondary"]))}
+	return {"primary": Color(0.42, 0.42, 0.42), "secondary": Color(0.91, 0.89, 0.82)}
 
 # ---------------------------------------------------------------- time
 func advance_days(days: int) -> void:
-	pass
+	var c: SimCampaign = _campaign()
+	if not c.active() or c.is_over():
+		return
+	SimTime.advance_days(c, days)
+	_flush()
 
 func get_day() -> int:
-	return 0
+	return _campaign().day() if _campaign().active() else 0
 
 ## e.g. "Spring, Year 1 — Day 12"
 func get_date_text() -> String:
-	return ""
+	return _campaign().date_text() if _campaign().active() else ""
 
 # ---------------------------------------------------------------- resources
 func get_resources() -> Dictionary:
 	## StringName -> float
-	return {}
+	var out: Dictionary = {}
+	if not _campaign().active():
+		return out
+	for r: String in SimCampaign.RESOURCE_IDS:
+		out[StringName(r)] = _campaign().res(r)
+	return out
 
 func get_resource(id: StringName) -> float:
-	return 0.0
+	return _campaign().res(String(id)) if _campaign().active() else 0.0
 
 ## Projected change per month: StringName -> float
 func get_monthly_delta() -> Dictionary:
-	return {}
+	if not _campaign().active():
+		return {}
+	return SimEconomy.monthly_delta(_campaign())
 
 func can_afford(cost: Dictionary) -> bool:
-	return false
+	if not _campaign().active():
+		return false
+	return SimEconomy.can_afford(_campaign(), cost)
 
 func spend(cost: Dictionary) -> bool:
-	return false
+	if not _campaign().active():
+		return false
+	var ok: bool = SimEconomy.spend(_campaign(), cost)
+	_flush()
+	return ok
 
 # ---------------------------------------------------------------- city
 ## Building defs from data/buildings.json (id, name, desc, icon, cost, model, footprint, effects, ...)
 func get_building_defs() -> Array[Dictionary]:
-	return []
+	return _campaign().defs.table("buildings")
 
 ## Returns new uid (>0) or -1 if not allowed/affordable. Spends cost.
 func place_building(def_id: String, pos: Vector3, rot_y: float) -> int:
-	return -1
+	if not _campaign().active() or _campaign().is_over():
+		return -1
+	var uid: int = SimEconomy.place(_campaign(), def_id, pos, rot_y)
+	_flush()
+	return uid
 
 func remove_building(uid: int) -> void:
-	pass
+	if not _campaign().active():
+		return
+	SimEconomy.remove(_campaign(), uid)
+	_flush()
 
 ## [{uid:int, def_id:String, pos:Vector3, rot_y:float}]
 func get_buildings() -> Array[Dictionary]:
-	return []
+	var out: Array[Dictionary] = []
+	if not _campaign().active():
+		return out
+	for b: Variant in _campaign().s["buildings"]:
+		var bd: Dictionary = b
+		var p: Array = bd["pos"]
+		out.append({"uid": int(bd["uid"]), "def_id": String(bd["def_id"]),
+			"pos": Vector3(float(p[0]), float(p[1]), float(p[2])), "rot_y": float(bd["rot_y"])})
+	return out
 
 ## {"total":int, "housing":int, "workers":int, "idle":int, "soldiers":int}
 func get_population() -> Dictionary:
-	return {}
+	if not _campaign().active():
+		return {"total": 0, "housing": 0, "workers": 0, "idle": 0, "soldiers": 0}
+	return SimEconomy.population(_campaign())
 
 ## Radius (metres, from keep at origin) of buildable land. Grows with absorbed provinces.
 func get_buildable_radius() -> float:
-	return 40.0
+	return _campaign().buildable_radius() if _campaign().active() else SimCampaign.BASE_RADIUS
 
 # ---------------------------------------------------------------- edicts
 ## [{id, name, desc, effects_text, active:bool}]
 func get_edicts() -> Array[Dictionary]:
-	return []
+	return SimEconomy.edicts_view(_campaign()) if _campaign().active() else _empty()
 
 ## Returns a short player-facing result line.
 func set_edict_active(edict_id: String, active: bool) -> String:
-	return ""
+	if not _campaign().active():
+		return ""
+	var r: String = SimEconomy.set_edict(_campaign(), edict_id, active)
+	_flush()
+	return r
 
 # ---------------------------------------------------------------- court
 ## seat -> char_id ("" if empty)
 func get_council() -> Dictionary:
-	return {}
+	if not _campaign().active():
+		return {}
+	return (_campaign().s["council"] as Dictionary).duplicate()
 
 ## {id, name, title, role ("councillor"|"general"|"noble"|"heir"|"ruler"),
 ##  traits:[String], loyalty:float, ambition:float, skill:float,
 ##  status ("free"|"dungeon"|"exiled"|"dead"), seat:String, doctrine:String (generals),
 ##  secret_known:bool, secret_text:String (only if known), portrait:String, land:[province ids]}
 func get_character(char_id: String) -> Dictionary:
-	return {}
+	return SimCourt.view(_campaign(), char_id) if _campaign().active() else {}
 
 ## filter: "all" | "council" | "generals" | "available" | "dungeon" | "court"
 func get_characters(filter: String = "all") -> Array[Dictionary]:
-	return []
+	return SimCourt.list(_campaign(), filter) if _campaign().active() else _empty()
 
 ## King's Actions. action: &"appoint" (arg = seat), &"retire", &"imprison",
 ## &"execute", &"exile", &"pardon" (release from dungeon), &"grant_land" (arg = province_id),
 ## &"grant_title" (arg = title text), &"ransom".
 ## Returns {"ok": bool, "message": String, "reactions": [{faction, delta, text}]}
 func king_action(action: StringName, char_id: String, arg: String = "") -> Dictionary:
-	return {"ok": false, "message": "", "reactions": []}
+	if not _campaign().active():
+		return {"ok": false, "message": "", "reactions": []}
+	var r: Dictionary = SimCourt.action(_campaign(), action, char_id, arg)
+	_flush()
+	return r
 
 ## Lists actions valid for a character right now: [{action:StringName, label:String, args:[String]}]
 func get_available_actions(char_id: String) -> Array[Dictionary]:
-	return []
+	return SimCourt.available_actions(_campaign(), char_id) if _campaign().active() else _empty()
 
 ## faction_id -> {"name": String, "approval": float, "mood_text": String}
 func get_factions() -> Dictionary:
-	return {}
+	var out: Dictionary = {}
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return out
+	for fd: Dictionary in c.defs.table("factions"):
+		var fid: String = String(fd["id"])
+		var a: float = c.approval(fid)
+		var moods: Array = fd.get("moods", [])
+		var mood: String = ""
+		if not moods.is_empty():
+			mood = String(moods[clampi(int(a / 20.0), 0, moods.size() - 1)])
+		out[fid] = {"name": String(fd.get("name", fid)), "approval": a, "mood_text": mood}
+	return out
 
 # ---------------------------------------------------------------- petitions
 func has_pending_petition() -> bool:
-	return false
+	return _campaign().active() and SimPetitions.pending_id(_campaign()) != ""
 
 ## {id, title, petitioner, portrait, lines:[String] (<=3), choices:[{label, hint}]}
 func get_pending_petition() -> Dictionary:
-	return {}
+	return SimPetitions.pending_view(_campaign()) if _campaign().active() else {}
 
 ## Returns {"message": String (<=3 lines), "effects_text": String}
 func resolve_petition(petition_id: String, choice_index: int) -> Dictionary:
-	return {}
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return {"message": "", "effects_text": ""}
+	if petition_id == SimPetitions.pending_id(c) and SimPetitions.is_major(c, petition_id):
+		SaveSystem.autosave("Before: %s" % String(c.defs.ref("petitions", petition_id).get("title", "a judgement")))
+	var r: Dictionary = SimPetitions.resolve(c, petition_id, choice_index)
+	_flush()
+	return r
 
 # ---------------------------------------------------------------- realm
 ## [{id, name, owner, absorbed:bool, loyalty:float (to player 0..100), rival_loyalty:float,
 ##   specialty:String, specialty_text:String, map_pos:Vector2, garrison:int, unrest:float, warden:String}]
 func get_provinces() -> Array[Dictionary]:
-	return []
+	var out: Array[Dictionary] = []
+	if not _campaign().active():
+		return out
+	for pid: String in _campaign().province_ids():
+		out.append(SimRealm.view(_campaign(), pid))
+	return out
 
 func get_province(province_id: String) -> Dictionary:
-	return {}
+	return SimRealm.view(_campaign(), province_id) if _campaign().active() else {}
 
 ## action: &"trade", &"gift", &"envoy", &"protect", &"absorb", &"demand", &"attack"
 ## Returns {"ok": bool, "message": String}. &"attack" emits EventBus.battle_requested.
 func province_action(province_id: String, action: StringName) -> Dictionary:
-	return {"ok": false, "message": ""}
+	if not _campaign().active():
+		return {"ok": false, "message": ""}
+	var r: Dictionary
+	if province_id == "rival_capital" and action == &"attack":
+		r = SimRealm.attack_rival_capital(_campaign())
+	else:
+		r = SimRealm.action(_campaign(), province_id, action)
+	_flush()
+	return r
 
 ## [{action:StringName, label:String, cost_text:String, enabled:bool, reason:String}]
 func get_province_actions(province_id: String) -> Array[Dictionary]:
-	return []
+	return SimRealm.actions(_campaign(), province_id) if _campaign().active() else _empty()
 
 ## {name, house_name, colors, strength, stance_text, claimant:bool}
 func get_rival() -> Dictionary:
-	return {}
+	return SimRealm.rival_view(_campaign()) if _campaign().active() else {}
 
 # ---------------------------------------------------------------- war
 ## Builds a battle setup dict (see docs/ARCHITECTURE.md "Battle contract").
 func make_battle_setup(province_id: String, player_attacking: bool) -> Dictionary:
-	return {}
+	if not _campaign().active():
+		return {}
+	var s: Dictionary = SimWar.make_setup(_campaign(), province_id, player_attacking)
+	_flush()
+	return s
 
 func apply_battle_result(result: Dictionary) -> void:
-	pass
+	if not _campaign().active():
+		return
+	SimWar.apply_result(_campaign(), result)
+	_flush()
 
 # ---------------------------------------------------------------- persistence
 func to_save_dict() -> Dictionary:
-	return {}
+	return SimSave.to_dict(_campaign())
 
 func from_save_dict(d: Dictionary) -> void:
-	pass
+	SimSave.from_dict(_campaign(), d)
+	last_battle_setup = {}
+
+# ================================================================ additions
+# Documented in docs/ARCHITECTURE.md "Game API additions".
+
+## Can a building go here? {"ok": bool, "reason": String} (for ghost tinting).
+func can_place_building(def_id: String, pos: Vector3, rot_y: float = 0.0) -> Dictionary:
+	if not _campaign().active():
+		return {"ok": false, "reason": "No campaign."}
+	return SimEconomy.can_place(_campaign(), def_id, pos, rot_y)
+
+## Raised troops: [{troop_id, name, role, count, model}]
+func get_army() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not _campaign().active():
+		return out
+	for t: String in SimWar.TROOP_ORDER:
+		var td: Dictionary = _campaign().defs.ref("troops", t)
+		out.append({"troop_id": t, "name": String(td.get("name", t)), "role": String(td.get("role", "")),
+			"count": _campaign().army_count(t), "model": String(td.get("model", "knight"))})
+	return out
+
+## [{troop_id, name, cost:{gold,iron,manpower}, cost_text, unlocked:bool, reason}]
+func get_recruit_options() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return out
+	for t: String in SimWar.TROOP_ORDER:
+		var cost: Dictionary = SimEconomy.troop_cost(c, t)
+		var parts: Array[String] = []
+		for k: String in cost:
+			if float(cost[k]) > 0.0:
+				parts.append("%s %s" % [str(snappedf(float(cost[k]), 0.1)), k.capitalize()])
+		var unlocked: bool = SimEconomy.troop_unlocked(c, t)
+		out.append({"troop_id": t, "name": String(c.defs.ref("troops", t).get("name", t)), "cost": cost,
+			"cost_text": ", ".join(parts), "unlocked": unlocked,
+			"reason": "" if unlocked else "Absorb the Horse Plains to breed warhorses."})
+	return out
+
+## Raise troops: spends gold/iron and takes able men off their jobs. {"ok","message"}
+func recruit(troop_id: String, count: int) -> Dictionary:
+	if not _campaign().active():
+		return {"ok": false, "message": ""}
+	var r: Dictionary = SimEconomy.recruit(_campaign(), troop_id, count)
+	_flush()
+	return r
+
+## Send soldiers home; they rejoin the workforce. {"ok","message"}
+func dismiss_troops(troop_id: String, count: int) -> Dictionary:
+	if not _campaign().active():
+		return {"ok": false, "message": ""}
+	var r: Dictionary = SimEconomy.dismiss(_campaign(), troop_id, count)
+	_flush()
+	return r
+
+## Choose who leads the next battle ("" = the Marshal). Returns false if not a free general.
+func set_field_general(char_id: String) -> bool:
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return false
+	if char_id != "":
+		var ch: Dictionary = c.ch(char_id)
+		if ch.is_empty() or String(ch["status"]) != "free" or String(ch["side"]) != "player":
+			return false
+	c.s["field_general"] = char_id
+	return true
+
+## {id, name, doctrine, skill} of whoever would lead the next battle.
+func get_field_general() -> Dictionary:
+	return SimWar.player_general(_campaign()) if _campaign().active() else {}
+
+## {"player": {id:"capital", name, map_pos:Vector2}, "rival": {id:"rival_capital", name, map_pos, defeated}}
+## Province actions accept "rival_capital" with &"attack" to besiege Blackmere.
+func get_capitals() -> Dictionary:
+	return SimRealm.capitals(_campaign()) if _campaign().active() else {}
+
+## {id, name, lines:[String], active:bool, days_left:int} or {} if none.
+func get_crisis() -> Dictionary:
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return {}
+	var cr: Dictionary = c.s["crisis"]
+	if cr.is_empty():
+		return {}
+	var cd: Dictionary = c.defs.ref("crises", String(cr["id"]))
+	return {"id": String(cr["id"]), "name": String(cd.get("name", "")), "lines": (cd.get("lines", []) as Array).duplicate(),
+		"active": bool(cr.get("active", false)), "days_left": maxi(0, int(cr.get("ends_day", 0)) - c.day())}
+
+## Recent notification log, newest last: [{day, text, kind}]
+func get_log() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _campaign().active():
+		for e: Variant in _campaign().s.get("log", []):
+			out.append((e as Dictionary).duplicate())
+	return out
+
+## True once the rival's capital has fallen.
+func is_victory() -> bool:
+	return _campaign().active() and bool((_campaign().s["flags"] as Dictionary).get("victory", false))
+
+## Resolves a battle setup without the 3D scene (auto-resolve button, tests).
+## Returns a result dict in the §6 shape; does NOT apply it.
+func quick_resolve_battle(setup: Dictionary) -> Dictionary:
+	if not _campaign().active():
+		return {}
+	return SimWar.quick_resolve(_campaign(), setup)
+
+## Ends the current campaign (back to main menu). Does not delete saves.
+func clear_campaign() -> void:
+	_campaign().s = {}
+	_campaign().events.clear()
+	last_battle_setup = {}
+
+func _empty() -> Array[Dictionary]:
+	var a: Array[Dictionary] = []
+	return a

@@ -1,0 +1,18 @@
+{
+  "items": [
+    {"id": "famine", "name": "Rot in the Granaries",
+     "lines": ["Black rot has taken half the winter grain.", "Your steward says to ration. Your people say to eat."],
+     "duration_days": 90, "start_mult": {"food": 0.5}, "production_mult": {"food": 0.7}, "factions": {"commoners": -8}, "order": -5},
+    {"id": "bandit_lord", "name": "The Bandit of the Greywood",
+     "lines": ["A bandit lord calling himself Red Robin rules the Greywood roads.", "Timber carts vanish. The woodsmen whisper that he is generous."],
+     "duration_days": 150, "province": "greywood", "province_loyalty": -15, "monthly_raid": {"lumber": 25, "gold": 10},
+     "cleared_by_battle": true, "factions": {"merchants": -5}},
+    {"id": "plague_rumor", "name": "Whispers of Plague",
+     "lines": ["A ship's crew died coughing in the Saltmere harbour.", "Rumour moves faster than any sickness. People stop gathering."],
+     "duration_days": 90, "fun_mod": -15, "growth_mult": 0.0, "order": -10, "factions": {"clergy": 5, "merchants": -6},
+     "province": "saltmere_coast", "province_loyalty": -8},
+    {"id": "contested_inheritance", "name": "A Contested Inheritance",
+     "lines": ["Some at court whisper your father's will was forged.", "One of your own lords has begun signing letters as 'rightful heir'."],
+     "duration_days": 180, "factions": {"nobles": -10}, "claimant_noble": true}
+  ]
+}

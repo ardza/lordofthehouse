@@ -1,0 +1,70 @@
+class_name SimSave
+extends RefCounted
+## Campaign state <-> JSON-safe Dictionary. The output of to_dict() is already
+## in the exact shape JSON parsing produces (all numbers float), so
+## to_dict() -> JSON -> from_dict() -> to_dict() is an identity.
+
+static func to_dict(c: SimCampaign) -> Dictionary:
+	if not c.active():
+		return {}
+	var d: Dictionary = c.s.duplicate(true)
+	d["rng_state"] = str(c.rng.state)
+	d["rng_seed"] = str(c.rng.seed)
+	var parsed: Variant = JSON.parse_string(JSON.stringify(d, "", true, true))
+	return parsed if parsed is Dictionary else {}
+
+static func from_dict(c: SimCampaign, d: Dictionary) -> void:
+	if d.is_empty():
+		c.s = {}
+		return
+	var s: Dictionary = d.duplicate(true)
+	c.rng = RandomNumberGenerator.new()
+	c.rng.seed = String(s.get("rng_seed", "0")).to_int()
+	c.rng.state = String(s.get("rng_state", "0")).to_int()
+	s.erase("rng_state")
+	s.erase("rng_seed")
+	_ints(s, ["day", "next_uid", "battle_count", "seed"])
+	for b: Variant in s.get("buildings", []):
+		_ints(b, ["uid"])
+	_int_values(s.get("army", {}))
+	var r: Dictionary = s.get("rival", {})
+	_int_values(r.get("army", {}))
+	_ints(r, ["truce_until"])
+	for pid: Variant in s.get("provinces", {}):
+		var p: Dictionary = (s["provinces"] as Dictionary)[pid]
+		_ints(p, ["garrison", "protected_until", "trade_until"])
+		_int_values(p.get("cooldowns", {}))
+	_ints(s.get("petition", {}), ["next_day"])
+	_ints(s.get("crisis", {}), ["ends_day"])
+	_ints(s.get("stats", {}), ["months", "battles_won", "battles_lost"])
+	var pb: Dictionary = s.get("pending_battle", {})
+	_ints(pb, ["militia", "day"])
+	_int_values(pb.get("sent", {}))
+	_int_values(pb.get("enemy_sent", {}))
+	_fill_defaults(s)
+	c.s = s
+	c.events.clear()
+
+static func _ints(d: Variant, keys: Array) -> void:
+	if not (d is Dictionary):
+		return
+	var dd: Dictionary = d
+	for k: Variant in keys:
+		if dd.has(k):
+			dd[k] = int(dd[k])
+
+static func _int_values(d: Variant) -> void:
+	if not (d is Dictionary):
+		return
+	var dd: Dictionary = d
+	for k: Variant in dd.keys():
+		dd[k] = int(dd[k])
+
+## Keys added after version 1 get defaults here so older saves keep loading.
+static func _fill_defaults(s: Dictionary) -> void:
+	var defaults: Dictionary = {"edicts": [], "pending_battle": {}, "field_general": "", "log": [],
+		"flags": {"hints": [], "victory": false, "traitor_gates": ""},
+		"stats": {"months": 0, "battles_won": 0, "battles_lost": 0}}
+	for k: String in defaults:
+		if not s.has(k):
+			s[k] = defaults[k]
