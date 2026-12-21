@@ -109,6 +109,8 @@ static func is_just(c: SimCampaign, id: String) -> bool:
 	var plot: Dictionary = ch.get("plot", {})
 	if bool(plot.get("known", false)):
 		return true
+	if bool(ch.get("corruption_known", false)):
+		return true
 	return bool(ch.get("secret_known", false)) and int(sd.get("severity", 0)) >= 2
 
 # ------------------------------------------------------------------ actions
@@ -196,6 +198,8 @@ static func action(c: SimCampaign, act: StringName, id: String, arg: String) -> 
 			_revoke_land(c, id)
 			ch["status"] = "dungeon"
 			ch["imprisoned_unjustly"] = not just
+			if not just:
+				SimEpithets.bump(c, "cruelty")
 			if just:
 				reactions.append(c.faction_add("nobles", -1.0, "Nobles: 'He had it coming.'", true))
 				msg = "%s is taken below in chains. Few protest." % nm
@@ -209,6 +213,10 @@ static func action(c: SimCampaign, act: StringName, id: String, arg: String) -> 
 			msg = _exile(c, id, reactions)
 		&"pardon":
 			var unjust: bool = bool(ch.get("imprisoned_unjustly", false))
+			SimEpithets.bump(c, "pardons")
+			SimEpithets.bump(c, "mercy_acts")
+			SimEpithets.give_npc(c, id, "the_spared")
+			SimDocket.chronicle(c, "Pardoned %s." % nm)
 			if String(ch["side"]) == "rival":
 				ch["status"] = "free"
 				c.rival()["aggression"] = clampf(float(c.rival()["aggression"]) - 10.0, 0.0, 100.0)
@@ -236,6 +244,8 @@ static func action(c: SimCampaign, act: StringName, id: String, arg: String) -> 
 		&"grant_land":
 			var p: Dictionary = c.prov(arg)
 			p["warden"] = id
+			SimEpithets.bump(c, "land_grants")
+			SimEpithets.bump(c, "favours")
 			(ch["land"] as Array).append(arg)
 			c.change_loyalty(id, 25.0)
 			c.change_ambition(id, 15.0)
@@ -246,6 +256,7 @@ static func action(c: SimCampaign, act: StringName, id: String, arg: String) -> 
 			c.emit("province_changed", [arg])
 		&"grant_title":
 			var title: String = arg.strip_edges().substr(0, 40)
+			SimEpithets.bump(c, "favours")
 			(ch["titles"] as Array).append(title)
 			ch["title"] = title
 			c.change_loyalty(id, 8.0)
@@ -269,7 +280,19 @@ static func _execute(c: SimCampaign, id: String, reactions: Array) -> String:
 	_revoke_land(c, id)
 	ch["status"] = "dead"
 	(ch["plot"] as Dictionary)["active"] = false
+	SimEpithets.bump(c, "executions")
+	var h: Dictionary = c.s["house"]
+	if id == String(h.get("heir_id", "")) or String(ch.get("role", "")) == "heir":
+		SimEpithets.bump(c, "kin_executed")
+		SimDocket.chronicle(c, "Sent %s, blood of your blood, to the block." % nm)
+	elif id == String(c.rival().get("claimant_id", "")):
+		SimEpithets.bump(c, "claimant_slain")
+		SimDocket.chronicle(c, "Took the head of %s, and with it his claim." % nm)
+	else:
+		SimDocket.chronicle(c, "Executed %s." % nm)
 	if String(ch["side"]) == "rival":
+		SimEpithets.bump(c, "butchery", 2.0)
+		SimEpithets.bump(c, "cruelty")
 		c.rival()["aggression"] = clampf(float(c.rival()["aggression"]) + 20.0, 0.0, 100.0)
 		reactions.append(c.faction_add("army", 5.0, "Army: 'One less Morcant.'", true))
 		reactions.append(c.faction_add("nobles", -5.0, "Nobles: 'Captives are not slaughtered.'", true))
@@ -283,8 +306,10 @@ static func _execute(c: SimCampaign, id: String, reactions: Array) -> String:
 		reactions.append(c.faction_add("army", 2.0, "Army: 'Traitors hang.'", true))
 		return "%s is executed for their crimes.\nThe court watches, and approves, quietly." % nm
 	var mult: float = 1.0
+	SimEpithets.bump(c, "cruelty")
 	if float(ch["loyalty"]) > 65.0:
 		mult = 1.4
+		SimEpithets.bump(c, "loyal_executed")
 	reactions.append(c.faction_add("nobles", -15.0 * mult, "Nobles: 'Who is next?'", true))
 	reactions.append(c.faction_add("clergy", -10.0 * mult, "Clergy: 'Blood without judgement.'", true))
 	if c.has_trait(id, "popular") or String(ch["role"]) == "general":
@@ -422,6 +447,7 @@ static func _plot_fires(c: SimCampaign, id: String) -> void:
 	var plot: Dictionary = ch["plot"]
 	plot["active"] = false
 	var nm: String = String(ch["name"])
+	SimEpithets.bump(c, "emergencies")
 	match String(plot.get("kind", "defect")):
 		"assassinate":
 			if c.chance(0.4):
@@ -479,6 +505,7 @@ static func ruler_dies(c: SimCampaign, cause: String) -> void:
 	heir["name"] = String(heir["name"]).replace("Young Lord ", "Lord ").replace("Young Lady ", "Lady ")
 	h["ruler_id"] = heir_id
 	h["heir_id"] = ""
+	SimEpithets.on_succession(c)
 	c.faction_add("nobles", -8.0, "Nobles weigh the new ruler.", true)
 	c.add_res("order", -10.0)
 	c.notify("%s\n%s now rules. There is no heir." % [cause, String(heir["name"])], "bad")
@@ -512,6 +539,7 @@ static func _spymaster(c: SimCampaign) -> void:
 		return
 	var ch: Dictionary = c.ch(target)
 	ch["secret_known"] = true
+	SimEpithets.bump(c, "secrets_uncovered")
 	var plot: Dictionary = ch["plot"]
 	var spy: String = String(c.seat_holder_char("spymaster").get("name", "Your agents"))
 	if bool(plot.get("active", false)):
@@ -521,6 +549,8 @@ static func _spymaster(c: SimCampaign) -> void:
 		var text: String = "%s %s." % [String(ch["name"]), what]
 		c.emit("plot_uncovered", [target, text])
 		c.notify("%s brings proof: %s" % [spy, text], "omen")
+		if String(plot["kind"]) == "defect":
+			SimEpithets.give_npc(c, target, "turncloak")
 	else:
 		c.notify("%s has learned a secret about %s." % [spy, String(ch["name"])], "info")
 	c.emit("character_changed", [target])

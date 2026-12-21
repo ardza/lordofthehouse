@@ -17,8 +17,8 @@
      "formations": ["line", "skirmish"]},
     {"id": "knights", "name": "Knights", "role": "shock", "model": "knight",
      "desc": "Lances, warhorses and a firm belief in their own legend.",
-     "hp": 160, "attack": 20, "defense": 16, "range": 2.5, "speed": 8.0, "morale": 85,
-     "cost": {"gold": 30, "iron": 8, "manpower": 1}, "upkeep_gold": 1.5,
+     "hp": 160, "attack": 17, "defense": 16, "range": 2.5, "speed": 8.0, "morale": 85,
+     "cost": {"gold": 34, "iron": 8, "manpower": 1}, "upkeep_gold": 1.5,
      "requires_province": "horse_plains",
      "formations": ["wedge", "line"]}
   ]

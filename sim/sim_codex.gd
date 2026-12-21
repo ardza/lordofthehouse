@@ -268,11 +268,11 @@ static func update_lore(c: SimCampaign) -> void:
 			"morcant_intimate":
 				ok = SimIntel.house_level(c, SimIntel.rival_id(c)) >= 3
 			"lights_in_the_mill":
-				var pt: Dictionary = c.s["petition"]
-				ok = (pt.get("seen", []) as Array).has(un) and String(pt.get("pending", "")) != un
+				ok = (SimDocket.st(c)["resolved"] as Array).has(un)
 			_:
 				var p: Dictionary = c.prov(un)
 				ok = not p.is_empty() and (String(p["owner"]) == "player" or float(p["loyalty"]) >= 60.0)
 		if ok:
 			known.append(id)
+			SimEpithets.bump(c, "eerie", 0.5)
 			c.notify("A new tale enters the Royal Codex: %s." % String(ld["title"]), "omen")

@@ -316,6 +316,9 @@ static func tick_month(c: SimCampaign) -> void:
 			var caught: float = maxf(0.02, 0.05 + (0.04 if float(h["level"]) >= 3.0 else 0.0) - skill * 0.03)
 			if c.chance(caught):
 				h["spy"] = false
+				SimEpithets.bump(c, "misfortunes")
+				if String(stance(c, hid)["stance"]) in ["ally", "friendly"]:
+					SimEpithets.bump(c, "betrayals")
 				_sour(c, hid, 6.0)
 				if c.chance(0.5):
 					h["agent_captured"] = true
@@ -342,6 +345,7 @@ static func _spy_uncovers(c: SimCampaign, hid: String) -> void:
 	cands.sort()
 	var cid: String = String(c.pick(cands))
 	c.ch(cid)["secret_known"] = true
+	SimEpithets.bump(c, "secrets_uncovered")
 	set_person_level(c, cid, 3.0)
 	c.notify("Your spy in %s sends word about %s." % [_house_name(c, hid), String(c.ch(cid)["name"])], "omen")
 	c.emit("character_changed", [cid])

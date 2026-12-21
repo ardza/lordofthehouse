@@ -34,7 +34,16 @@ static func from_dict(c: SimCampaign, d: Dictionary) -> void:
 		var p: Dictionary = (s["provinces"] as Dictionary)[pid]
 		_ints(p, ["garrison", "protected_until", "trade_until"])
 		_int_values(p.get("cooldowns", {}))
-	_ints(s.get("petition", {}), ["next_day"])
+	s.erase("petition")
+	var court: Dictionary = s.get("court", {})
+	_ints(court, ["next_day", "next_id"])
+	for it: Variant in court.get("docket", []):
+		_ints(it, ["arrived", "deadline"])
+	for e: Variant in court.get("chronicle", []):
+		_ints(e, ["day"])
+	for e: Variant in court.get("delegations", []):
+		_ints(e, ["day", "verdict"])
+	_ints(s.get("epithets", {}), ["earned_day"])
 	_ints(s.get("crisis", {}), ["ends_day"])
 	_ints(s.get("stats", {}), ["months", "battles_won", "battles_lost"])
 	var pb: Dictionary = s.get("pending_battle", {})

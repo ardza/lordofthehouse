@@ -39,3 +39,6 @@ signal battle_finished(result: Dictionary)      # battle -> Game.apply_battle_re
 # --- Presentation helpers -------------------------------------------------------------
 signal notify(text: String, kind: StringName)   # toast: &"info", &"good", &"bad", &"omen"
 signal tutorial_hint(hint_id: String)           # UI shows hint if not yet seen
+
+# --- Earned names (appended by sim) --------------------------------------------------
+signal epithet_earned(char_id: String, epithet_id: String, forced: bool)  # forced = named by a defining deed

@@ -7,5 +7,5 @@
   "dispatch_general": {"title": "Your Generals", "lines": ["Each general fights in his own style.", "Choose one whose doctrine suits the ground.", "A general's death is a hole in your court."]},
   "throne_room": {"title": "The Throne Room", "lines": ["Petitioners bring problems, large and absurd.", "Every choice pleases someone and angers someone else."]},
   "edicts": {"title": "Edicts", "lines": ["Edicts shape the realm every month.", "Each has a price. Read it before you seal it."]},
-  "battle_camera": {"title": "Command the Field", "lines": ["Left stick moves the view; right stick turns it.", "Select a company and give it ground to take.", "Keep your general alive. The men watch him."]}
+  "battle_camera": {"title": "Watch the Field", "lines": ["Your General commands. You watch, and pray. Cross changes the pace.", "Sticks move and turn the view; R2 and L2 zoom. L1 and R1 cycle regiments.", "Triangle follows your General. Square hands the camera to fate."]}
 }

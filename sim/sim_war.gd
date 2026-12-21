@@ -92,6 +92,8 @@ static func rival_general(c: SimCampaign) -> Dictionary:
 			return {"id": id, "name": String(ch["name"]), "doctrine": String(ch["doctrine"]) if String(ch["doctrine"]) != "" else "brawler", "skill": float(ch["skill"])}
 	return {"id": "", "name": "A Morcant Captain", "doctrine": "brawler", "skill": 0.4}
 
+const DESERTION: float = 0.3
+
 static func make_setup(c: SimCampaign, pid: String, player_attacking: bool) -> Dictionary:
 	var kind: String = "province"
 	if pid == "capital" or pid == "rival_capital":
@@ -192,11 +194,19 @@ static func make_setup(c: SimCampaign, pid: String, player_attacking: bool) -> D
 		"modifiers": modifiers,
 		"traitor_gates": traitor,
 	}
+	# Reputation: an earned name steadies your men or unnerves theirs.
+	# morale_mod: fraction added to starting morale; rout_mod: fraction added to rout threshold.
+	(setup["player"] as Dictionary)["morale_mod"] = SimEpithets.effect(c, "morale_player")
+	(setup["enemy"] as Dictionary)["morale_mod"] = -SimEpithets.effect(c, "morale_enemy")
+	(setup["enemy"] as Dictionary)["rout_mod"] = SimEpithets.effect(c, "rout_enemy")
+	var ppow: float = _strength(c, setup["player"])
+	var epow: float = _strength(c, setup["enemy"])
 	c.s["pending_battle"] = {
 		"id": String(setup["id"]), "province_id": pid, "kind": kind, "player_attacking": player_attacking,
 		"sent": (pf["sent"] as Dictionary).duplicate(), "militia": pad,
 		"enemy_sent": (ef["sent"] as Dictionary).duplicate(), "enemy_source": enemy_source,
 		"general_id": String(pgen["id"]), "enemy_general_id": String(enemy_general["id"]), "day": day,
+		"player_power": snappedf(ppow, 0.01), "enemy_power": snappedf(epow, 0.01),
 	}
 	if traitor:
 		var tn: String = String(c.ch(gates).get("name", "A hungry guard"))
@@ -225,6 +235,10 @@ static func quick_resolve(c: SimCampaign, setup: Dictionary) -> Dictionary:
 		es *= 1.1
 	if bool(setup.get("traitor_gates", false)):
 		ps *= 0.8
+	var pside: Dictionary = setup["player"]
+	var eside: Dictionary = setup["enemy"]
+	ps *= 1.0 + float(pside.get("morale_mod", 0.0))
+	es *= 1.0 + float(eside.get("morale_mod", 0.0)) - float(eside.get("rout_mod", 0.0)) * 0.5
 	var player_won: bool = ps >= es
 	var pl: Dictionary = {}
 	var el: Dictionary = {}
@@ -246,6 +260,7 @@ static func quick_resolve(c: SimCampaign, setup: Dictionary) -> Dictionary:
 		"player_general_fell": (not player_won) and c.chance(0.1),
 		"enemy_general_fell": player_won and c.chance(0.1),
 		"summary_lines": ["The field at %s is ours." % loc if player_won else "We were broken at %s." % loc],
+		"includes_deserters": true,
 	}
 
 static func apply_result(c: SimCampaign, result: Dictionary) -> void:
@@ -285,6 +300,29 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 		lost_militia += mil_loss
 	if lost_militia > 0:
 		c.add_civilians(-float(lost_militia))
+	# --- Deserters: the battle reports the dead only. Of the losing side's
+	# survivors who routed and escaped, ~30% never return to the colours.
+	# Uses result.player_fled/enemy_fled ({troop: n}) when given, else assumes
+	# every survivor of the beaten side ran.
+	var deserters: int = 0
+	var enemy_deserters: Dictionary = {}
+	if not bool(result.get("includes_deserters", false)):
+		var lose_key: String = "enemy" if won else "player"
+		var fled: Dictionary = result.get(lose_key + "_fled", {})
+		var sent_side: Dictionary = pb.get("enemy_sent", {}) if won else sent
+		var dead_side: Dictionary = result.get(lose_key + "_losses", {})
+		for t: Variant in sent_side:
+			var tid: String = String(t)
+			var escaped: int = int(fled.get(tid, maxi(0, int(sent_side[t]) - int(dead_side.get(tid, 0)))))
+			var d: int = int(round(float(escaped) * DESERTION))
+			if d <= 0:
+				continue
+			if won:
+				enemy_deserters[tid] = d
+			else:
+				d = mini(d, c.army_count(tid))
+				c.add_troops(tid, -d)
+				deserters += d
 	# --- Enemy losses
 	var el: Dictionary = result.get("enemy_losses", {})
 	var enemy_lost: int = 0
@@ -293,9 +331,15 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 		enemy_lost += n
 		if String(pb.get("enemy_source", "rival")) == "rival":
 			c.add_troops_rival(String(t), -mini(n, int((pb.get("enemy_sent", {}) as Dictionary).get(String(t), n))))
+	for t: String in enemy_deserters:
+		if String(pb.get("enemy_source", "rival")) == "rival":
+			c.add_troops_rival(t, -int(enemy_deserters[t]))
+		else:
+			enemy_lost += int(enemy_deserters[t])
 	if String(pb.get("enemy_source", "")) == "garrison" and c.prov(pid).size() > 0:
 		var p: Dictionary = c.prov(pid)
 		p["garrison"] = maxi(10, int(p["garrison"]) - enemy_lost)
+	_reputation(c, pb, result, won, kind, attacking, lost_regular + lost_militia + deserters, enemy_lost)
 	# --- Generals
 	var gid: String = String(pb.get("general_id", ""))
 	if bool(result.get("player_general_fell", false)) and gid != "":
@@ -304,6 +348,7 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 			if String(g["role"]) == "ruler":
 				SimCourt.ruler_dies(c, "You fell in the press at %s." % SimWar.location_name(c, pid))
 			else:
+				SimEpithets.give_npc(c, gid, "the_fallen")
 				g["status"] = "dead"
 				c.clear_seat_of(gid)
 				SimCourt._revoke_land(c, gid)
@@ -364,10 +409,60 @@ static func apply_result(c: SimCampaign, result: Dictionary) -> void:
 		c.notify(String(line), "good" if won else "bad")
 	if lost_regular + lost_militia > 0:
 		c.notify("%d of our men will not come home." % (lost_regular + lost_militia), "info")
+	if deserters > 0:
+		c.notify("%d more slipped away in the rout and did not come back." % deserters, "bad")
+	SimEpithets.check_deeds(c)
 	SimCodex.update_lore(c)
 	c.emit("resources_changed")
 	c.emit("factions_changed")
 	c.emit("council_changed")
+
+## Reputation ledger and NPC names from a battle.
+static func _reputation(c: SimCampaign, pb: Dictionary, result: Dictionary, won: bool, kind: String,
+		attacking: bool, player_lost: int, enemy_lost: int) -> void:
+	var pp: float = float(pb.get("player_power", 0.0))
+	var ep: float = float(pb.get("enemy_power", 0.0))
+	var loc: String = location_name(c, String(pb.get("province_id", "")))
+	var gid: String = String(pb.get("general_id", ""))
+	var ruler_led: bool = gid != "" and gid == String((c.s["house"] as Dictionary)["ruler_id"])
+	var sent_n: int = int(pb.get("militia", 0))
+	for t: Variant in pb.get("sent", {}):
+		sent_n += int((pb["sent"] as Dictionary)[t])
+	var enemy_n: int = 0
+	for t: Variant in pb.get("enemy_sent", {}):
+		enemy_n += int((pb["enemy_sent"] as Dictionary)[t])
+	if won:
+		SimEpithets.bump(c, "battles_won")
+		SimEpithets.bump(c, "attack_wins" if attacking else "defensive_wins")
+		if ruler_led:
+			SimEpithets.bump(c, "ruler_led_wins")
+		if pp > 0.0 and ep >= pp * 1.5:
+			SimEpithets.bump(c, "won_at_odds")
+			SimDocket.chronicle(c, "Won at %s against heavy odds." % loc)
+		if pp > 0.0 and ep >= pp * 3.0:
+			SimEpithets.bump(c, "won_at_3to1")
+		if enemy_n > 0 and float(enemy_lost) >= float(enemy_n) * 0.5:
+			SimEpithets.bump(c, "butchery")
+		if kind == "capital":
+			SimEpithets.bump(c, "sieges_survived")
+			SimDocket.chronicle(c, "Held the capital against %s." % String(c.rival()["name"]))
+		elif kind == "rival_capital":
+			SimEpithets.bump(c, "rival_capital_taken")
+			SimDocket.chronicle(c, "Took Blackmere. The ravens left their tower.")
+		var g: Dictionary = c.ch(gid)
+		if not g.is_empty() and not ruler_led:
+			g["wins"] = int(g.get("wins", 0)) + 1
+			if int(g["wins"]) >= 3:
+				SimEpithets.give_npc(c, gid, "the_victorious")
+	else:
+		if sent_n > 0 and float(player_lost) >= float(sent_n) * 0.4:
+			SimEpithets.bump(c, "routs")
+		if ep > 0.0 and pp >= ep * 1.2:
+			SimEpithets.bump(c, "misfortunes")
+		SimDocket.chronicle(c, "Beaten at %s." % loc)
+		var egid: String = String(pb.get("enemy_general_id", ""))
+		if not c.ch(egid).is_empty() and not bool(result.get("enemy_general_fell", false)):
+			SimEpithets.give_npc(c, egid, "the_bloody")
 
 static func _province_outcome(c: SimCampaign, pid: String, attacking: bool, won: bool) -> void:
 	var p: Dictionary = c.prov(pid)

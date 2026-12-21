@@ -80,7 +80,15 @@ func get_player_house() -> Dictionary:
 	var sig: Dictionary = h["sigil"]
 	return {"name": String(h["name"]),
 		"sigil": {"emblem": String(sig["emblem"]), "primary": Color(String(sig["primary"])), "secondary": Color(String(sig["secondary"]))},
-		"boon_id": String(h["boon_id"]), "ruler_id": String(h["ruler_id"]), "heir_id": String(h.get("heir_id", ""))}
+		"boon_id": String(h["boon_id"]), "ruler_id": String(h["ruler_id"]), "heir_id": String(h.get("heir_id", "")),
+		"ruler_name": String(c.ch(String(h["ruler_id"])).get("name", "")), "epithet": SimEpithets.display_name(c),
+		"display_title": _display_title(c), "reputation": String((SimEpithets.current(c)).get("name", ""))}
+
+func _display_title(c: SimCampaign) -> String:
+	var h: Dictionary = c.s["house"]
+	var nm: String = String(c.ch(String(h["ruler_id"])).get("name", ""))
+	var ep: String = SimEpithets.display_name(c)
+	return nm if ep == "" else "%s %s" % [nm, ep]
 
 func get_house_colors(house: String) -> Dictionary:
 	## house = "player" | "rival" | "independent" -> {"primary": Color, "secondary": Color}
@@ -244,23 +252,113 @@ func get_factions() -> Dictionary:
 	return out
 
 # ---------------------------------------------------------------- petitions
+## Old single-petition API, kept as a thin wrapper over the Docket.
 func has_pending_petition() -> bool:
-	return _campaign().active() and SimPetitions.pending_id(_campaign()) != ""
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return false
+	for it: Dictionary in SimDocket.docket_view(c):
+		if String(it["status"]) != "ignored":
+			return true
+	return false
 
-## {id, title, petitioner, portrait, lines:[String] (<=3), choices:[{label, hint}]}
+## {id (docket item id), title, petitioner, portrait, lines:[String] (<=3), choices:[{label, hint}]}
 func get_pending_petition() -> Dictionary:
-	return SimPetitions.pending_view(_campaign()) if _campaign().active() else {}
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return {}
+	for it: Dictionary in SimDocket.docket_view(c):
+		if String(it["status"]) == "ignored":
+			continue
+		var h: Dictionary = SimDocket.hearing(c, String(it["id"]))
+		return {"id": String(h["id"]), "petition_id": String(h["petition_id"]), "title": String(h["title"]),
+			"petitioner": String((h["petitioner"] as Dictionary)["name"]),
+			"portrait": String((h["petitioner"] as Dictionary)["portrait"]), "lines": h["lines"], "choices": h["verdicts"]}
+	return {}
 
 ## Returns {"message": String (<=3 lines), "effects_text": String}
 func resolve_petition(petition_id: String, choice_index: int) -> Dictionary:
+	return resolve_hearing(petition_id, choice_index)
+
+# ---------------------------------------------------------------- docket & hall
+## Sealed letters awaiting judgement (max 5):
+## [{id, petition_id, title, from, seal, seal_name, urgency, days_left, summary, status, major, echo, portrait}]
+func get_docket() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _campaign().active():
+		out = SimDocket.docket_view(_campaign())
+	return out
+
+## action: &"hear" | &"delegate" (needs char_id of a seated councillor) | &"ignore"
+## -> {ok, message, effects_text?}
+func docket_action(item_id: String, action: StringName, char_id: String = "") -> Dictionary:
+	if not _campaign().active():
+		return {"ok": false, "message": ""}
+	var r: Dictionary = SimDocket.action(_campaign(), item_id, action, char_id)
+	_flush()
+	return r
+
+## Full hearing view (see ARCHITECTURE.md "Docket & Hall"). {} if no such letter.
+func get_hearing(item_id: String) -> Dictionary:
+	return SimDocket.hearing(_campaign(), item_id) if _campaign().active() else {}
+
+## choice: verdict index (int) or gambit id (String/StringName).
+## -> {message (<=3 lines), effects_text, verdict?, duel?: {crown_champion, petitioner_champion, winner}}
+func resolve_hearing(item_id: String, choice: Variant) -> Dictionary:
 	var c: SimCampaign = _campaign()
 	if not c.active():
 		return {"message": "", "effects_text": ""}
-	if petition_id == SimPetitions.pending_id(c) and SimPetitions.is_major(c, petition_id):
-		SaveSystem.autosave("Before: %s" % String(c.defs.ref("petitions", petition_id).get("title", "a judgement")))
-	var r: Dictionary = SimPetitions.resolve(c, petition_id, choice_index)
+	var iid: String = SimDocket.resolve_id(c, item_id)
+	if iid != "" and str(choice) != "defer":
+		var d: Dictionary = SimDocket.pdef(c, SimDocket.item(c, iid))
+		if bool(d.get("major", false)):
+			SaveSystem.autosave("Before: %s" % c.fmt(String(d.get("title", "a judgement"))))
+	var ch: Variant = choice
+	if choice is StringName:
+		ch = String(choice)
+	var r: Dictionary = SimDocket.resolve(c, item_id, ch)
 	_flush()
 	return r
+
+## Royal Wit (0..3): spent on gambits, +1 every 45 days.
+func get_wit() -> float:
+	return SimDocket.wit(_campaign()) if _campaign().active() else 0.0
+
+## Memorable rulings and deeds, newest last: [{day, date, text}]
+func get_chronicle() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return out
+	for e: Variant in SimDocket.st(c)["chronicle"]:
+		var ed: Dictionary = e
+		out.append({"day": int(ed["day"]), "date": _date_of(int(ed["day"])), "text": String(ed["text"])})
+	return out
+
+func _date_of(day: int) -> String:
+	var season: String = SimCampaign.SEASONS[(day / SimCampaign.DAYS_PER_SEASON) % 4]
+	return "%s, Year %d" % [season, day / (SimCampaign.DAYS_PER_SEASON * 4) + 1]
+
+# ---------------------------------------------------------------- epithets
+## The ruler's one permanent earned name: {} until named, else
+## {id, name, flavor, effect_text, earned_day, reason}.
+func get_epithet() -> Dictionary:
+	return SimEpithets.current(_campaign()) if _campaign().active() else {}
+
+## All names earned by the current ruler (at most one).
+func get_epithets_earned() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var e: Dictionary = get_epithet()
+	if not e.is_empty():
+		out.append(e)
+	return out
+
+## What the realm is starting to call you: [{id, name, hint, progress 0..1}] (2-3, [] once named).
+func get_epithet_progress() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _campaign().active():
+		out = SimEpithets.whispers(_campaign())
+	return out
 
 # ---------------------------------------------------------------- realm
 ## [{id, name, owner, absorbed:bool, loyalty:float (to player 0..100), rival_loyalty:float,

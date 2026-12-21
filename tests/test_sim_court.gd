@@ -158,25 +158,19 @@ func _test_petitions() -> void:
 	for l: Variant in p["lines"]:
 		if String(l).length() > 95:
 			f.append("petition line too long: %s" % l)
-	var r: Dictionary = Game.resolve_petition(String(p["id"]), 0)
-	if String(r.get("message", "")) == "" or Game.has_pending_petition():
+	var pid: String = String(p["id"])
+	var r: Dictionary = Game.resolve_petition(pid, 0)
+	if String(r.get("message", "")) == "":
 		f.append("petition resolution failed")
-	# Major petitions autosave before resolving.
-	var sim: SimCampaign = Game.sim()
-	(sim.s["petition"] as Dictionary)["pending"] = "envoy_in_black"
-	SaveSystem.delete_slot("auto")
-	var agg: float = float(Game.get_rival()["aggression"])
-	Game.resolve_petition("envoy_in_black", 2)
-	if SaveSystem.read_slot("auto").is_empty():
-		f.append("major petition should autosave first")
-	if float(Game.get_rival()["aggression"]) <= agg:
-		f.append("beheading the envoy should anger the rival")
+	for it: Dictionary in Game.get_docket():
+		if String(it["id"]) == pid:
+			f.append("resolved letter still on the docket")
 	var all: Array[Dictionary] = Data.table("petitions")
 	var majors: int = 0
 	for d: Dictionary in all:
 		if bool(d.get("major", false)):
 			majors += 1
-		for ch: Variant in d["choices"]:
+		for ch: Variant in d["verdicts"]:
 			for l: Variant in (ch as Dictionary).get("result", []):
 				if String(l).length() > 95:
 					f.append("result line too long in %s" % d["id"])

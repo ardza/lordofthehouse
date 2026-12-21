@@ -300,7 +300,8 @@
     "aldric_thorne"
    ],
    "rivals": [],
-   "bio": "Forty years in harness. Has buried two kings and most of his teeth."
+   "bio": "Forty years in harness. Has buried two kings and most of his teeth.",
+   "epithet": "the Old Hammer"
   },
   {
    "id": "silas_crane",
@@ -374,7 +375,8 @@
      "text": "Fears she would rule better. She would.",
      "secret": true
     }
-   ]
+   ],
+   "epithet": "the Pale"
   },
   {
    "id": "hagen_morcant",
@@ -419,7 +421,8 @@
      "text": "Wants the priest's tongue out.",
      "secret": true
     }
-   ]
+   ],
+   "epithet": "the Hound"
   },
   {
    "id": "ysolde_morcant",

@@ -1,0 +1,1113 @@
+{
+ "items": [
+  {
+   "id": "just",
+   "name": "the Just",
+   "category": "court",
+   "flavor": "Your rulings are weighed, and found fair.",
+   "effect_text": "Commoners and clergy +1 a month.",
+   "when": [
+    {
+     "stat": "tag_just",
+     "gte": 5
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": 1,
+     "clergy": 1
+    }
+   },
+   "hint": "Petitioners speak of your fair rulings."
+  },
+  {
+   "id": "merciful",
+   "name": "the Merciful",
+   "category": "court",
+   "flavor": "You forgive. The realm notices. So do your enemies.",
+   "effect_text": "Clergy +1 a month, army -1. Petitions come more often.",
+   "when": [
+    {
+     "stat": "mercy_acts",
+     "gte": 6
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "clergy": 1,
+     "army": -1
+    },
+    "petition_rate": 1.2
+   },
+   "hint": "They say you cannot bear to punish."
+  },
+  {
+   "id": "cruel",
+   "name": "the Cruel",
+   "category": "court",
+   "flavor": "Mothers use your name to frighten children.",
+   "effect_text": "Order +2 a month. Commoners -1, clergy -1. Enemies fight harder.",
+   "when": [
+    {
+     "stat": "cruelty",
+     "gte": 7
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": -1,
+     "clergy": -1
+    },
+    "monthly_resources": {
+     "order": 2
+    },
+    "morale_enemy": 0.05
+   },
+   "hint": "Your sentences are spoken of in whispers."
+  },
+  {
+   "id": "penny_pincher",
+   "name": "the Penny-Pincher",
+   "category": "court",
+   "flavor": "Every coin is counted twice. Then once more.",
+   "effect_text": "+10 gold a month. Merchants +1, commoners -1.",
+   "when": [
+    {
+     "stat": "tag_thrift",
+     "gte": 5
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "merchants": 1,
+     "commoners": -1
+    },
+    "monthly_resources": {
+     "gold": 10
+    }
+   },
+   "hint": "Your purse is said to have a lock on it."
+  },
+  {
+   "id": "open_handed",
+   "name": "the Open-Handed",
+   "category": "court",
+   "flavor": "Gold runs through your fingers like water through a sieve.",
+   "effect_text": "Nobles and army +1 a month. -5 gold a month.",
+   "when": [
+    {
+     "stat": "tag_generous",
+     "gte": 5
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 1,
+     "army": 1
+    },
+    "monthly_resources": {
+     "gold": -5
+    }
+   },
+   "hint": "Petitioners queue for your generosity."
+  },
+  {
+   "id": "jester",
+   "name": "the Jester",
+   "category": "court",
+   "flavor": "Half the court laughs with you. The other half is afraid to stop.",
+   "effect_text": "Fun +4 a month. Nobles -1.",
+   "when": [
+    {
+     "stat": "tag_jest",
+     "gte": 4
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": -1
+    },
+    "monthly_resources": {
+     "fun": 4
+    }
+   },
+   "hint": "Your jokes are repeated in every tavern."
+  },
+  {
+   "id": "gooseward",
+   "name": "Gooseward",
+   "category": "court",
+   "flavor": "Protector of geese. Possibly the realm's most beloved title.",
+   "effect_text": "Commoners +2 a month, nobles -1.",
+   "when": [
+    {
+     "stat": "tag_goose",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": 2,
+     "nobles": -1
+    }
+   },
+   "hint": "Something about geese is following your name around."
+  },
+  {
+   "id": "fickle",
+   "name": "the Fickle",
+   "category": "court",
+   "flavor": "Today's law is tomorrow's mistake.",
+   "effect_text": "Nobles -1, merchants -1 a month.",
+   "when": [
+    {
+     "stat": "contradictions",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": -1,
+     "merchants": -1
+    }
+   },
+   "hint": "They say your rulings blow with the wind."
+  },
+  {
+   "id": "absent",
+   "name": "the Absent",
+   "category": "court",
+   "flavor": "The throne is warm. It is just rarely warm from you.",
+   "effect_text": "Petitions rot faster. Nobles +1 (they rule in your place), commoners -2.",
+   "when": [
+    {
+     "stat": "neglect",
+     "gte": 8
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 1,
+     "commoners": -2
+    }
+   },
+   "hint": "The Hall asks where its lord has gone."
+  },
+  {
+   "id": "patient",
+   "name": "the Patient",
+   "category": "court",
+   "flavor": "Never decides today what can be decided next month.",
+   "effect_text": "Order +1 a month. Petitions arrive less often.",
+   "when": [
+    {
+     "stat": "defers",
+     "gte": 4
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "order": 1
+    },
+    "petition_rate": 0.85
+   },
+   "hint": "They say you would delay your own funeral."
+  },
+  {
+   "id": "wise",
+   "name": "the Wise",
+   "category": "court",
+   "flavor": "You listen to your council, and you listen well.",
+   "effect_text": "Council loyalty grows. Spymaster and steward work better.",
+   "when": [
+    {
+     "stat": "advice_followed",
+     "gte": 15
+    }
+   ],
+   "effects": {
+    "council_loyalty": 0.5
+   },
+   "hint": "Your councillors speak warmly of you."
+  },
+  {
+   "id": "steel_judge",
+   "name": "the Steel-Judge",
+   "category": "court",
+   "flavor": "Lets swords settle what laws cannot.",
+   "effect_text": "Army +1 a month. Clergy -1.",
+   "when": [
+    {
+     "stat": "trials",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "army": 1,
+     "clergy": -1
+    }
+   },
+   "hint": "Champions polish their swords when you hold court."
+  },
+  {
+   "id": "lawgiver",
+   "name": "the Lawgiver",
+   "category": "court",
+   "flavor": "Writes more edicts than most men write letters.",
+   "effect_text": "Order +1 a month. Edicts sting the factions less.",
+   "when": [
+    {
+     "stat": "edict_changes",
+     "gte": 10
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "order": 1
+    }
+   },
+   "hint": "Heralds grow hoarse reading your edicts."
+  },
+  {
+   "id": "lionheart",
+   "name": "the Lionheart",
+   "category": "war",
+   "flavor": "Rides at the front. Has the scars to prove it.",
+   "effect_text": "Your troops fight with +10% morale. Army +1 a month.",
+   "when": [
+    {
+     "stat": "ruler_led_wins",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "morale_player": 0.1,
+    "monthly_factions": {
+     "army": 1
+    }
+   },
+   "hint": "Soldiers tell of you in the front rank."
+  },
+  {
+   "id": "bold",
+   "name": "the Bold",
+   "category": "war",
+   "flavor": "Attacked a larger host, and won.",
+   "effect_text": "Your troops +5% morale. Morcant grows warier.",
+   "when": [
+    {
+     "stat": "won_at_odds",
+     "gte": 2
+    }
+   ],
+   "effects": {
+    "morale_player": 0.05,
+    "rival_aggression": -1
+   },
+   "hint": "They say you fear no host, however large.",
+   "deed": [
+    {
+     "stat": "won_at_3to1",
+     "gte": 1
+    }
+   ]
+  },
+  {
+   "id": "ridgeholder",
+   "name": "the Ridgeholder",
+   "category": "war",
+   "flavor": "They came. They climbed. They died on your slope.",
+   "effect_text": "+5% morale when defending. Order +1 a month.",
+   "when": [
+    {
+     "stat": "defensive_wins",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "morale_player": 0.05,
+    "monthly_resources": {
+     "order": 1
+    }
+   },
+   "hint": "Your defences are spoken of as walls of men."
+  },
+  {
+   "id": "butcher",
+   "name": "the Butcher",
+   "category": "war",
+   "flavor": "Leaves fields red and prisoners few.",
+   "effect_text": "Enemies fight harder but rout sooner. Clergy -1 a month.",
+   "when": [
+    {
+     "stat": "butchery",
+     "gte": 5
+    }
+   ],
+   "effects": {
+    "morale_enemy": 0.1,
+    "rout_enemy": 0.15,
+    "monthly_factions": {
+     "clergy": -1
+    }
+   },
+   "hint": "Crows follow your banners, they say.",
+   "heir_name": "Child of the Butcher"
+  },
+  {
+   "id": "unbowed",
+   "name": "the Unbowed",
+   "category": "war",
+   "flavor": "Your walls held when all hope said otherwise.",
+   "effect_text": "Your troops +10% morale defending the capital. All factions +1 a month.",
+   "when": [
+    {
+     "stat": "sieges_survived",
+     "gte": 1
+    }
+   ],
+   "effects": {
+    "morale_player": 0.05,
+    "monthly_factions": {
+     "nobles": 1,
+     "commoners": 1,
+     "army": 1
+    }
+   },
+   "hint": "Your capital is spoken of as unbreakable.",
+   "heir_name": "Child of the Unbowed",
+   "deed": [
+    {
+     "stat": "sieges_survived",
+     "gte": 1
+    }
+   ]
+  },
+  {
+   "id": "craven",
+   "name": "the Craven",
+   "category": "war",
+   "flavor": "Ran from the field. The songs remember.",
+   "effect_text": "Your troops -10% morale. Army -2 a month.",
+   "when": [
+    {
+     "stat": "routs",
+     "gte": 2
+    }
+   ],
+   "effects": {
+    "morale_player": -0.1,
+    "monthly_factions": {
+     "army": -2
+    }
+   },
+   "hint": "Soldiers mutter about the last rout.",
+   "heir_name": "Child of the Craven"
+  },
+  {
+   "id": "peacemaker",
+   "name": "the Peacemaker",
+   "category": "war",
+   "flavor": "Two years without a battle. Some call it cowardice. Most call it bread.",
+   "effect_text": "Commoners and merchants +1 a month. Army -1.",
+   "when": [
+    {
+     "stat": "peace_months",
+     "gte": 30
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": 1,
+     "merchants": 1,
+     "army": -1
+    }
+   },
+   "hint": "Peace has a way of becoming a reputation."
+  },
+  {
+   "id": "conqueror",
+   "name": "the Conqueror",
+   "category": "war",
+   "flavor": "Takes what is offered, and what is not.",
+   "effect_text": "Army +2 a month. Distant houses grow wary.",
+   "when": [
+    {
+     "stat": "attack_wins",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "army": 2
+    },
+    "rival_aggression": 1
+   },
+   "hint": "Your banners are seen in too many places."
+  },
+  {
+   "id": "victorious",
+   "name": "the Victorious",
+   "category": "war",
+   "flavor": "Six battles. Six victories, near enough.",
+   "effect_text": "Your troops +5% morale. Nobles +1 a month.",
+   "when": [
+    {
+     "stat": "battles_won",
+     "gte": 6
+    }
+   ],
+   "effects": {
+    "morale_player": 0.05,
+    "monthly_factions": {
+     "nobles": 1
+    }
+   },
+   "hint": "Victory follows you like a hound."
+  },
+  {
+   "id": "unlucky",
+   "name": "the Unlucky",
+   "category": "odd",
+   "flavor": "If a thing can go wrong, it has, and twice.",
+   "effect_text": "Fun +2 a month (the realm finds it funny). Army -1.",
+   "when": [
+    {
+     "stat": "misfortunes",
+     "gte": 4
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "fun": 2
+    },
+    "monthly_factions": {
+     "army": -1
+    }
+   },
+   "hint": "Even the court fool pities your luck."
+  },
+  {
+   "id": "headsman",
+   "name": "the Headsman",
+   "category": "politics",
+   "flavor": "The block outside your keep is never dry.",
+   "effect_text": "Order +2 a month. Nobles -2.",
+   "when": [
+    {
+     "stat": "executions",
+     "gte": 5
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "order": 2
+    },
+    "monthly_factions": {
+     "nobles": -2
+    }
+   },
+   "hint": "The headsman has been asking for a raise.",
+   "heir_name": "Child of the Headsman"
+  },
+  {
+   "id": "gaoler",
+   "name": "the Gaoler",
+   "category": "politics",
+   "flavor": "Your dungeon has a waiting list.",
+   "effect_text": "Plots are harder (spymaster +10%). Nobles -1 a month.",
+   "when": [
+    {
+     "stat": "max_prisoners",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "spy_bonus": 0.1,
+    "monthly_factions": {
+     "nobles": -1
+    }
+   },
+   "hint": "Your dungeon is said to be crowded."
+  },
+  {
+   "id": "kingmaker",
+   "name": "the Kingmaker",
+   "category": "politics",
+   "flavor": "Lords rise when you nod, and fall when you frown.",
+   "effect_text": "Nobles +1 a month, but ambition at court grows faster.",
+   "when": [
+    {
+     "stat": "favours",
+     "gte": 5
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 1
+    }
+   },
+   "hint": "Ambitious lords line up for your favour."
+  },
+  {
+   "id": "generous",
+   "name": "the Generous",
+   "category": "politics",
+   "flavor": "Gives away land like other lords give away bread.",
+   "effect_text": "Nobles +2 a month. Wardens grow ambitious.",
+   "when": [
+    {
+     "stat": "land_grants",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 2
+    }
+   },
+   "hint": "Your lords praise your open hand with land."
+  },
+  {
+   "id": "ungrateful",
+   "name": "the Ungrateful",
+   "category": "politics",
+   "flavor": "Killed a loyal servant. Nobody serves loyally twice.",
+   "effect_text": "Council loyalty drifts down. Nobles -2 a month.",
+   "when": [
+    {
+     "stat": "loyal_executed",
+     "gte": 1
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": -2
+    },
+    "council_loyalty": -0.5
+   },
+   "hint": "Servants wonder what loyalty is worth."
+  },
+  {
+   "id": "forgiving",
+   "name": "the Forgiving",
+   "category": "politics",
+   "flavor": "Your dungeon door swings outward, often.",
+   "effect_text": "Clergy +2 a month. Prisoners try to escape less.",
+   "when": [
+    {
+     "stat": "pardons",
+     "gte": 4
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "clergy": 2
+    }
+   },
+   "hint": "Prisoners pray to be yours."
+  },
+  {
+   "id": "spider",
+   "name": "the Spider",
+   "category": "politics",
+   "flavor": "Every secret in the realm passes through your web.",
+   "effect_text": "Spies succeed 10% more often. Nobles -1 a month.",
+   "when": [
+    {
+     "stat": "secrets_uncovered",
+     "gte": 10
+    }
+   ],
+   "effects": {
+    "spy_bonus": 0.1,
+    "monthly_factions": {
+     "nobles": -1
+    }
+   },
+   "hint": "They say you know what they ate for breakfast."
+  },
+  {
+   "id": "betrayer",
+   "name": "the Betrayer",
+   "category": "politics",
+   "flavor": "Your word is worth the wax it is sealed in.",
+   "effect_text": "Distant houses cool. Morcant grows bolder.",
+   "when": [
+    {
+     "stat": "betrayals",
+     "gte": 2
+    }
+   ],
+   "effects": {
+    "rival_aggression": 2,
+    "monthly_factions": {
+     "nobles": -1
+    }
+   },
+   "hint": "Your oaths are spoken of with a smirk.",
+   "heir_name": "Child of the Betrayer"
+  },
+  {
+   "id": "all_seeing",
+   "name": "the All-Seeing",
+   "category": "politics",
+   "flavor": "No house keeps its secrets from you for long.",
+   "effect_text": "Intel decays slower. Spies +5%.",
+   "when": [
+    {
+     "stat": "houses_known",
+     "gte": 2
+    }
+   ],
+   "effects": {
+    "spy_bonus": 0.05
+   },
+   "hint": "Foreign courts check their curtains for you."
+  },
+  {
+   "id": "usurper",
+   "name": "the Usurper",
+   "category": "politics",
+   "flavor": "Took the claimant's head, and with it his claim.",
+   "effect_text": "Nobles -1 a month. Morcant's men lose heart (-10% enemy morale).",
+   "when": [
+    {
+     "stat": "claimant_slain",
+     "gte": 1
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": -1
+    },
+    "morale_enemy": -0.1
+   },
+   "hint": "Some say the true claim died with Morcant's blood.",
+   "deed": [
+    {
+     "stat": "claimant_slain",
+     "gte": 1
+    }
+   ]
+  },
+  {
+   "id": "builder",
+   "name": "the Builder",
+   "category": "economy",
+   "flavor": "Every street in the capital has your mark on it.",
+   "effect_text": "Buildings cost the realm less order. Commoners +1 a month.",
+   "when": [
+    {
+     "stat": "buildings_built",
+     "gte": 25
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": 1
+    }
+   },
+   "hint": "Masons drink to your name."
+  },
+  {
+   "id": "feastgiver",
+   "name": "the Feastgiver",
+   "category": "economy",
+   "flavor": "Your feasts are legendary. So is the bill.",
+   "effect_text": "Fun +3 a month, commoners +1.",
+   "when": [
+    {
+     "stat": "feast_months",
+     "gte": 8
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "fun": 3
+    },
+    "monthly_factions": {
+     "commoners": 1
+    }
+   },
+   "hint": "The realm grows fat on your feasts."
+  },
+  {
+   "id": "taxman",
+   "name": "the Taxman",
+   "category": "economy",
+   "flavor": "Taxes the living, and is said to be looking at the dead.",
+   "effect_text": "+15 gold a month. Commoners -2.",
+   "when": [
+    {
+     "stat": "war_tax_months",
+     "gte": 10
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "gold": 15
+    },
+    "monthly_factions": {
+     "commoners": -2
+    }
+   },
+   "hint": "Tax-men are greeted with stones."
+  },
+  {
+   "id": "starver",
+   "name": "the Starver",
+   "category": "economy",
+   "flavor": "Under your rule, the granaries emptied and the children wept.",
+   "effect_text": "Commoners -2 a month. Clergy -1.",
+   "when": [
+    {
+     "stat": "starvation_months",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": -2,
+     "clergy": -1
+    }
+   },
+   "hint": "Hunger has a long memory.",
+   "heir_name": "Child of the Starver",
+   "deed": [
+    {
+     "stat": "famine_peak",
+     "gte": 30
+    }
+   ]
+  },
+  {
+   "id": "merchant_king",
+   "name": "the Merchant-King",
+   "category": "economy",
+   "flavor": "Counts coin like a guildsman and rules like one too.",
+   "effect_text": "Trade income +10%. Merchants +2 a month, nobles -1.",
+   "when": [
+    {
+     "stat": "wealth_months",
+     "gte": 10
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "merchants": 2,
+     "nobles": -1
+    },
+    "trade_bonus": 0.1
+   },
+   "hint": "Guildmasters bow lower than lords to you."
+  },
+  {
+   "id": "stonehand",
+   "name": "Stonehand",
+   "category": "economy",
+   "flavor": "Walls, quarries, towers. You build in stone, and think in it.",
+   "effect_text": "Order +1 a month. Capital sieges favour you.",
+   "when": [
+    {
+     "stat": "stonework",
+     "gte": 25
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "order": 1
+    },
+    "morale_player": 0.03
+   },
+   "hint": "Your masons cannot quarry stone fast enough."
+  },
+  {
+   "id": "uniter",
+   "name": "the Uniter",
+   "category": "realm",
+   "flavor": "Four quarrelling lands, sewn together with thread and steel.",
+   "effect_text": "All factions +1 a month. Morcant grows desperate.",
+   "when": [
+    {
+     "stat": "provinces_absorbed",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 1,
+     "commoners": 1,
+     "merchants": 1
+    },
+    "rival_aggression": 2
+   },
+   "hint": "Provinces speak of a realm, not of lands."
+  },
+  {
+   "id": "beloved",
+   "name": "the Beloved",
+   "category": "realm",
+   "flavor": "The people would die for you. Some already have.",
+   "effect_text": "Commoners +1 a month. Riots never start.",
+   "when": [
+    {
+     "stat": "beloved_months",
+     "gte": 8
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "commoners": 1
+    }
+   },
+   "hint": "Your name is cheered in the market square."
+  },
+  {
+   "id": "hated",
+   "name": "the Hated",
+   "category": "realm",
+   "flavor": "There are songs about you. None of them are kind.",
+   "effect_text": "Order -2 a month. Plots move faster.",
+   "when": [
+    {
+     "stat": "hated_months",
+     "gte": 6
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "order": -2
+    }
+   },
+   "hint": "Your name is spat, not spoken."
+  },
+  {
+   "id": "raven_breaker",
+   "name": "the Raven-Breaker",
+   "category": "realm",
+   "flavor": "Broke Blackmere and scattered its ravens.",
+   "effect_text": "All factions +2 a month.",
+   "when": [
+    {
+     "stat": "rival_capital_taken",
+     "gte": 1
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 2,
+     "commoners": 2,
+     "merchants": 2,
+     "clergy": 2,
+     "army": 2
+    }
+   },
+   "hint": "Blackmere trembles when your name is said.",
+   "deed": [
+    {
+     "stat": "rival_capital_taken",
+     "gte": 1
+    }
+   ]
+  },
+  {
+   "id": "stormcrow",
+   "name": "the Stormcrow",
+   "category": "odd",
+   "flavor": "Ill news follows you like weather.",
+   "effect_text": "Omens are believed. Clergy +1, fun -2 a month.",
+   "when": [
+    {
+     "stat": "omens",
+     "gte": 5
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "clergy": 1
+    },
+    "monthly_resources": {
+     "fun": -2
+    }
+   },
+   "hint": "Birds fall silent when you ride past, they say."
+  },
+  {
+   "id": "ghost_touched",
+   "name": "the Ghost-Touched",
+   "category": "odd",
+   "flavor": "Something from the drowned abbey looked at you, and you looked back.",
+   "effect_text": "Clergy +1 a month. The omens speak more clearly to you.",
+   "when": [
+    {
+     "stat": "eerie",
+     "gte": 4
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "clergy": 1
+    },
+    "omen_bonus": 0.15
+   },
+   "hint": "You have seen things the priests will not name."
+  },
+  {
+   "id": "sleepless",
+   "name": "the Sleepless",
+   "category": "odd",
+   "flavor": "Hears petitions at dawn, midnight and once, allegedly, in the bath.",
+   "effect_text": "Petitions arrive more often. Order +1 a month.",
+   "when": [
+    {
+     "stat": "busy_months",
+     "gte": 3
+    }
+   ],
+   "effects": {
+    "petition_rate": 1.2,
+    "monthly_resources": {
+     "order": 1
+    }
+   },
+   "hint": "Candles burn late in the Hall."
+  },
+  {
+   "id": "old",
+   "name": "the Old",
+   "category": "odd",
+   "flavor": "Has outlived his enemies, most of his friends, and several horses.",
+   "effect_text": "Nobles +1, clergy +1 a month.",
+   "when": [
+    {
+     "stat": "reign_months",
+     "gte": 120
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": 1,
+     "clergy": 1
+    }
+   },
+   "hint": "Grey hairs are counted in your court."
+  },
+  {
+   "id": "stripling",
+   "name": "the Stripling",
+   "category": "odd",
+   "flavor": "Came to the throne before their voice broke.",
+   "effect_text": "Nobles -1 a month. Plots start more often.",
+   "when": [
+    {
+     "stat": "succession",
+     "gte": 1
+    }
+   ],
+   "effects": {
+    "monthly_factions": {
+     "nobles": -1
+    }
+   },
+   "hint": "The people whisper a new name for you..."
+  },
+  {
+   "id": "unready",
+   "name": "the Unready",
+   "category": "odd",
+   "flavor": "Every crisis surprises you. There have been many.",
+   "effect_text": "Order -1 a month.",
+   "when": [
+    {
+     "stat": "emergencies",
+     "gte": 12
+    }
+   ],
+   "effects": {
+    "monthly_resources": {
+     "order": -1
+    }
+   },
+   "hint": "Emergencies seem to find you unprepared."
+  },
+  {
+   "id": "kinslayer",
+   "name": "the Kinslayer",
+   "category": "politics",
+   "flavor": "Sent their own blood to the block. No song forgives it.",
+   "effect_text": "Order +2 a month. Nobles -2, clergy -2. Plots are fewer: who would dare?",
+   "effects": {
+    "monthly_factions": {
+     "nobles": -2,
+     "clergy": -2
+    },
+    "monthly_resources": {
+     "order": 2
+    }
+   },
+   "hint": "",
+   "heir_name": "Child of the Kinslayer",
+   "deed": [
+    {
+     "stat": "kin_executed",
+     "gte": 1
+    }
+   ],
+   "when": [
+    {
+     "stat": "kin_executed",
+     "gte": 1
+    }
+   ]
+  },
+  {
+   "id": "quiet",
+   "name": "the Quiet",
+   "category": "odd",
+   "flavor": "Did nothing the realm could remember, which some call a blessing.",
+   "effect_text": "No faction has strong feelings about you. Order +1 a month.",
+   "effects": {
+    "monthly_resources": {
+     "order": 1
+    }
+   },
+   "hint": "The realm cannot decide what to call you.",
+   "baseline": 0.55,
+   "when": []
+  }
+ ],
+ "npc": [
+  {
+   "id": "the_bloody",
+   "name": "the Bloody",
+   "flavor": "Beat your army in the field."
+  },
+  {
+   "id": "the_victorious",
+   "name": "the Victorious",
+   "flavor": "Has won three battles under your banner."
+  },
+  {
+   "id": "the_crooked",
+   "name": "the Crooked",
+   "flavor": "Bent a royal judgement to line their own purse."
+  },
+  {
+   "id": "turncloak",
+   "name": "Turncloak",
+   "flavor": "Caught plotting against the crown."
+  },
+  {
+   "id": "the_spared",
+   "name": "the Spared",
+   "flavor": "Walked out of your dungeon alive."
+  },
+  {
+   "id": "the_fallen",
+   "name": "the Fallen",
+   "flavor": "Died in battle."
+  }
+ ]
+}

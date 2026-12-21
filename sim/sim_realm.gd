@@ -238,6 +238,8 @@ static func action(c: SimCampaign, pid: String, act: StringName) -> Dictionary:
 			r["aggression"] = clampf(float(r["aggression"]) + 12.0, 0.0, 100.0)
 			c.faction_add("nobles", 4.0, "Nobles: 'New lands to grant!'", true)
 			c.emit("province_absorbed", [pid, "player"])
+			SimEpithets.bump(c, "provinces_absorbed")
+			SimDocket.chronicle(c, "%s swore fealty to the crown." % pname)
 			msg = "%s swears fealty. Full taxes, and new worries.\nBlackmere's ravens fly that night." % pname
 		&"demand":
 			if String(p["owner"]) == "player":
@@ -254,6 +256,10 @@ static func action(c: SimCampaign, pid: String, act: StringName) -> Dictionary:
 				msg = "%s pays %d gold, through gritted teeth." % [pname, int(g2)]
 		&"attack":
 			cds.erase(String(act))
+			if String(p["owner"]) == "rival" and int(c.rival().get("truce_until", 0)) > c.day():
+				c.rival()["truce_until"] = 0
+				SimEpithets.bump(c, "betrayals")
+				SimDocket.chronicle(c, "Broke the truce with %s." % String(c.rival()["name"]))
 			var setup: Dictionary = SimWar.make_setup(c, pid, true)
 			c.emit("battle_requested", [setup])
 			msg = "Your host marches on %s." % pname
@@ -273,6 +279,10 @@ static func attack_rival_capital(c: SimCampaign) -> Dictionary:
 		return {"ok": false, "message": "You need at least 40 soldiers to besiege Blackmere."}
 	if not (c.s["pending_battle"] as Dictionary).is_empty():
 		return {"ok": false, "message": "Your army is already in the field."}
+	if int(c.rival().get("truce_until", 0)) > c.day():
+		c.rival()["truce_until"] = 0
+		SimEpithets.bump(c, "betrayals")
+		SimDocket.chronicle(c, "Broke the truce with %s." % String(c.rival()["name"]))
 	var setup: Dictionary = SimWar.make_setup(c, "rival_capital", true)
 	c.emit("battle_requested", [setup])
 	return {"ok": true, "message": "Your host marches on Blackmere."}

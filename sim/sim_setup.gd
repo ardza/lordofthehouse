@@ -32,7 +32,6 @@ static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, 
 		"army": {},
 		"pop": {"civilians": START_CIVILIANS},
 		"res": {"food": 200.0, "fun": 50.0, "lumber": 250.0, "stone": 150.0, "gold": 400.0, "iron": 30.0, "order": 60.0},
-		"petition": {"pending": "", "next_day": 0, "seen": []},
 		"crisis": {},
 		"field_general": "",
 		"pending_battle": {},
@@ -78,7 +77,8 @@ static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, 
 	# Keep at the origin.
 	(s["buildings"] as Array).append({"uid": 1, "def_id": "keep", "pos": [0.0, 0.0, 0.0], "rot_y": 0.0})
 	s["next_uid"] = 2
-	(s["petition"] as Dictionary)["next_day"] = c.ri(10, 18)
+	(SimDocket.st(c))["next_day"] = c.ri(8, 14)
+	SimEpithets.ledger(c)
 	_start_crisis(c)
 	c.emit("campaign_started")
 	c.emit("resources_changed")
@@ -215,6 +215,7 @@ static func _char_state(d: Dictionary) -> Dictionary:
 		"public": bool(d.get("public", true)),
 		"public_note": String(d.get("public_note", "")),
 		"own_secret": (d.get("secret", {}) as Dictionary).duplicate(),
+		"epithet": String(d.get("epithet", "")),
 	}
 
 static func _make_provinces(c: SimCampaign, b: Dictionary) -> void:

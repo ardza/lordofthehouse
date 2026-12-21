@@ -174,6 +174,9 @@ static func tick_month(c: SimCampaign) -> void:
 		c.faction_add("commoners", -8.0, "Children are going hungry.", true)
 		c.faction_add("army", -4.0, "Half rations in the barracks.", true)
 		c.notify("Famine: %d of your people starved or fled." % int(lost), "bad")
+		SimEpithets.bump(c, "starvation_months")
+		SimEpithets.bump(c, "starvation_deaths", lost)
+		SimEpithets.set_max(c, "famine_peak", lost)
 	else:
 		c.set_res("food", food)
 	# Other expenses
@@ -284,6 +287,7 @@ static func _riots(c: SimCampaign) -> void:
 		c.add_res("food", -c.res("food") * 0.1)
 		c.faction_add("merchants", -3.0, "Shops were looted.", true)
 		c.notify("Riots in the capital. Shops burned, granaries looted.", "bad")
+		SimEpithets.bump(c, "emergencies")
 	elif c.approval("commoners") < 20.0:
 		c.notify("Workers are striking. Output has fallen by a quarter.", "bad")
 
@@ -337,6 +341,9 @@ static func place(c: SimCampaign, def_id: String, pos: Vector3, rot_y: float) ->
 	c.s["next_uid"] = uid + 1
 	(c.s["buildings"] as Array).append({"uid": uid, "def_id": def_id, "pos": [pos.x, pos.y, pos.z], "rot_y": rot_y})
 	c.emit("building_placed", [uid, def_id])
+	if def_id != "keep":
+		SimEpithets.bump(c, "buildings_built")
+		SimEpithets.bump(c, "stonework", float({"wall": 1, "quarry": 3, "tower": 2}.get(def_id, 0)))
 	c.emit("resources_changed")
 	return uid
 
@@ -443,6 +450,7 @@ static func set_edict(c: SimCampaign, id: String, on: bool) -> String:
 		var nm: String = String(c.defs.ref("factions", fid).get("name", fid))
 		c.faction_add(fid, delta, "%s %s the %s." % [nm, "welcome" if (delta > 0.0) else "resent", String(d["name"])], true)
 	c.emit("edict_changed", [id, on])
+	SimEpithets.bump(c, "edict_changes")
 	c.emit("resources_changed")
 	c.emit("factions_changed")
 	return String(d.get("enact_text" if on else "repeal_text", ""))
