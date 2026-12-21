@@ -8,8 +8,12 @@ extends Node3D
 ##   var v := CharacterVisual.new(); v.model_id = &"knight"; add_child(v)
 ##   v.play(&"walk"); v.play_once(&"attack"); v.set_speed_scale(1.2)
 ##
-## Logical animations: idle, walk, run, attack, attack_alt, block, hit,
-## death, shoot, aim, cheer, work, sit
+## Logical animations: idle, ready_idle, walk, run, rout, attack, attack_alt,
+## attack_alt2, thrust, bash, block, block_hit, hit, hit_heavy, death,
+## death_alt, death_alt2, shoot, aim, draw, release, cheer, work, sit.
+## (KayKit models only map the original subset; missing ones are ignored.)
+##
+##   var t := v.get_attack_impact_time(v.play_once(&"attack"))  # sync damage/sparks
 
 const MODELS: Dictionary = {
 	&"knight": {
@@ -62,21 +66,246 @@ const MODELS: Dictionary = {
 			&"aim": "Spellcasting", &"cheer": "Cheer", &"work": "Use_Item", &"sit": "Sit_Chair_Idle",
 		},
 	},
+	# ------------------------------------------------------------------------
+	# MRPG cast (user-approved direction, wired per troop by the Battle/City
+	# engineers). "Modular RPG Characters" by System G6 / Qoma (OpenGameArt,
+	# CC0), one GLB per outfit. Animation sources, all retargeted onto one
+	# humanoid skeleton (%GeneralSkeleton) by Godot's BoneMap at import:
+	#   kk/  KayKit Adventurers (CC0) combat set, hands re-baked so weapons
+	#        follow KayKit's authored weapon motion (tools/render_bake_weapon_grips.gd)
+	#   q/   Quaternius Ultimate Modular Men (CC0): natural walk, hit reacts
+	#   (no prefix) the MRPG rig's own clips: bow, gathering, deaths
+	# Weapons: Quaternius Medieval Weapons (CC0), re-tinted to steel and wood.
+	&"mrpg_knight": {
+		"scene": MRPG_DIR + "mrpg_knight.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": SWORD_ANIMS, "props": [P_SWORD, P_HEATER],
+	},
+	&"mrpg_general": {
+		"scene": MRPG_DIR + "mrpg_knight.glb", "scale": MRPG_SCALE * 1.03, "libs": MRPG_LIBS,
+		"anims": GREAT_ANIMS, "props": [P_GREATSWORD],
+	},
+	&"mrpg_man_at_arms": {
+		"scene": MRPG_DIR + "mrpg_man_at_arms.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": SWORD_ANIMS, "props": [P_SWORD, P_ROUND],
+	},
+	&"mrpg_levy": {
+		"scene": MRPG_DIR + "mrpg_levy.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": SPEAR_ANIMS, "props": [P_SPEAR],
+	},
+	&"mrpg_archer": {
+		"scene": MRPG_DIR + "mrpg_archer.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": BOW_ANIMS, "props": [P_BOW],
+	},
+	&"mrpg_peasant": {
+		"scene": MRPG_DIR + "mrpg_peasant.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": CIVILIAN_ANIMS,
+	},
+	&"mrpg_peasant_f": {
+		"scene": MRPG_DIR + "mrpg_peasant_f.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": CIVILIAN_ANIMS,
+	},
+	&"mrpg_smith": {
+		"scene": MRPG_DIR + "mrpg_smith.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": SMITH_ANIMS, "props": [P_HAMMER],
+	},
+	# Rival house: same bodies, darker blood-and-soot cloth/leather (metal kept)
+	# and swapped shield shapes so the two lines read apart at a glance.
+	&"mrpg_rival_knight": {
+		"scene": MRPG_DIR + "mrpg_knight.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": SWORD_ANIMS, "props": [P_SWORD, P_ROUND], "tint": RIVAL_TINT, "metal_tint": RIVAL_METAL, "team": RIVAL_TEAM,
+	},
+	&"mrpg_rival_general": {
+		"scene": MRPG_DIR + "mrpg_knight.glb", "scale": MRPG_SCALE * 1.03, "libs": MRPG_LIBS,
+		"anims": GREAT_ANIMS, "props": [P_GREATSWORD], "tint": RIVAL_TINT, "metal_tint": RIVAL_METAL, "team": RIVAL_TEAM,
+	},
+	&"mrpg_rival_man_at_arms": {
+		"scene": MRPG_DIR + "mrpg_man_at_arms.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": SWORD_ANIMS, "props": [P_SWORD, P_HEATER], "tint": RIVAL_TINT, "metal_tint": RIVAL_METAL, "team": RIVAL_TEAM,
+	},
+	&"mrpg_rival_levy": {
+		"scene": MRPG_DIR + "mrpg_levy.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": SPEAR_ANIMS, "props": [P_SPEAR], "tint": RIVAL_TINT, "metal_tint": RIVAL_METAL, "team": RIVAL_TEAM,
+	},
+	&"mrpg_rival_archer": {
+		"scene": MRPG_DIR + "mrpg_archer.glb", "scale": MRPG_SCALE, "libs": MRPG_LIBS,
+		"anims": BOW_ANIMS, "props": [P_BOW], "tint": RIVAL_TINT, "metal_tint": RIVAL_METAL, "team": RIVAL_TEAM,
+	},
 }
 
-const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"block", &"aim", &"sit", &"work"]
+const MRPG_DIR: String = "res://assets/candidates/mrpg/"
+const MRPG_SCALE: float = 0.43     # source rig is ~4.2 units tall -> ~1.8 m
+const MRPG_LIBS: Dictionary = {
+	"kk": "res://assets/candidates/anims/kk_mrpg.res",
+	"q": "res://assets/candidates/anims/q_anims.glb",
+}
+const RIVAL_TINT: Color = Color(0.72, 0.42, 0.38)
+const RIVAL_METAL: Color = Color(0.8, 0.7, 0.6)
+## Default shield paint until Battle calls set_team_colors().
+const PLAYER_TEAM: Array[Color] = [Color(0.42, 0.07, 0.06), Color(0.78, 0.6, 0.24)]
+const RIVAL_TEAM: Array[Color] = [Color(0.1, 0.16, 0.3), Color(0.82, 0.8, 0.72)]
+## The MRPG head textures are near-white; warm them to a weathered skin tone.
+const MRPG_SKIN: Color = Color(0.95, 0.74, 0.6)
+
+const SWORD_ANIMS: Dictionary = {
+	&"idle": "kk/Idle", &"ready_idle": "kk/Idle", &"walk": "kk/Walking_A", &"run": "kk/Running_A",
+	&"rout": "kk/Running_B",
+	&"attack": "kk/1H_Melee_Attack_Chop", &"attack_alt": "kk/1H_Melee_Attack_Slice_Diagonal",
+	&"attack_alt2": "kk/1H_Melee_Attack_Slice_Horizontal", &"thrust": "kk/1H_Melee_Attack_Stab",
+	&"bash": "kk/Block_Attack", &"block": "kk/Blocking", &"block_hit": "kk/Block_Hit",
+	&"hit": "kk/Hit_A", &"hit_heavy": "kk/Hit_B",
+	&"death": "kk/Death_A", &"death_alt": "kk/Death_B", &"death_alt2": "death",
+	&"shoot": "kk/Throw", &"aim": "kk/Blocking", &"draw": "kk/Blocking", &"release": "kk/Throw",
+	&"cheer": "kk/Cheer", &"work": "kk/Interact", &"sit": "kk/Sit_Floor_Idle",
+}
+const GREAT_ANIMS: Dictionary = {
+	&"idle": "kk/2H_Melee_Idle", &"ready_idle": "kk/2H_Melee_Idle", &"walk": "kk/Walking_B",
+	&"run": "kk/Running_A", &"rout": "kk/Running_B",
+	&"attack": "kk/2H_Melee_Attack_Chop", &"attack_alt": "kk/2H_Melee_Attack_Slice",
+	&"attack_alt2": "kk/2H_Melee_Attack_Spin", &"thrust": "kk/2H_Melee_Attack_Stab",
+	&"bash": "kk/2H_Melee_Attack_Stab", &"block": "kk/2H_Melee_Idle", &"block_hit": "kk/Hit_A",
+	&"hit": "kk/Hit_A", &"hit_heavy": "kk/Hit_B",
+	&"death": "kk/Death_A", &"death_alt": "kk/Death_B", &"death_alt2": "death",
+	&"shoot": "kk/Throw", &"aim": "kk/2H_Melee_Idle", &"draw": "kk/2H_Melee_Idle", &"release": "kk/Throw",
+	&"cheer": "kk/Cheer", &"work": "kk/Interact", &"sit": "kk/Sit_Floor_Idle",
+}
+const SPEAR_ANIMS: Dictionary = {
+	&"idle": "kk/Idle", &"ready_idle": "kk/Idle", &"walk": "kk/Walking_A", &"run": "kk/Running_A",
+	&"rout": "kk/Running_B",
+	&"attack": "kk/1H_Melee_Attack_Stab", &"attack_alt": "kk/2H_Melee_Attack_Stab",
+	&"attack_alt2": "kk/1H_Melee_Attack_Chop", &"thrust": "kk/1H_Melee_Attack_Stab",
+	&"bash": "kk/2H_Melee_Attack_Stab", &"block": "kk/Blocking", &"block_hit": "kk/Block_Hit",
+	&"hit": "kk/Hit_A", &"hit_heavy": "kk/Hit_B",
+	&"death": "kk/Death_A", &"death_alt": "kk/Death_B", &"death_alt2": "death",
+	&"shoot": "kk/Throw", &"aim": "kk/Idle", &"draw": "kk/Idle", &"release": "kk/Throw",
+	&"cheer": "kk/Cheer", &"work": "kk/Interact", &"sit": "kk/Sit_Floor_Idle",
+}
+const BOW_ANIMS: Dictionary = {
+	&"idle": "idle_combat_two_handed_bow", &"ready_idle": "idle_combat_two_handed_bow",
+	&"walk": "q/Walk", &"run": "run", &"rout": "q/Run",
+	&"attack": "cast_two_handed_bow_2", &"attack_alt": "cast_two_handed_bow_2",
+	&"attack_alt2": "cast_two_handed_bow_2", &"thrust": "cast_two_handed_bow_2",
+	&"bash": "cast_two_handed_bow_2", &"block": "idle_combat_two_handed_bow", &"block_hit": "q/HitRecieve",
+	&"hit": "q/HitRecieve", &"hit_heavy": "q/HitRecieve_2",
+	&"death": "death", &"death_alt": "kk/Death_B", &"death_alt2": "kk/Death_A",
+	&"shoot": "cast_two_handed_bow", &"aim": "channel_two_handed_bow", &"draw": "channel_two_handed_bow_2",
+	&"release": "cast_two_handed_bow",
+	&"cheer": "power_up", &"work": "gathering", &"sit": "kk/Sit_Floor_Idle",
+}
+const CIVILIAN_ANIMS: Dictionary = {
+	&"idle": "idle", &"ready_idle": "idle_combat_unarmed", &"walk": "q/Walk", &"run": "run",
+	&"rout": "q/Run",
+	&"attack": "kk/1H_Melee_Attack_Chop", &"attack_alt": "kk/1H_Melee_Attack_Slice_Diagonal",
+	&"attack_alt2": "kk/1H_Melee_Attack_Stab", &"thrust": "kk/1H_Melee_Attack_Stab",
+	&"bash": "kk/Block_Attack", &"block": "kk/Blocking", &"block_hit": "kk/Block_Hit",
+	&"hit": "q/HitRecieve", &"hit_heavy": "q/HitRecieve_2",
+	&"death": "death", &"death_alt": "q/Death", &"death_alt2": "kk/Death_B",
+	&"shoot": "kk/Throw", &"aim": "idle", &"draw": "idle", &"release": "kk/Throw",
+	&"cheer": "q/Wave", &"work": "gathering", &"sit": "kk/Sit_Floor_Idle",
+}
+const SMITH_ANIMS: Dictionary = {
+	&"idle": "idle", &"ready_idle": "kk/Idle", &"walk": "q/Walk", &"run": "run",
+	&"rout": "q/Run",
+	&"attack": "kk/1H_Melee_Attack_Chop", &"attack_alt": "kk/1H_Melee_Attack_Slice_Diagonal",
+	&"attack_alt2": "kk/1H_Melee_Attack_Stab", &"thrust": "kk/1H_Melee_Attack_Stab",
+	&"bash": "kk/Block_Attack", &"block": "kk/Blocking", &"block_hit": "kk/Block_Hit",
+	&"hit": "q/HitRecieve", &"hit_heavy": "q/HitRecieve_2",
+	&"death": "death", &"death_alt": "q/Death", &"death_alt2": "kk/Death_B",
+	&"shoot": "kk/Throw", &"aim": "idle", &"draw": "idle", &"release": "kk/Throw",
+	&"cheer": "kk/Cheer", &"work": "kk/1H_Melee_Attack_Chop", &"sit": "kk/Sit_Floor_Idle",
+}
+
+# Props. Every prop is placed from the hand bone's ANATOMICAL frame (after the
+# humanoid retarget all MRPG hands share it): +Y runs from the wrist to the
+# knuckles, +Z is the palm side, +X is the index-finger side on the right hand
+# (little-finger side on the left). A closed fist holds a handle along the X
+# axis, so blades leave the hand on the thumb/index side, pommel at the little
+# finger, edge in line with the knuckles. Fingers are curled procedurally
+# (_HandRig) so the fist actually closes around the grip.
+#   hand  "R"/"L"           which hand holds it
+#   basis                   prop axes expressed in hand space
+#   grip                    point in the prop (metres, prop space) that sits in the palm
+#   size                    uniform scale
+#   kind                    PropMaterials look set
+#   mode                    &"" (rigid in hand), &"shield", &"spear", &"bow", &"great"
+const PALM_R: Vector3 = Vector3(-0.012, 0.085, 0.03)
+const PALM_L: Vector3 = Vector3(0.012, 0.085, 0.03)
+const R_BLADE: Basis = Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
+# Shields: KayKit's own shield mount (measured in the guard pose of
+# kk/Blocking): fist behind the boss, thumb up, face along the knuckles, so
+# the shield squares up to the enemy whenever the clip raises the guard.
+const L_SHIELD: Basis = Basis(Vector3(-0.3749, -0.2982, -0.8778), Vector3(-0.9144, -0.0371, 0.4032), Vector3(-0.1528, 0.9538, -0.2587))
+const L_HEATER: Basis = L_SHIELD
+const WEAPON_DIR: String = "res://assets/candidates/weapons/"
+const P_SWORD: Dictionary = {"hand": "R", "scene": WEAPON_DIR + "sword.glb", "basis": R_BLADE,
+	"grip": Vector3(0, -0.01, 0), "kind": &"blade"}
+const P_GREATSWORD: Dictionary = {"hand": "R", "scene": WEAPON_DIR + "sword_big.glb", "basis": R_BLADE,
+	"grip": Vector3(0, 0.2, 0), "kind": &"blade", "mode": &"great", "grip2": Vector3(0, 0.05, 0)}
+const P_SPEAR: Dictionary = {"hand": "R", "scene": WEAPON_DIR + "spear.glb", "basis": R_BLADE,
+	"grip": Vector3(0, 0.3, 0), "kind": &"spear", "mode": &"spear"}
+const P_HAMMER: Dictionary = {"hand": "R", "scene": WEAPON_DIR + "hammer_small.glb", "basis": R_BLADE,
+	"grip": Vector3(0, -0.02, 0), "kind": &"blade"}
+const P_ROUND: Dictionary = {"hand": "L", "scene": WEAPON_DIR + "shield_round.glb", "basis": L_SHIELD,
+	"grip": Vector3(0, 0, -0.11), "size": 0.8, "kind": &"shield", "mode": &"shield"}
+const P_HEATER: Dictionary = {"hand": "L", "scene": WEAPON_DIR + "shield_heater.glb", "basis": L_HEATER,
+	"grip": Vector3(0, 0.06, -0.08), "size": 0.92, "kind": &"shield_heater", "mode": &"shield"}
+const P_BOW: Dictionary = {"hand": "L", "scene": WEAPON_DIR + "bow_wooden.glb", "basis": L_SHIELD,
+	"grip": Vector3.ZERO, "kind": &"bow", "mode": &"bow"}
+const ARROW_SCENE: String = WEAPON_DIR + "arrow.glb"
+const LEVELLED: Array[StringName] = [&"attack", &"attack_alt", &"attack_alt2", &"thrust", &"bash"]
+const BOW_AIMING: Array[StringName] = [&"draw", &"aim", &"release", &"shoot", &"attack", &"attack_alt",
+	&"attack_alt2", &"thrust", &"bash"]
+const NOCKED: Array[StringName] = [&"draw", &"aim"]
+const GUARDING: Array[StringName] = [&"block", &"block_hit", &"bash"]
+
+## Seconds from the start of a clip to the moment the blow lands (measured from
+## the weapon-tip speed peak of the source clip, +40 ms). Keyed by real clip name.
+const IMPACT: Dictionary = {
+	"kk/1H_Melee_Attack_Chop": 0.64, "kk/1H_Melee_Attack_Slice_Diagonal": 0.47,
+	"kk/1H_Melee_Attack_Slice_Horizontal": 0.31, "kk/1H_Melee_Attack_Stab": 0.42,
+	"kk/2H_Melee_Attack_Chop": 0.86, "kk/2H_Melee_Attack_Slice": 0.42,
+	"kk/2H_Melee_Attack_Stab": 0.42, "kk/2H_Melee_Attack_Spin": 0.77,
+	"kk/Block_Attack": 0.39, "kk/Throw": 0.77,
+	"cast_two_handed_bow": 0.12, "cast_two_handed_bow_2": 0.2,
+}
+
+## play_once(&"attack") / (&"death") / (&"hit") pick a random variant the model has.
+const VARIANTS: Dictionary = {
+	&"attack": [&"attack", &"attack_alt", &"attack_alt2"],
+	&"death": [&"death", &"death_alt", &"death_alt2"],
+}
+const DEATHS: Array[StringName] = [&"death", &"death_alt", &"death_alt2"]
+const LOOPING: Array[StringName] = [&"idle", &"ready_idle", &"walk", &"run", &"rout", &"block", &"aim", &"sit", &"work"]
 
 @export var model_id: StringName = &"knight"
+## Per-instance tempo jitter so a line of soldiers never moves in lockstep.
+@export var speed_jitter: float = 0.08
 
 var _model: Node3D
 var _player: AnimationPlayer
 var _anims: Dictionary = {}
 var _current: StringName = &""
+var _loop_anim: StringName = &"idle"
 var _dead: bool = false
+var _speed: float = 1.0
+var _jitter: float = 1.0
+
+var _skeleton: Skeleton3D
+var _slots: Array[_PropSlot] = []
+var _painted: Array[GeometryInstance3D] = []
+var _team: Array = []
+var _arrow: Node3D
+var _rig: _HandRig
+var _shoulder_l: int = -1
+var _w_level: float = 0.0
+var _w_aim: float = 0.0
+var _w_dead: float = 0.0
+var _w_guard: float = 0.0
 
 static var _scene_cache: Dictionary = {}
+static var _material_cache: Dictionary = {}
 
 func _ready() -> void:
+	_jitter = 1.0 + randf_range(-speed_jitter, speed_jitter)
 	_build()
 
 func _build() -> void:
@@ -94,39 +323,425 @@ func _build() -> void:
 	_anims = def["anims"]
 	_player = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if _player != null:
+		var libs: Dictionary = def.get("libs", {})
+		for lib_name: String in libs:
+			var lib: AnimationLibrary = _library(String(libs[lib_name]))
+			if lib != null and not _player.has_animation_library(lib_name):
+				_player.add_animation_library(lib_name, lib)
 		for logical: StringName in LOOPING:
 			var real: String = String(_anims.get(logical, ""))
 			if real != "" and _player.has_animation(real):
 				_player.get_animation(real).loop_mode = Animation.LOOP_LINEAR
+		_player.playback_default_blend_time = 0.15
+		_player.speed_scale = _speed * _jitter
 		_player.animation_finished.connect(_on_finished)
+	if def.has("tint") or def.has("libs"):
+		_apply_tint(def.get("tint", Color.WHITE) as Color, def.get("metal_tint", Color.WHITE) as Color,
+			MRPG_SKIN if def.has("libs") else Color.WHITE, String(model_id))
+	if _team.is_empty() and def.has("libs"):
+		_team = def.get("team", PLAYER_TEAM) as Array
+	_setup_props(def.get("props", []) as Array)
 	play(&"idle")
+	# Desynchronise idles across a formation.
+	if _player != null and _player.current_animation != "":
+		_player.seek(randf() * _player.current_animation_length, true)
 
-## Loop a logical animation (no restart if already playing).
+## House colours for painted props (shield faces). Battle calls this once per
+## soldier; cheap (per-instance shader uniforms, materials stay shared).
+func set_team_colors(primary: Color, secondary: Color) -> void:
+	_team = [primary, secondary]
+	for g: GeometryInstance3D in _painted:
+		if is_instance_valid(g):
+			g.set_instance_shader_parameter(&"team_primary", primary)
+			g.set_instance_shader_parameter(&"team_secondary", secondary)
+
+func _instance_scene(path: String) -> Node3D:
+	var ps: PackedScene = _scene_cache.get(path) as PackedScene
+	if ps == null:
+		ps = load(path) as PackedScene if ResourceLoader.exists(path) else null
+		_scene_cache[path] = ps
+	return ps.instantiate() as Node3D if ps != null else null
+
+## Props live directly under this node and are re-placed from the final
+## (animated + IK) skeleton pose every frame, see _place_props().
+func _setup_props(props: Array) -> void:
+	var sks: Array[Node] = _model.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty() or props.is_empty():
+		return
+	_skeleton = sks[0] as Skeleton3D
+	var held: Dictionary = {}
+	var great: Dictionary = {}
+	for prop: Dictionary in props:
+		var side: String = String(prop.get("hand", "R"))
+		var bone: int = _skeleton.find_bone("RightHand" if side == "R" else "LeftHand")
+		if bone < 0:
+			continue
+		var node: Node3D = _instance_scene(String(prop["scene"]))
+		if node == null:
+			continue
+		add_child(node)
+		_painted.append_array(PropMaterials.apply(node, prop.get("kind", &"blade") as StringName))
+		var slot := _PropSlot.new()
+		slot.node = node
+		slot.def = prop
+		slot.bone = bone
+		slot.palm = PALM_R if side == "R" else PALM_L
+		slot.mode = prop.get("mode", &"") as StringName
+		slot.size = float(prop.get("size", 1.0))
+		_slots.append(slot)
+		held[side] = true
+		if slot.mode == &"great":
+			held["L"] = true
+			great = prop
+		if slot.mode == &"bow":
+			_arrow = _instance_scene(ARROW_SCENE)
+			if _arrow != null:
+				add_child(_arrow)
+				PropMaterials.apply(_arrow, &"arrow")
+				_arrow.visible = false
+			_shoulder_l = _skeleton.find_bone("LeftUpperArm")
+	if _slots.is_empty():
+		return
+	var rig := _HandRig.new()
+	rig.name = "HandRig"
+	_skeleton.add_child(rig)
+	rig.setup(_skeleton, held.has("R"), held.has("L"))
+	if not great.is_empty():
+		_rig = rig
+		rig.ik_bone = _skeleton.find_bone("RightHand")
+		rig.ik_chain = PackedInt32Array([_skeleton.find_bone("LeftUpperArm"),
+			_skeleton.find_bone("LeftLowerArm"), _skeleton.find_bone("LeftHand")])
+		rig.ik_chain_r = PackedInt32Array([_skeleton.find_bone("RightUpperArm"),
+			_skeleton.find_bone("RightLowerArm"), _skeleton.find_bone("RightHand")])
+		# Left palm closes on the long grip one hand-width below the right fist.
+		var g2: Vector3 = (great.get("grip2", Vector3.ZERO) as Vector3) - (great["grip"] as Vector3)
+		rig.ik_offset = (PALM_R + (great["basis"] as Basis) * g2) / maxf(_model.scale.x, 0.001)
+		rig.ik_palm = PALM_L / maxf(_model.scale.x, 0.001)
+	_skeleton.skeleton_updated.connect(_place_props)
+	if _team.size() == 2:
+		set_team_colors(_team[0] as Color, _team[1] as Color)
+
+func _process(delta: float) -> void:
+	if _slots.is_empty():
+		return
+	var k: float = clampf(delta / 0.18, 0.0, 1.0)
+	_w_level = move_toward(_w_level, 1.0 if LEVELLED.has(_current) else 0.0, k)
+	_w_aim = move_toward(_w_aim, 1.0 if BOW_AIMING.has(_current) else 0.0, k)
+	_w_dead = move_toward(_w_dead, 1.0 if _dead else 0.0, k * 0.6)
+	_w_guard = move_toward(_w_guard, 1.0 if GUARDING.has(_current) else 0.0, k)
+	if _rig != null:
+		var want: float = 0.0 if (_dead or _current in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
+		_rig.ik_weight = move_toward(_rig.ik_weight, want, k)
+
+func _place_props() -> void:
+	if not is_inside_tree():
+		return
+	var to_local: Transform3D = global_transform.affine_inverse() * _skeleton.global_transform
+	for slot: _PropSlot in _slots:
+		var hand: Transform3D = to_local * _skeleton.get_bone_global_pose(slot.bone)
+		hand.basis = hand.basis.orthonormalized()
+		var palm: Vector3 = hand.origin + hand.basis * slot.palm
+		var grip: Vector3 = slot.def.get("grip", Vector3.ZERO) as Vector3
+		var held_b: Basis = hand.basis * (slot.def.get("basis", Basis.IDENTITY) as Basis)
+		var t: Transform3D = _held(held_b, palm, grip, slot.size)
+		match slot.mode:
+			&"shield":
+				# Guard clips square the shield up from the fist; otherwise it is
+				# carried facing forward and a little outboard, rim level.
+				var out_dir: Vector3 = -hand.basis.z
+				out_dir.y = 0.0
+				var face: Vector3 = Vector3(0.0, 0.0, -1.0)
+				if out_dir.length() > 0.1:
+					face = (face * 0.65 + out_dir.normalized() * 0.35).normalized()
+				var carry_b := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
+				var stance: Transform3D = _held(carry_b, palm, grip, slot.size).interpolate_with(t, _w_guard)
+				t = stance.interpolate_with(t, _w_dead)
+			&"spear":
+				# Grounded and upright at rest, levelled at the enemy to strike.
+				var up_b := Basis(Vector3.RIGHT, -0.1)
+				var rest := Transform3D(up_b, Vector3(palm.x, 0.53, palm.z))
+				var lvl_b := Basis(Vector3.RIGHT, -PI * 0.5 - 0.06)
+				var stance: Transform3D = rest.interpolate_with(_held(lvl_b, palm, grip, slot.size), _w_level)
+				t = stance.interpolate_with(t, _w_dead)
+			&"bow":
+				# Bow vertical in the left fist, string toward the archer, in the
+				# plane of the bow arm while aiming.
+				var aim := Vector3(0.0, 0.0, -1.0)
+				if _shoulder_l >= 0:
+					var sh: Vector3 = to_local * _skeleton.get_bone_global_pose(_shoulder_l).origin
+					var arm := Vector3(palm.x - sh.x, 0.0, palm.z - sh.z)
+					if arm.length() > 0.05:
+						aim = aim.slerp(arm.normalized(), _w_aim) if aim.dot(arm.normalized()) > -0.95 else arm.normalized()
+				var bx: Vector3 = -aim.normalized()
+				var bow_b := Basis(bx, Vector3.UP, bx.cross(Vector3.UP)).rotated(bx.cross(Vector3.UP).normalized(), 0.12 * _w_aim)
+				t = _held(bow_b, palm, grip, slot.size).interpolate_with(t, _w_dead)
+				if _arrow != null:
+					_place_arrow(to_local, palm)
+		slot.node.transform = t
+
+func _held(b: Basis, palm: Vector3, grip: Vector3, size: float) -> Transform3D:
+	var sb: Basis = b.scaled(Vector3.ONE * size)
+	return Transform3D(sb, palm - sb * grip)
+
+func _place_arrow(to_local: Transform3D, bow_palm: Vector3) -> void:
+	var show: bool = NOCKED.has(_current) and not _dead
+	_arrow.visible = show
+	if not show:
+		return
+	var rh: int = _skeleton.find_bone("RightHand")
+	var hand: Transform3D = to_local * _skeleton.get_bone_global_pose(rh)
+	hand.basis = hand.basis.orthonormalized()
+	var nock: Vector3 = hand.origin + hand.basis * PALM_R
+	var dir: Vector3 = bow_palm - nock
+	if dir.length() < 0.05:
+		_arrow.visible = false
+		return
+	_arrow.transform = Transform3D(Basis.looking_at(-dir.normalized(), Vector3.UP), nock)
+
+class _PropSlot extends RefCounted:
+	var node: Node3D
+	var def: Dictionary
+	var bone: int = -1
+	var palm: Vector3 = Vector3.ZERO
+	var mode: StringName = &""
+	var size: float = 1.0
+
+## Closes the fists that hold something (relaxes the others) and, for
+## two-handed weapons, pulls the left hand onto the grip with an analytic
+## two-bone IK that keeps the animated elbow plane.
+class _HandRig extends SkeletonModifier3D:
+	const FINGERS: Array[String] = ["Index", "Middle", "Ring", "Little"]
+	var ik_bone: int = -1
+	var ik_chain: PackedInt32Array = PackedInt32Array()
+	var ik_chain_r: PackedInt32Array = PackedInt32Array()
+	var ik_offset: Vector3 = Vector3.ZERO
+	var ik_palm: Vector3 = Vector3.ZERO
+	var ik_weight: float = 1.0
+	var _bones: PackedInt32Array = PackedInt32Array()
+	var _rots: Array[Quaternion] = []
+
+	func setup(sk: Skeleton3D, fist_r: bool, fist_l: bool) -> void:
+		for side: String in ["Right", "Left"]:
+			var hand: int = sk.find_bone(side + "Hand")
+			if hand < 0:
+				continue
+			var fist: bool = fist_r if side == "Right" else fist_l
+			var axis_g: Vector3 = sk.get_bone_global_rest(hand).basis.orthonormalized() * Vector3.RIGHT
+			var angles: Array[float] = [0.2, 0.3, 0.18]
+			if fist:
+				angles = [1.25, 1.45, 1.0]
+			for f: String in FINGERS:
+				var segs: Array[String] = ["Proximal", "Intermediate", "Distal"]
+				for s: int in segs.size():
+					_add(sk, sk.find_bone(side + f + segs[s]), axis_g, angles[s])
+			for s: String in ["Metacarpal", "Proximal", "Distal"]:
+				_add(sk, sk.find_bone(side + "Thumb" + s), axis_g, 0.45 if fist else 0.1)
+
+	func _add(sk: Skeleton3D, b: int, axis_g: Vector3, angle: float) -> void:
+		if b < 0:
+			return
+		var axis: Vector3 = (sk.get_bone_global_rest(b).basis.orthonormalized().inverse() * axis_g).normalized()
+		_bones.append(b)
+		_rots.append(sk.get_bone_rest(b).basis.get_rotation_quaternion() * Quaternion(axis, angle))
+
+	func _process_modification_with_delta(_delta: float) -> void:
+		var sk: Skeleton3D = get_skeleton()
+		if sk == null:
+			return
+		for i: int in _bones.size():
+			sk.set_bone_pose_rotation(_bones[i], _rots[i])
+		if ik_bone >= 0 and ik_chain.size() == 3 and ik_weight > 0.001:
+			var hand: Transform3D = sk.get_bone_global_pose(ik_bone)
+			hand.basis = hand.basis.orthonormalized()
+			# Left fist stacked under the right one on the same handle: same
+			# knuckle direction, palm and index side mirrored.
+			var lh := Basis(-hand.basis.x, hand.basis.y, -hand.basis.z)
+			var wrist: Vector3 = hand.origin + hand.basis * ik_offset - lh * ik_palm
+			# KayKit's 2H clips carry the hilt far out to the right for its
+			# chibi bodies; if the left arm cannot reach, bring both fists in.
+			var sh: Vector3 = sk.get_bone_global_pose(ik_chain[0]).origin
+			var reach: float = (sh.distance_to(sk.get_bone_global_pose(ik_chain[1]).origin)
+				+ sk.get_bone_global_pose(ik_chain[1]).origin.distance_to(sk.get_bone_global_pose(ik_chain[2]).origin)) * 0.96
+			var over: float = sh.distance_to(wrist) - reach
+			if over > 0.0 and ik_chain_r.size() == 3:
+				var shift: Vector3 = (wrist - sh).normalized() * over
+				_solve(sk, ik_chain_r, hand.origin - shift, hand.basis)
+				wrist -= shift
+			_solve(sk, ik_chain, wrist, lh)
+
+	func _solve(sk: Skeleton3D, chain: PackedInt32Array, target: Vector3, hand_basis: Basis) -> void:
+		var up: Transform3D = sk.get_bone_global_pose(chain[0])
+		var lo: Transform3D = sk.get_bone_global_pose(chain[1])
+		var en: Transform3D = sk.get_bone_global_pose(chain[2])
+		var a_pos: Vector3 = up.origin
+		var la: float = a_pos.distance_to(lo.origin)
+		var lb: float = lo.origin.distance_to(en.origin)
+		var to_t: Vector3 = target - a_pos
+		var d: float = clampf(to_t.length(), absf(la - lb) + 0.001, la + lb - 0.001)
+		var u: Vector3 = to_t.normalized()
+		# Elbow stays on the side it was animated on.
+		var bend: Vector3 = (lo.origin - a_pos) - u * (lo.origin - a_pos).dot(u)
+		if bend.length() < 0.0001:
+			bend = Vector3.DOWN - u * Vector3.DOWN.dot(u)
+		var v: Vector3 = bend.normalized()
+		var cos_a: float = clampf((la * la + d * d - lb * lb) / (2.0 * la * d), -1.0, 1.0)
+		var elbow: Vector3 = a_pos + u * (la * cos_a) + v * (la * sqrt(1.0 - cos_a * cos_a))
+		var goal: Vector3 = a_pos + u * d
+		var q1: Quaternion = Quaternion((lo.origin - a_pos).normalized(), (elbow - a_pos).normalized())
+		q1 = Quaternion.IDENTITY.slerp(q1, ik_weight)
+		var up_new := Transform3D(Basis(q1) * up.basis, a_pos)
+		var lo_new_origin: Vector3 = a_pos + q1 * (lo.origin - a_pos)
+		var en_after: Vector3 = lo_new_origin + q1 * (en.origin - lo.origin)
+		var goal_w: Vector3 = en_after.lerp(goal, ik_weight)
+		var q2: Quaternion = Quaternion((en_after - lo_new_origin).normalized(), (goal_w - lo_new_origin).normalized())
+		var hand_now: Quaternion = (Basis(q2 * q1) * en.basis).orthonormalized().get_rotation_quaternion()
+		var hand_q: Quaternion = hand_now.slerp(hand_basis.get_rotation_quaternion(), ik_weight)
+		sk.set_bone_global_pose(chain[0], up_new)
+		sk.set_bone_global_pose(chain[1], Transform3D(Basis(q2 * q1) * lo.basis, lo_new_origin))
+		sk.set_bone_global_pose(chain[2], Transform3D(Basis(hand_q), goal_w))
+
+## Faction tint: multiplies cloth/leather by `tint`, metal by `metal_tint`,
+## faces (materials named *head*) by `skin` only.
+## Materials are duplicated once per model id and shared by every instance.
+func _apply_tint(tint: Color, metal_tint: Color, skin: Color, key: String) -> void:
+	for n: Node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i: int in mi.mesh.get_surface_count():
+			var src: StandardMaterial3D = mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if src == null:
+				continue
+			var ck: String = "%s|%d" % [key, src.get_instance_id()]
+			var m: StandardMaterial3D = _material_cache.get(ck) as StandardMaterial3D
+			if m == null:
+				m = src.duplicate() as StandardMaterial3D
+				var mul: Color = metal_tint if src.metallic > 0.3 else tint
+				if String(src.resource_name).contains("_head"):
+					mul = skin
+				m.albedo_color = src.albedo_color * mul
+				_material_cache[ck] = m
+			mi.set_surface_override_material(i, m)
+
+## Shared AnimationLibrary (a saved .res, or the library of a retargeted scene).
+static func _library(path: String) -> AnimationLibrary:
+	var key: String = "lib:" + path
+	if _scene_cache.has(key):
+		return _scene_cache[key] as AnimationLibrary
+	var lib: AnimationLibrary = null
+	var res: Resource = load(path) if ResourceLoader.exists(path) else null
+	var ps: PackedScene = res as PackedScene
+	if res is AnimationLibrary:
+		lib = res as AnimationLibrary
+	elif ps != null:
+		var inst: Node = ps.instantiate()
+		var ap: AnimationPlayer = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		if ap != null and ap.has_animation_library(""):
+			lib = ap.get_animation_library("")
+		inst.free()
+	_scene_cache[key] = lib
+	return lib
+
+func _real(logical: StringName) -> String:
+	var real: String = String(_anims.get(logical, ""))
+	if real == "" or _player == null or not _player.has_animation(real):
+		return ""
+	return real
+
+## Loop a logical animation (no restart if already playing). One-shots return
+## to the last looped animation (idle, walk, block, ready_idle...).
 func play(logical: StringName, blend: float = 0.2) -> void:
 	if _dead or _player == null or _current == logical:
 		return
-	var real: String = String(_anims.get(logical, ""))
-	if real == "" or not _player.has_animation(real):
+	var real: String = _real(logical)
+	if real == "":
 		return
+	var phase: float = _player.current_animation_position if _player.current_animation != "" else 0.0
 	_current = logical
+	_loop_anim = logical
 	_player.play(real, blend)
+	# Keep stride phase when switching between gaits so feet don't pop.
+	if logical in [&"walk", &"run", &"rout"] and phase > 0.0:
+		_player.seek(fmod(phase, maxf(_player.current_animation_length, 0.01)), false)
 
-## One-shot (attack, hit, death, shoot, cheer). Returns to idle unless death.
-func play_once(logical: StringName, blend: float = 0.1) -> void:
+## One-shot (attack, hit, death, shoot, cheer...). Group names (&"attack",
+## &"death") pick a random variant. Returns the logical animation actually
+## played (use it with get_attack_impact_time), or &"" if none.
+func play_once(logical: StringName, blend: float = 0.1) -> StringName:
 	if _dead or _player == null:
-		return
-	var real: String = String(_anims.get(logical, ""))
-	if real == "" or not _player.has_animation(real):
-		return
-	_current = logical
-	_player.stop()
-	_player.play(real, blend)
-	if logical == &"death":
+		return &""
+	var chosen: StringName = _pick_variant(logical)
+	var real: String = _real(chosen)
+	if real == "":
+		return &""
+	_current = chosen
+	if _player.current_animation == real:
+		_player.stop()
+		_player.play(real)
+	else:
+		_player.play(real, blend)
+	if DEATHS.has(chosen):
 		_dead = true
+	return chosen
+
+func _pick_variant(logical: StringName) -> StringName:
+	var group: Array = VARIANTS.get(logical, [])
+	if group.is_empty():
+		return logical
+	var options: Array[StringName] = []
+	var seen: Dictionary = {}
+	for v: StringName in group:
+		var r: String = _real(v)
+		if r != "" and not seen.has(r):
+			seen[r] = true
+			options.append(v)
+	if options.is_empty():
+		return logical
+	return options[randi() % options.size()]
+
+## Seconds from play_once(logical) to the moment the blow/arrow lands, at the
+## current speed. Battle code uses it to sync damage, sparks and clash sounds.
+func get_attack_impact_time(logical: StringName) -> float:
+	var real: String = _real(logical)
+	if real == "":
+		return 0.4
+	var t: float = float(IMPACT.get(real, _player.get_animation(real).length * 0.45))
+	return t / maxf(_player.speed_scale, 0.01)
+
+## Length in seconds of a logical clip at the current speed (0 if missing).
+func get_anim_length(logical: StringName) -> float:
+	var real: String = _real(logical)
+	if real == "":
+		return 0.0
+	return _player.get_animation(real).length / maxf(_player.speed_scale, 0.01)
+
+func has_anim(logical: StringName) -> bool:
+	return _real(logical) != ""
 
 func set_speed_scale(s: float) -> void:
+	_speed = s
 	if _player != null:
-		_player.speed_scale = s
+		_player.speed_scale = s * _jitter
+
+## Tools/tests only: hold a logical clip at time `t` seconds (t < 0: at its
+## impact time) with props and stances snapped, for screenshots.
+func freeze_pose(logical: StringName, t: float) -> void:
+	var real: String = _real(logical)
+	if real == "":
+		return
+	_current = logical
+	_dead = DEATHS.has(logical)
+	_w_level = 1.0 if LEVELLED.has(logical) else 0.0
+	_w_aim = 1.0 if BOW_AIMING.has(logical) else 0.0
+	_w_dead = 1.0 if _dead else 0.0
+	_w_guard = 1.0 if GUARDING.has(logical) else 0.0
+	if _rig != null:
+		_rig.ik_weight = 0.0 if (_dead or logical in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
+	_player.speed_scale = 1.0
+	_player.play(real, 0.0)
+	var len: float = _player.get_animation(real).length
+	_player.seek(clampf(get_attack_impact_time(logical) if t < 0.0 else t, 0.0, len), true)
+	_player.speed_scale = 0.0
 
 func is_dead() -> bool:
 	return _dead
@@ -139,4 +754,4 @@ func _on_finished(_name: StringName) -> void:
 		return
 	if not LOOPING.has(_current):
 		_current = &""
-		play(&"idle")
+		play(_loop_anim if _loop_anim != &"" else &"idle")
