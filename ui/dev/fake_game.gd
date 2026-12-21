@@ -231,3 +231,98 @@ func is_victory() -> bool:
 	return false
 func get_crisis() -> Dictionary:
 	return {}
+
+# ---------------------------------------------------------------- land, castles, armies (stubs)
+var fake_fiefs: Dictionary = {
+	"f1": {"id": "f1", "name": "Ashwick Vale", "parcels": ["crown_2", "crown_3"], "lord_id": "c_bran", "lord_name": "Ser Bran Holloway",
+		"contract": {"tax_share": 0.25, "levy_share": 0.2, "title": ""}, "loyalty": 64.0, "ambition": 38.0, "unrest": 12.0, "levy": 0.8, "tax": 4.2,
+		"yields": {"food": 6.0, "gold": 3.0, "lumber": 2.0, "manpower": 2.0}, "population": 140, "map_pos": Vector2(36, 58), "rebel": false,
+		"house": {"name": "House Holloway", "emblem": "boar", "primary": Color(0.88, 0.68, 0.20), "secondary": Color(0.64, 0.09, 0.11)}, "granted_day": 40},
+}
+var fake_parcels: Array[Dictionary] = [
+	{"id": "crown_1", "name": "Tarnby", "province_id": "capital", "terrain": "village", "yields": {"food": 3, "gold": 3, "manpower": 1}, "population": 67, "seat": true, "crown": true, "fief_id": ""},
+	{"id": "crown_2", "name": "Ashwick", "province_id": "capital", "terrain": "farmland", "yields": {"food": 4, "gold": 1, "manpower": 1}, "population": 70, "seat": false, "crown": true, "fief_id": "f1"},
+	{"id": "crown_3", "name": "Holloway Ford", "province_id": "capital", "terrain": "river", "yields": {"food": 2, "gold": 2, "lumber": 2, "manpower": 1}, "population": 70, "seat": false, "crown": true, "fief_id": "f1"},
+	{"id": "crown_4", "name": "Greymoor", "province_id": "capital", "terrain": "moor", "yields": {"food": 1, "stone": 3, "manpower": 1}, "population": 42, "seat": false, "crown": true, "fief_id": ""},
+	{"id": "crown_5", "name": "Fenwick Reach", "province_id": "capital", "terrain": "wetland", "yields": {"food": 3, "lumber": 1, "manpower": 1}, "population": 55, "seat": false, "crown": true, "fief_id": ""},
+	{"id": "crown_6", "name": "Oxcombe", "province_id": "capital", "terrain": "farmland", "yields": {"food": 5, "gold": 1, "manpower": 2}, "population": 88, "seat": false, "crown": true, "fief_id": ""},
+]
+
+func get_parcels(province_id: String = "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p: Dictionary in fake_parcels:
+		if province_id == "" or str(p["province_id"]) == province_id:
+			out.append(p)
+	return out
+
+func get_fiefs() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for k: Variant in fake_fiefs.keys():
+		out.append(get_fief(str(k)))
+	return out
+
+func get_fief(fief_id: String) -> Dictionary:
+	if not fake_fiefs.has(fief_id):
+		return {}
+	var f: Dictionary = (fake_fiefs[fief_id] as Dictionary).duplicate(true)
+	f["castle"] = get_castle(fief_id)
+	return f
+
+func get_castle(fief_id: String) -> Dictionary:
+	return {"fief_id": fief_id, "stage": "keep", "stage_name": "Keep", "next_stage": "castle", "progress": 0.4, "name": "Holloway Keep",
+		"name_status": "approved", "proposed": "", "garrison": 40, "defense": 0.45}
+
+func create_fief(parcel_ids: Array) -> Dictionary:
+	var id: String = "f%d" % (fake_fiefs.size() + 1)
+	fake_fiefs[id] = {"id": id, "name": "New Fief", "parcels": parcel_ids, "lord_id": "", "lord_name": "", "contract": {"tax_share": 0.25, "levy_share": 0.25},
+		"loyalty": 0.0, "ambition": 0.0, "unrest": 0.0, "levy": 0.0, "tax": 0.0, "yields": {"food": 4.0, "gold": 2.0}, "population": 90, "rebel": false, "house": {}}
+	return {"ok": true, "message": "", "fief_id": id}
+
+func get_lord_candidates(_fief_id: String = "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = [
+		{"char_id": "c_aldric", "name": "Ser Aldric Thorne", "kind": "council", "role": "councillor", "loyalty": 72.0, "ambition": 41.0, "hint": "Loyal, and likely to stay so.", "portrait": "knight"},
+		{"char_id": "c_edda", "name": "Dame Edda Wolfe", "kind": "general", "role": "general", "loyalty": 39.0, "ambition": 68.0, "hint": "Hungry for land. Feed her and watch her.", "portrait": "rogue"},
+		{"char_id": "commoner:1", "name": "Wat the Miller", "kind": "commoner", "role": "miller", "loyalty": 75.0, "ambition": 30.0, "hint": "Fed the village through the bad winter. The nobles will hate it.", "portrait": "rogue_hooded"}]
+	return out
+
+func grant_fief(fief_id: String, char_id: String, contract: Dictionary = {}) -> Dictionary:
+	var f: Dictionary = fake_fiefs[fief_id]
+	f["lord_id"] = char_id
+	f["lord_name"] = "Ser Aldric Thorne"
+	f["contract"] = contract
+	f["house"] = {"name": "House Thorne", "emblem": "tower", "primary": Color(0.88, 0.68, 0.20), "secondary": Color(0.64, 0.09, 0.11)}
+	return {"ok": true, "message": "Ser Aldric swears on your sword to hold New Fief in your name.", "lord_id": char_id,
+		"reactions": [{"faction": "nobles", "delta": 2.0, "text": "A good man, rewarded."}]}
+
+func revoke_fief(_fief_id: String) -> Dictionary:
+	return {"ok": true, "message": "The land returns to the crown.", "reactions": [{"faction": "nobles", "delta": -4.0, "text": "Who is next?"}], "rebellion": false}
+
+func set_fief_contract(_fief_id: String, _contract: Dictionary) -> Dictionary:
+	return {"ok": true, "message": "The new terms are sealed."}
+
+func name_castle(_fief_id: String, n: String) -> Dictionary:
+	return {"ok": true, "message": "Masons chisel %s over the gate." % n, "name": n}
+
+func approve_castle_name(_fief_id: String, accept: bool, new_name: String = "") -> Dictionary:
+	return {"ok": true, "message": "It is carved." if accept else "The crown names it %s." % new_name, "name": new_name}
+
+func travel_days(_from_id: String, to_id: String) -> float:
+	return 3.0 + float(to_id.length() % 7)
+
+func get_armies() -> Array[Dictionary]:
+	var out: Array[Dictionary] = [
+		{"id": "home", "owner": "player", "general_id": "c_aldric", "name": "The Capital Garrison", "troops": {"levy_spear": 120, "archer": 40},
+			"size": 160, "state": "garrison", "dest_name": "Tarnby", "eta_days": 0.0, "parcel_id": "crown_1"},
+		{"id": "a1", "owner": "player", "general_id": "c_bran", "name": "Ser Bran's Host", "troops": {"knight": 30, "levy_spear": 90},
+			"size": 120, "state": "marching", "dest_name": "Iron Highlands", "eta_days": 4.3, "parcel_id": "crown_4"},
+		{"id": "r1", "owner": "rival", "name": "Corwyn's Host", "size": 300, "state": "marching", "visibility": "rumoured"}]
+	return out
+
+func dispatch_army(_general_id: String, _troops: Dictionary, dest_id: String) -> Dictionary:
+	return {"ok": true, "message": "The host marches out for %s." % dest_id, "eta_days": 5.0, "army_id": "a2"}
+
+func redirect_army(_army_id: String, _dest_id: String) -> Dictionary:
+	return {"ok": true, "message": "Riders carry the new orders.", "eta_days": 3.0}
+
+func recall_army(_army_id: String) -> Dictionary:
+	return {"ok": true, "message": "The host turns for home.", "eta_days": 4.0}
