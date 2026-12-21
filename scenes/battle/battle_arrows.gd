@@ -32,15 +32,10 @@ func setup(p_bf: BattleField, visual: bool) -> void:
 	bf = p_bf
 	if not visual:
 		return
-	var box := BoxMesh.new()
-	box.size = Vector3(0.035, 0.035, 0.9)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.17, 0.12)
-	mat.roughness = 0.9
-	box.material = mat
+	var arrow_mesh: Mesh = _arrow_mesh()
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
-	_mm.mesh = box
+	_mm.mesh = arrow_mesh
 	_mm.instance_count = MAX
 	_mm.visible_instance_count = 0
 	_mmi = MultiMeshInstance3D.new()
@@ -48,6 +43,53 @@ func setup(p_bf: BattleField, visual: bool) -> void:
 	_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mmi.custom_aabb = AABB(Vector3(-250, -50, -250), Vector3(500, 200, 500))
 	add_child(_mmi)
+
+## The same CC0 arrow the archers nock, baked once: centred, pointing -Z
+## (MultiMesh rows use Basis.looking_at(flight)), PBR wood/iron/fletching.
+static var _baked: Mesh
+
+static func _arrow_mesh() -> Mesh:
+	if _baked != null:
+		return _baked
+	var ps: PackedScene = load(CharacterVisual.ARROW_SCENE) as PackedScene if ResourceLoader.exists(CharacterVisual.ARROW_SCENE) else null
+	var src: MeshInstance3D = null
+	var inst: Node = ps.instantiate() if ps != null else null
+	if inst != null:
+		for n: Node in inst.find_children("*", "MeshInstance3D", true, false):
+			src = n as MeshInstance3D
+			break
+	if src == null or src.mesh == null:
+		var box := BoxMesh.new()
+		box.size = Vector3(0.02, 0.02, 0.8)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.3, 0.24, 0.16)
+		box.material = mat
+		_baked = box
+	else:
+		# Flip to point down -Z, then centre on the shaft.
+		var flip := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO) * _xf_to(src, inst)
+		var aabb: AABB = flip * src.mesh.get_aabb()
+		var xf := Transform3D(Basis.IDENTITY, -aabb.get_center()) * flip
+		var am := ArrayMesh.new()
+		for i: int in src.mesh.get_surface_count():
+			var st := SurfaceTool.new()
+			st.append_from(src.mesh, i, xf)
+			var sm: Material = src.mesh.surface_get_material(i)
+			st.set_material(PropMaterials.get_material(&"arrow", String(sm.resource_name) if sm != null else ""))
+			am = st.commit(am)
+		_baked = am
+	if inst != null:
+		inst.free()
+	return _baked
+
+static func _xf_to(n: Node3D, root: Node) -> Transform3D:
+	var t: Transform3D = Transform3D.IDENTITY
+	var cur: Node = n
+	while cur != null and cur != root:
+		if cur is Node3D:
+			t = (cur as Node3D).transform * t
+		cur = cur.get_parent()
+	return t
 
 func launch(shooter: BattleSoldier, aim: Vector3, dmg: float, vis: float, delay: float) -> void:
 	if arrows.size() >= MAX:
@@ -126,7 +168,7 @@ func _process(_delta: float) -> void:
 			dir = Vector3(0, -1, 0.01)
 		var basis := Basis.looking_at(dir.normalized(), Vector3.UP if absf(dir.normalized().y) < 0.98 else Vector3.RIGHT)
 		if ar.stuck >= 0.0:
-			p += dir.normalized() * -0.3
+			p += dir.normalized() * -0.22
 		_mm.set_instance_transform(n, Transform3D(basis, p))
 		n += 1
 		if n >= MAX:

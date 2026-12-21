@@ -316,7 +316,57 @@ func _noise_texture() -> ImageTexture:
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
+## Ground: the shared TerrainMaterial (anti-tiled PBR grass, dirt patches,
+## triplanar rock on slopes) with the battle's own live layers injected:
+## trampled mud where men fight and die, forest floor, wet banks.
 func _terrain_material() -> ShaderMaterial:
+	var base: ShaderMaterial = TerrainMaterial.make(&"grass")
+	var code: String = TerrainMaterial.SHADER_CODE
+	var hook_u: String = "uniform float use_vertex_color = 0.0;"
+	var hook_f: String = "\tALBEDO = col;"
+	if not code.contains(hook_u) or not code.contains(hook_f):
+		return _legacy_terrain_material()
+	code = code.replace(hook_u, hook_u + "\n" + TERRAIN_UNIFORMS)
+	code = code.replace(hook_f, TERRAIN_LAYERS + hook_f)
+	var sh := Shader.new()
+	sh.code = code
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	for u: Dictionary in base.shader.get_shader_uniform_list():
+		var un: StringName = StringName(String(u["name"]))
+		m.set_shader_parameter(un, base.get_shader_parameter(un))
+	# Battle-scale tuning: a greener, less washed-out meadow, bigger dirt patches.
+	m.set_shader_parameter(&"a_tint", Vector3(0.74, 0.9, 0.56))
+	m.set_shader_parameter(&"macro_strength", 0.38)
+	m.set_shader_parameter(&"patch_amount", 0.26)
+	m.set_shader_parameter(&"info_tex", _info_tex)
+	m.set_shader_parameter(&"water_level", water_level)
+	m.set_shader_parameter(&"half_size", HALF)
+	var forest: String = TEX_DIR + "forest_albedo.jpg"
+	m.set_shader_parameter(&"forest_alb", load(forest) as Texture2D if ResourceLoader.exists(forest) else _noise_texture())
+	return m
+
+const TERRAIN_UNIFORMS: String = """
+uniform sampler2D info_tex : filter_linear;
+uniform sampler2D forest_alb : source_color, filter_linear_mipmap, repeat_enable;
+uniform float water_level = -0.5;
+uniform float half_size = 120.0;
+"""
+
+const TERRAIN_LAYERS: String = """
+	vec2 iuv = (wpos.xz + half_size) / (2.0 * half_size);
+	vec4 info = vec4(0.0);
+	if (iuv.x > 0.0 && iuv.y > 0.0 && iuv.x < 1.0 && iuv.y < 1.0) { info = texture(info_tex, iuv); }
+	float forestw = smoothstep(0.25, 0.7, info.r) * (1.0 - slope_w);
+	col = mix(col, texture(forest_alb, wpos.xz / 5.0).rgb * 0.85, forestw);
+	float mud = clamp(info.g, 0.0, 1.0);
+	col = mix(col, vec3(0.11, 0.085, 0.06), mud * 0.8);
+	float wet = 1.0 - smoothstep(water_level + 0.05, water_level + 1.0, wpos.y);
+	col = mix(col, col * 0.45, wet);
+	rough = mix(rough, 0.35, max(wet, mud * 0.5));
+"""
+
+func _legacy_terrain_material() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = TERRAIN_SHADER
 	var m := ShaderMaterial.new()
@@ -463,8 +513,8 @@ func _build_decor() -> void:
 ## Cheap grass tufts (crossed quads, MultiMesh) for ground texture up close.
 func _build_grass(drng: RandomNumberGenerator) -> void:
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.9, 0.55)
-	quad.center_offset = Vector3(0, 0.27, 0)
+	quad.size = Vector2(0.8, 0.42)
+	quad.center_offset = Vector3(0, 0.2, 0)
 	var sh := Shader.new()
 	sh.code = GRASS_SHADER
 	var m := ShaderMaterial.new()
@@ -586,15 +636,19 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float h = clamp(VERTEX.y / 0.55, 0.0, 1.0);
+	float h = clamp(VERTEX.y / 0.42, 0.0, 1.0);
 	VERTEX.x += sin(TIME * 1.6 + wp.x * 0.3 + wp.z * 0.2) * 0.06 * h;
 }
 void fragment() {
 	vec2 uv = UV;
-	float blade = abs(fract(uv.x * 7.0) - 0.5) * 2.0;
-	float a = step(blade, uv.y * 0.9 + 0.05);
+	// Thin, uneven blades (not a row of spikes): width and height vary per blade.
+	float id = floor(uv.x * 13.0);
+	float rnd = fract(sin(id * 12.9898) * 43758.5453);
+	float blade = abs(fract(uv.x * 13.0) - 0.5) * 2.0;
+	float top = 0.25 + 0.75 * rnd;
+	float a = step(blade, (uv.y - (1.0 - top)) / top * 0.8);
 	if (a < 0.5) { discard; }
-	ALBEDO = mix(vec3(0.13, 0.17, 0.065), vec3(0.28, 0.28, 0.14), 1.0 - uv.y);
+	ALBEDO = mix(vec3(0.11, 0.15, 0.06), vec3(0.27, 0.29, 0.13), (1.0 - uv.y) * (0.6 + 0.4 * rnd));
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 0.95;
 }

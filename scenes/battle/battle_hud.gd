@@ -87,7 +87,10 @@ func _build_legend(root: Control) -> void:
 	_controls.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_controls.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_controls.position = Vector2(-36, -36)
+	_controls.offset_left = -36.0
+	_controls.offset_top = -36.0
+	_controls.offset_right = -36.0
+	_controls.offset_bottom = -36.0
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_controls)
 	var col := VBoxContainer.new()

@@ -100,6 +100,10 @@ func dead_count() -> int:
 			n += 1
 	return n
 
+## Charging or pursuing (men may leave their files to close).
+func chasing() -> bool:
+	return order == Order.CHARGE or order == Order.PURSUE
+
 func is_fighting_force() -> bool:
 	return (status == Status.STEADY or status == Status.WAVERING) and alive_count() > 0
 

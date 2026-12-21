@@ -294,7 +294,7 @@ func _build_environment() -> void:
 	var env: Environment = Atmosphere.make_environment(&"battle")
 	# A field of men needs to read at 100 m: a touch less haze than the
 	# preset, and a slightly lifted ambient so shadowed ranks aren't black.
-	env.fog_density *= 0.7
+	env.fog_density *= 0.55
 	env.ambient_light_energy = maxf(env.ambient_light_energy, 0.6)
 	we.environment = env
 	add_child(we)
@@ -459,6 +459,10 @@ func short_name(side: int) -> String:
 
 func wing_phrase(target_side: int, wing: String, _viewer: int) -> String:
 	return "%s %s flank" % [side_word(target_side, false), wing]
+
+## "Our left wing breaks" but "Our levy spearmen break".
+func _singular(r: BattleRegiment) -> bool:
+	return r.wing == "left" or r.wing == "right"
 
 func reg_phrase(r: BattleRegiment, cap: bool) -> String:
 	var w: String = side_word(r.side, cap)
@@ -862,7 +866,7 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 	var melee_ok: bool = s.role != "ranged" or r.ammo <= 0
 	if s.state == BattleSoldier.State.FORMED and r.near_enemy_d < r.w_step + r.d_step + 8.0:
 		var radius: float = 2.6
-		if r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE, BattleRegiment.Order.REINFORCE] or r.engaged:
+		if r.chasing() or r.order == BattleRegiment.Order.REINFORCE or r.engaged:
 			radius = 4.5
 		if s.is_general:
 			radius = 2.4
@@ -881,7 +885,7 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 				s.state = BattleSoldier.State.FORMED
 			else:
 				s.swing_cd = maxf(s.swing_cd, rng.randf_range(0.3, 0.8))
-		var leash: float = 14.0 if r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE] else 8.0
+		var leash: float = 14.0 if r.chasing() else 8.0
 		if s.state == BattleSoldier.State.FIGHTING and s.strike_t < 0.0 and BattleGeneralAI._flat(s.pos - slot_p).length() > leash:
 			s.state = BattleSoldier.State.FORMED
 			s.target = null
@@ -899,7 +903,7 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 		desired = t2.pos + (away / maxf(0.01, tdist)) * (reach - 0.35)
 		# Hold the line: don't let duels drag men far out of their rank,
 		# unless charging, pursuing or cutting down routers.
-		var loose: bool = r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE] or t2.state == BattleSoldier.State.ROUTING or s.is_general
+		var loose: bool = r.chasing() or t2.state == BattleSoldier.State.ROUTING or s.is_general
 		var off: Vector3 = BattleGeneralAI._flat(desired - slot_p)
 		var lim: float = 5.0 if loose else 2.4
 		if off.length() > lim:
@@ -1230,7 +1234,7 @@ func _morale(dt: float) -> void:
 			r.status = BattleRegiment.Status.WAVERING
 			if not r.wavered_once:
 				r.wavered_once = true
-				dispatch("%s wavers!" % reg_phrase(r, true), 1 - r.side)
+				dispatch("%s %s!" % [reg_phrase(r, true), "wavers" if _singular(r) else "waver"], 1 - r.side)
 		elif r.morale > r.waver_at + 8.0 and r.status == BattleRegiment.Status.WAVERING:
 			r.status = BattleRegiment.Status.STEADY
 		if r.banner != null and r.bannerman != null:
@@ -1265,7 +1269,7 @@ func _rout(r: BattleRegiment) -> void:
 	if r.role == "general":
 		return
 	var where: String = place_phrase(c)
-	dispatch("%s breaks and flees %s!" % [reg_phrase(r, true), where], 1 - r.side)
+	dispatch("%s %s %s!" % [reg_phrase(r, true), "breaks and flees" if _singular(r) else "break and flee", where], 1 - r.side)
 	_event("rout", r.side, 2.0, "%s broke %s." % [reg_phrase(r, true), where], c)
 	for f: BattleRegiment in regiments:
 		if f == r or not f.is_fighting_force() or f.centroid().distance_to(c) > 35.0:
@@ -1651,12 +1655,15 @@ const RING_SHADER: String = """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
 varying vec4 col;
-void vertex() { col = COLOR; }
+varying vec3 wv;
+void vertex() { col = COLOR; wv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float r = length(UV - vec2(0.5)) * 2.0;
 	float a = smoothstep(0.62, 0.74, r) * (1.0 - smoothstep(0.86, 1.0, r));
+	// Team rings help at overview range only; up close the uniforms speak.
+	float d = length(wv - CAMERA_POSITION_WORLD);
 	ALBEDO = col.rgb;
-	ALPHA = a * 0.55;
+	ALPHA = a * 0.55 * smoothstep(28.0, 55.0, d);
 }
 """
 
