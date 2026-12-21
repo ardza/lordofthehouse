@@ -1,0 +1,249 @@
+class_name BattleHUD
+extends CanvasLayer
+## Big, TV-readable battle HUD: both houses + generals + doctrine, strength
+## and morale bars, a short dispatches feed, the focused regiment, an intro
+## card and the result card.
+
+const INK := Color(0.94, 0.90, 0.80)
+const GOLD := Color(0.86, 0.68, 0.30)
+const PANEL := Color(0.06, 0.05, 0.05, 0.78)
+
+var _side_panels: Array[Dictionary] = []
+var _feed: VBoxContainer
+var _feed_items: Array[Dictionary] = []
+var _clock: Label
+var _focus_label: Label
+var _controls: Label
+var _card: PanelContainer
+var _card_box: VBoxContainer
+var _paused_label: Label
+
+func build(setup: Dictionary, doctrine_names: Array[String]) -> void:
+	layer = 5
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	for side: int in 2:
+		var d: Dictionary = setup.get("player" if side == 0 else "enemy", {}) as Dictionary
+		_side_panels.append(_make_side_panel(root, side, d, doctrine_names[side]))
+	_clock = Label.new()
+	_clock.add_theme_font_size_override(&"font_size", 32)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clock.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_clock.position = Vector2(-120, 26)
+	_clock.size = Vector2(240, 44)
+	root.add_child(_clock)
+	var feed_panel := PanelContainer.new()
+	feed_panel.add_theme_stylebox_override(&"panel", _box(Color(0.05, 0.04, 0.04, 0.55), 10))
+	feed_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	feed_panel.position = Vector2(36, -230)
+	feed_panel.custom_minimum_size = Vector2(860, 0)
+	feed_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root.add_child(feed_panel)
+	_feed = VBoxContainer.new()
+	_feed.add_theme_constant_override(&"separation", 4)
+	feed_panel.add_child(_feed)
+	_focus_label = Label.new()
+	_focus_label.add_theme_font_size_override(&"font_size", 32)
+	_focus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_focus_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_focus_label.position = Vector2(-600, -150)
+	_focus_label.size = Vector2(1200, 48)
+	root.add_child(_focus_label)
+	_controls = Label.new()
+	_controls.add_theme_font_size_override(&"font_size", 26)
+	_controls.add_theme_color_override(&"font_color", Color(0.85, 0.80, 0.70, 0.9))
+	_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_controls.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_controls.position = Vector2(-900, -86)
+	_controls.size = Vector2(870, 60)
+	root.add_child(_controls)
+	_paused_label = Label.new()
+	_paused_label.text = "PAUSED"
+	_paused_label.theme_type_variation = &"HeadingXL"
+	_paused_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_paused_label.set_anchors_preset(Control.PRESET_CENTER)
+	_paused_label.position = Vector2(-300, -60)
+	_paused_label.size = Vector2(600, 120)
+	_paused_label.visible = false
+	root.add_child(_paused_label)
+	_card = PanelContainer.new()
+	_card.add_theme_stylebox_override(&"panel", _box(Color(0.06, 0.05, 0.04, 0.9), 14, GOLD.darkened(0.35)))
+	_card.set_anchors_preset(Control.PRESET_CENTER)
+	_card.custom_minimum_size = Vector2(1240, 0)
+	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_card.visible = false
+	root.add_child(_card)
+	var m := MarginContainer.new()
+	for side_name: String in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override(StringName("margin_" + side_name), 40)
+	_card.add_child(m)
+	_card_box = VBoxContainer.new()
+	_card_box.add_theme_constant_override(&"separation", 14)
+	m.add_child(_card_box)
+	set_controls_text(1.0, "")
+
+func _box(bg: Color, radius: int, edge: Color = Color(0.42, 0.32, 0.18)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.border_color = edge
+	sb.set_border_width_all(2)
+	sb.content_margin_left = 22
+	sb.content_margin_right = 22
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	return sb
+
+func _bar(fill: Color) -> ProgressBar:
+	var pb := ProgressBar.new()
+	pb.min_value = 0.0
+	pb.max_value = 1.0
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(300, 22)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.0, 0.0, 0.0, 0.55)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = fill
+	fg.set_corner_radius_all(4)
+	pb.add_theme_stylebox_override(&"background", bg)
+	pb.add_theme_stylebox_override(&"fill", fg)
+	return pb
+
+func _make_side_panel(root: Control, side: int, d: Dictionary, doctrine_name: String) -> Dictionary:
+	var colors: Dictionary = d.get("colors", {}) as Dictionary
+	var prim: Color = colors.get("primary", Color(0.3, 0.3, 0.6)) as Color
+	var pc := PanelContainer.new()
+	var sb: StyleBoxFlat = _box(PANEL, 10, prim.lightened(0.15))
+	sb.border_width_left = 10 if side == 0 else 2
+	sb.border_width_right = 10 if side == 1 else 2
+	pc.add_theme_stylebox_override(&"panel", sb)
+	pc.custom_minimum_size = Vector2(560, 0)
+	if side == 0:
+		pc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		pc.position = Vector2(30, 24)
+	else:
+		pc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		pc.position = Vector2(-590, 24)
+	root.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override(&"separation", 2)
+	pc.add_child(v)
+	var house := Label.new()
+	house.theme_type_variation = &"SubHeading"
+	house.text = String(d.get("house_name", "House"))
+	v.add_child(house)
+	var gen: Dictionary = d.get("general", {}) as Dictionary
+	var gl := Label.new()
+	gl.add_theme_font_size_override(&"font_size", 28)
+	gl.text = "%s  ·  %s" % [String(gen.get("name", "General")), doctrine_name]
+	v.add_child(gl)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override(&"h_separation", 14)
+	g.add_theme_constant_override(&"v_separation", 4)
+	v.add_child(g)
+	var l1 := Label.new()
+	l1.add_theme_font_size_override(&"font_size", 28)
+	l1.custom_minimum_size = Vector2(190, 0)
+	g.add_child(l1)
+	var sbar: ProgressBar = _bar(prim.lightened(0.25))
+	sbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	g.add_child(sbar)
+	var l2 := Label.new()
+	l2.add_theme_font_size_override(&"font_size", 28)
+	l2.text = "Morale"
+	g.add_child(l2)
+	var mbar: ProgressBar = _bar(GOLD)
+	mbar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	g.add_child(mbar)
+	return {"strength_label": l1, "strength": sbar, "morale": mbar, "general": gl}
+
+func update_side(side: int, men: int, start: int, morale_frac: float, general_fell: bool) -> void:
+	var p: Dictionary = _side_panels[side]
+	(p["strength_label"] as Label).text = "Men %d/%d" % [men, start]
+	(p["strength"] as ProgressBar).value = float(men) / float(maxi(1, start))
+	(p["morale"] as ProgressBar).value = clampf(morale_frac, 0.0, 1.0)
+	if general_fell:
+		(p["general"] as Label).add_theme_color_override(&"font_color", Color(0.85, 0.35, 0.3))
+
+func set_clock(t: float, speed: float) -> void:
+	_clock.text = "%d:%02d%s" % [int(t) / 60, int(t) % 60, "   2x" if speed > 1.5 else ""]
+
+func set_controls_text(speed: float, cam_mode: String) -> void:
+	_controls.text = "L1/R1 Regiments   △ General   □ Auto-cam   ✕ Speed %dx%s" % [int(speed), ("   [" + cam_mode + "]") if cam_mode != "" else ""]
+
+func set_focus_text(t: String) -> void:
+	_focus_label.text = t
+
+func set_paused(p: bool) -> void:
+	_paused_label.visible = p
+
+func dispatch(text: String, good: bool) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override(&"font_size", 30)
+	l.add_theme_color_override(&"font_color", Color(0.80, 0.92, 0.75) if good else Color(1.0, 0.78, 0.66))
+	_feed.add_child(l)
+	_feed_items.append({"label": l, "age": 0.0})
+	while _feed_items.size() > 3:
+		var old: Label = _feed_items[0]["label"] as Label
+		old.queue_free()
+		_feed_items.remove_at(0)
+
+func _process(delta: float) -> void:
+	var k: int = _feed_items.size() - 1
+	while k >= 0:
+		var it: Dictionary = _feed_items[k]
+		var age: float = float(it["age"]) + delta
+		it["age"] = age
+		var l: Label = it["label"] as Label
+		l.modulate.a = clampf(1.0 - (age - 9.0) / 1.5, 0.0, 1.0)
+		if age > 10.5:
+			l.queue_free()
+			_feed_items.remove_at(k)
+		k -= 1
+
+func _clear_card() -> void:
+	for c: Node in _card_box.get_children():
+		c.queue_free()
+
+func _card_label(text: String, variation: StringName, size: int = 0, color: Color = INK) -> Label:
+	var l := Label.new()
+	l.text = text
+	if variation != &"":
+		l.theme_type_variation = variation
+	if size > 0:
+		l.add_theme_font_size_override(&"font_size", size)
+		l.add_theme_color_override(&"font_color", color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(1140, 0)
+	_card_box.add_child(l)
+	return l
+
+func show_intro(location: String, lines: Array[String]) -> void:
+	_clear_card()
+	_card_label(location, &"HeadingXL")
+	for ln: String in lines:
+		_card_label(ln, &"", 32)
+	_card_label("Press Cross to begin", &"", 28, GOLD)
+	_card.visible = true
+
+func hide_card() -> void:
+	_card.visible = false
+
+func show_result(victory: bool, lines: Array[String], losses: Array[String]) -> void:
+	_clear_card()
+	_card_label("VICTORY" if victory else "DEFEAT", &"HeadingXL")
+	for ln: String in lines:
+		_card_label(ln, &"", 34)
+	var sep := HSeparator.new()
+	_card_box.add_child(sep)
+	for ln: String in losses:
+		_card_label(ln, &"", 28, Color(0.85, 0.80, 0.70))
+	_card_label("Press Cross to continue", &"", 28, GOLD)
+	_card.visible = true
