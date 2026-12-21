@@ -58,6 +58,14 @@ func _run() -> void:
 				realm.set("focus", terrain.parcel_world(free[0]))
 			realm.set("zoom", 58.0)
 			realm.set("pitch", 58.0)
+		"farmland":
+			var a: Vector3 = realm.call("_seat_pos", "capital")
+			var b: Vector3 = realm.call("_seat_pos", "greywood")
+			realm.call("select", "")
+			realm.set("focus", a.lerp(b, 0.45))
+			realm.set("zoom", 62.0)
+			realm.set("pitch", 42.0)
+			realm.set("yaw", 15.0)
 		"march":
 			var aid: String = "home"
 			for a: Dictionary in ((realm.get("fiefs") as Object).call("armies") as Array[Dictionary]):
@@ -77,6 +85,22 @@ func _run() -> void:
 	var frames: int = int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 90
 	for i: int in frames:
 		await process_frame
+	if OS.get_environment("PERF") == "1":
+		var vp_rid: RID = root.get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+		var cpu: float = 0.0
+		var gpu: float = 0.0
+		var n: int = 20
+		for i: int in n:
+			await process_frame
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid)
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
+		print("PERF shot=%s draw_calls=%d primitives=%d objects=%d render_cpu_ms=%.2f render_gpu_ms=%.2f process_ms=%.2f trees=%d" % [shot,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+			cpu / float(n), gpu / float(n), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			(realm.get("terrain") as RealmTerrain).tree_count()])
 	var img: Image = root.get_texture().get_image()
 	var out: String = OS.get_environment("OUT")
 	if out == "":

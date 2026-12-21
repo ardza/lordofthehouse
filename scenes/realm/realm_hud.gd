@@ -151,23 +151,25 @@ func _build_speed(root: Control) -> void:
 	set_speed(0)
 
 func _build_petition(root: Control) -> void:
-	_petition = _panel(12, 22, 10)
+	# A compact corner chip under the speed widget, clear of the map centre.
+	_petition = _panel(10, 14, 6)
 	_petition.name = "PetitionPrompt"
-	_petition.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_petition.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_petition.offset_left = -240
-	_petition.offset_right = 240
-	_petition.offset_top = 100
+	_petition.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_petition.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_petition.offset_left = -330
+	_petition.offset_right = -30
+	_petition.offset_top = 170
 	root.add_child(_petition)
 	var h: HBoxContainer = HBoxContainer.new()
-	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.alignment = BoxContainer.ALIGNMENT_END
+	h.add_theme_constant_override(&"separation", 10)
 	_petition.add_child(h)
-	h.add_child(RealmGlyph.new(&"R1", 44))
+	h.add_child(RealmGlyph.new(&"R1", 34))
 	var v: VBoxContainer = VBoxContainer.new()
-	v.add_theme_constant_override(&"separation", 0)
+	v.add_theme_constant_override(&"separation", -4)
 	h.add_child(v)
-	v.add_child(_label("The Docket", 34, GOLD, _head_font))
-	v.add_child(_label("A matter awaits your judgement", 26, INK))
+	v.add_child(_label("The Docket", 26, GOLD, _head_font))
+	v.add_child(_label("A matter awaits you", 22, INK))
 	_petition.visible = false
 
 func _build_card(root: Control) -> void:
@@ -273,7 +275,7 @@ func _build_mode_banner(root: Control) -> void:
 	mode_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	mode_banner.offset_left = -420
 	mode_banner.offset_right = 420
-	mode_banner.offset_top = 96
+	mode_banner.offset_top = 132
 	root.add_child(mode_banner)
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override(&"separation", 4)
@@ -362,6 +364,16 @@ func show_petition(on: bool) -> void:
 		_petition_tween = create_tween().set_loops()
 		_petition_tween.tween_property(_petition, "modulate", Color(1.25, 1.1, 0.85), 0.7).set_trans(Tween.TRANS_SINE)
 		_petition_tween.tween_property(_petition, "modulate", Color(0.85, 0.85, 0.85), 0.7).set_trans(Tween.TRANS_SINE)
+
+## Screen rects the map's labels must keep clear of (HUD panels in use).
+func reserved_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var root: Control = get_node("Root") as Control
+	for c: Node in root.get_children():
+		var ctl: Control = c as Control
+		if ctl != null and ctl.visible:
+			out.append(ctl.get_global_rect())
+	return out
 
 func petition_visible() -> bool:
 	return _petition.visible
