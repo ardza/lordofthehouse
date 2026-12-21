@@ -27,8 +27,8 @@ func _init(t: RealmTerrain) -> void:
 	_parts.name = "Works"
 	add_child(_parts)
 	_banner = RealmBanner.new()
-	_banner.scale = Vector3.ONE * 0.75
-	_banner.position = Vector3(0.8, 0, 0.4)
+	_banner.scale = Vector3.ONE * 0.42
+	_banner.position = Vector3(0.62, 0, 0.42)
 	add_child(_banner)
 	label = Label3D.new()
 	label.font = preload("res://assets/fonts/Cinzel_700Bold.ttf")
@@ -77,7 +77,14 @@ func setup(data: Dictionary, colors: Dictionary, animate: bool) -> void:
 	var v: String = String(data.get("variant", variant))
 	label.text = castle_name if castle_name != "" else "Unnamed Seat"
 	var st: int = stage_from(data.get("stage", 0))
-	sub.text = ("%s · %s" % [STAGE_NAMES[st], lord_name]) if lord_name != "" else STAGE_NAMES[st]
+	# Don't repeat the stage when the name already says it ("Ashford Keep").
+	var parts: Array[String] = []
+	var stage_word: String = STAGE_NAMES[st].get_slice(" ", STAGE_NAMES[st].get_slice_count(" ") - 1).to_lower()
+	if not label.text.to_lower().contains(stage_word):
+		parts.append(STAGE_NAMES[st])
+	if lord_name != "":
+		parts.append(lord_name)
+	sub.text = " · ".join(parts)
 	_banner.set_colors(colors.get("primary", Color.GRAY) as Color, colors.get("secondary", Color.WHITE) as Color, animate)
 	if st != stage or v != variant:
 		var grow: bool = animate and stage >= 0 and st > stage

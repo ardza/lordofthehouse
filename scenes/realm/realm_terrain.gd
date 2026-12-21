@@ -7,7 +7,8 @@ extends Node3D
 ##     (ridged mountains with real silhouettes in the highlands, rolling plains,
 ##     forest hills, low coast, farmed heartlands), seats flattened,
 ##   - a river from a highland spring carving a valley down to the sea,
-##   - trees and rocks via MultiMesh, seat buildings as small props,
+##   - trees and noise rocks (shared Foliage) via MultiMesh, seats as small
+##     clusters of the shared building prefabs (RealmPrefabs),
 ##   - one terrain ShaderMaterial that also draws the political layer
 ##     (parcels / provinces / fiefs, see realm_terrain.gdshader).
 ## set_roads(roads): roads EMERGE FROM TRAFFIC (Game.get_roads()); each is a
@@ -17,7 +18,6 @@ extends Node3D
 ## A "seat": {key, kind: &"province"|&"capital", house, terrain: StringName,
 ##   map_pos: Vector2, region: int (province index), variant: String}
 
-const KK: String = "res://assets/kaykit/medieval/"
 const TEX_DIR: String = "res://assets/textures/terrain/"
 const MAP_SCALE: float = 2.0
 const HALF: float = 112.0
@@ -36,7 +36,6 @@ var road_paths: Array[PackedVector3Array] = []
 var river_path: PackedVector3Array = PackedVector3Array()
 
 var material: ShaderMaterial              # terrain
-var prop_material: ShaderMaterial         # KayKit props (graded)
 
 var _n: int = 0
 var _h: PackedFloat32Array = PackedFloat32Array()
@@ -50,7 +49,6 @@ var _woods: FastNoiseLite
 var road_mask: Image
 var _road_tex: ImageTexture
 var _cobble_tex: Texture2D = load(TEX_DIR + "cobble_albedo.jpg") as Texture2D if ResourceLoader.exists(TEX_DIR + "cobble_albedo.jpg") else null
-var _meshes: Dictionary = {}
 var _batches: Dictionary = {}
 var _roads: Dictionary = {}               # key -> {mi, mat, pts, level, target, wear, a, b}
 var _road_holder: Node3D
@@ -71,13 +69,6 @@ func _init() -> void:
 	nt.height = 256
 	material.set_shader_parameter(&"cloud_noise", nt)
 	_load_textures()
-	prop_material = ShaderMaterial.new()
-	prop_material.shader = preload("res://scenes/realm/shaders/realm_toned.gdshader")
-	prop_material.set_shader_parameter(&"atlas", load(KK + "hexagons_medieval.png"))
-	var tints: Array[Color] = []
-	for i: int in 8:
-		tints.append(Color(1, 1, 1, 0))
-	prop_material.set_shader_parameter(&"region_tint", PackedColorArray(tints))
 	_hills = FastNoiseLite.new()
 	_hills.seed = SEED
 	_hills.frequency = 0.016
@@ -954,9 +945,9 @@ func _scatter() -> void:
 			var r: float = _rand(sv, 3)
 			var rot: float = _rand(sv, 4) * TAU
 			var pos: Vector3 = Vector3(p.x, h - 0.08, p.y)
-			if (slope > 0.3 or mk.r > 0.5) and r < 0.07 + mk.r * 0.06 and slope < 0.75:
-				var rock: String = "decoration/nature/rock_single_%s" % ["A", "B", "C", "D", "E"][_hash(sv, 5) % 5]
-				_add(rock, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.8 + _rand(sv, 6) * 1.2)), pos))
+			if (slope > 0.3 or mk.r > 0.5) and r < 0.045 + mk.r * 0.04 and slope < 0.75:
+				var rs: float = 0.16 + _rand(sv, 6) * 0.32
+				_add(_hash(sv, 5) % Foliage.ROCK_VARIANTS, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(rs, rs * (0.8 + _rand(sv, 20) * 0.5), rs)), pos))
 				continue
 			if slope > 0.38 or h > 15.0:
 				continue
@@ -1060,53 +1051,34 @@ func _hash(c: Vector2i, salt: int) -> int:
 func _rand(c: Vector2i, salt: int) -> float:
 	return float(_hash(c, salt) % 10000) / 10000.0
 
-func _mesh(path: String) -> Mesh:
-	if _meshes.has(path):
-		return _meshes[path]
-	var ps: PackedScene = load(KK + path + ".gltf") as PackedScene
-	var m: Mesh = null
-	if ps != null:
-		var n: Node = ps.instantiate()
-		var mi: MeshInstance3D = _first_mesh(n)
-		if mi != null:
-			m = mi.mesh
-		n.free()
-	_meshes[path] = m
-	return m
+var _rock_mat: StandardMaterial3D
 
-func _first_mesh(n: Node) -> MeshInstance3D:
-	if n is MeshInstance3D:
-		return n
-	for ch: Node in n.get_children():
-		var r: MeshInstance3D = _first_mesh(ch)
-		if r != null:
-			return r
-	return null
+## The shared rock material, darkened to sit in the map's earthier palette.
+func _rock_material() -> StandardMaterial3D:
+	if _rock_mat == null:
+		_rock_mat = Foliage.rock_material().duplicate() as StandardMaterial3D
+		_rock_mat.albedo_color = Color(0.52, 0.50, 0.47)
+	return _rock_mat
 
-func _add(path: String, xf: Transform3D) -> void:
-	if not _batches.has(path):
-		_batches[path] = [] as Array[Transform3D]
-	var arr: Array[Transform3D] = _batches[path]
-	arr.append(xf)
+## Shared noise rocks (Foliage), batched per variant.
+func _add(variant: int, xf: Transform3D) -> void:
+	if not _batches.has(variant):
+		_batches[variant] = [] as Array[Transform3D]
+	(_batches[variant] as Array[Transform3D]).append(xf)
 
 func _flush_batches() -> void:
-	for path: String in _batches:
-		var mesh: Mesh = _mesh(path)
-		if mesh == null:
-			continue
-		var xs: Array[Transform3D] = _batches[path]
+	for v: int in _batches:
+		var xs: Array[Transform3D] = _batches[v]
 		var mm: MultiMesh = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = mesh
+		mm.mesh = Foliage.rock(v)
 		mm.instance_count = xs.size()
 		for i: int in xs.size():
 			mm.set_instance_transform(i, xs[i])
-			mm.set_instance_custom_data(i, Color(99, 0, 0, 0))
 		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
-		mmi.name = "MM_" + path.get_file()
+		mmi.name = "Rocks_%d" % v
 		mmi.multimesh = mm
-		mmi.material_override = prop_material
+		mmi.material_override = _rock_material()
 		add_child(mmi)
 	_batches.clear()
 

@@ -465,7 +465,7 @@ func _build_seat_dressing(s: Dictionary) -> void:
 		var b: RealmBanner = RealmBanner.new()
 		b.position = bp
 		b.position.y = terrain.surface_at(Vector2(b.position.x, b.position.z))
-		b.scale = Vector3.ONE * (1.7 if capital else 1.5)
+		b.scale = Vector3.ONE * (1.05 if capital else 0.9)
 		terrain.add_child(b)
 		var col: Dictionary = _colors(String(s["house"]))
 		b.set_colors(col["primary"] as Color, col["secondary"] as Color)

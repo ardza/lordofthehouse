@@ -20,6 +20,11 @@ var hosts: Dictionary = {}                  # army id -> {node, figures, target,
 var tokens: Dictionary = {}                 # traveler id -> {node, path, length, shown, target, kind}
 var _mats: Dictionary = {}
 
+const CART_SCENE: PackedScene = preload("res://assets/buildings/village/Cart.glb")
+const CART_K: float = 1.15
+## House banners carried by hosts and envoys.
+const BANNER_SCALE: float = 0.5
+
 func add_smoke(pos: Vector3) -> void:
 	var p: CPUParticles3D = CPUParticles3D.new()
 	p.position = pos
@@ -109,23 +114,14 @@ func march(points: PackedVector3Array, color: Color, secondary: Color, height_fn
 	token.name = "ArmyToken"
 	add_child(token)
 	var banner: RealmBanner = RealmBanner.new()
-	banner.scale = Vector3.ONE * 0.55
+	banner.scale = Vector3.ONE * BANNER_SCALE
+	banner.position = Vector3(0.3, 0, 0.35)
 	token.add_child(banner)
 	banner.set_colors(color, secondary)
-	var sm: StandardMaterial3D = StandardMaterial3D.new()
-	sm.albedo_color = color.darkened(0.35)
-	sm.roughness = 0.7
-	for i: int in 5:
-		var s: MeshInstance3D = MeshInstance3D.new()
-		var cm: CylinderMesh = CylinderMesh.new()
-		cm.top_radius = 0.05
-		cm.bottom_radius = 0.11
-		cm.height = 0.42
-		cm.radial_segments = 6
-		s.mesh = cm
-		s.material_override = sm
-		s.position = Vector3(-0.3 + float(i % 3) * 0.3, 0.21, 0.25 + float(i / 3) * 0.3)
-		token.add_child(s)
+	var offs: Array[Vector3] = []
+	for i: int in 6:
+		offs.append(Vector3((float(i % 2) - 0.5) * 0.36, 0, -float(i / 2) * 0.4))
+	token.add_child(RealmFigures.group(RealmFigures.troop_model("rival"), offs, self))
 	var length: float = 0.0
 	for i: int in range(1, points.size()):
 		length += points[i].distance_to(points[i - 1])
@@ -149,27 +145,6 @@ func _mat(c: Color, unshaded: bool = false) -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats[key] = m
 	return m
-
-func _box(size: Vector3, c: Color, pos: Vector3) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = _mat(c)
-	mi.position = pos
-	return mi
-
-func _figure(c: Color, pos: Vector3, h: float = 0.55) -> MeshInstance3D:
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var cm: CapsuleMesh = CapsuleMesh.new()
-	cm.radius = h * 0.2
-	cm.height = h
-	cm.radial_segments = 6
-	cm.rings = 2
-	mi.mesh = cm
-	mi.material_override = _mat(c)
-	mi.position = pos + Vector3(0, h * 0.5, 0)
-	return mi
 
 func _label(text: String, size: int, col: Color) -> Label3D:
 	var l: Label3D = Label3D.new()
@@ -270,21 +245,30 @@ func _build_host(a: Dictionary, vis: String) -> Dictionary:
 		smudge.position = Vector3(0, 0.25, 0)
 		node.add_child(smudge)
 	else:
+		# A column three abreast: men-at-arms up front, levies behind, the
+		# captain and the house banner at its head.
+		var owner: String = String(a.get("owner", "independent"))
 		var n: int = _troop_figures(int(a.get("size", 100)))
-		var body: Color = prim.darkened(0.25)
-		var steel: Color = Color(0.42, 0.42, 0.44)
+		var front: Array[Vector3] = []
+		var back: Array[Vector3] = []
 		for i: int in n:
 			var row: int = i / 3
-			var colm: int = i % 3
-			var f: MeshInstance3D = _figure(steel if (i + row) % 4 == 0 else body, Vector3((float(colm) - 1.0) * 0.32, 0, -0.6 - float(row) * 0.34))
-			node.add_child(f)
-			figures.append(f)
-		# Mounted captain + banner at the head of the column.
-		node.add_child(_box(Vector3(0.22, 0.3, 0.6), Color(0.30, 0.22, 0.15), Vector3(0, 0.38, 0.05)))
-		node.add_child(_figure(prim, Vector3(0, 0.45, 0.05), 0.45))
+			var o: Vector3 = Vector3((float(i % 3) - 1.0) * 0.34, 0, -0.55 - float(row) * 0.4)
+			if row < 2:
+				front.append(o)
+			else:
+				back.append(o)
+		var g1: MultiMeshInstance3D = RealmFigures.group(RealmFigures.troop_model(owner), front, self)
+		node.add_child(g1)
+		figures.append(g1)
+		if not back.is_empty():
+			var g2: MultiMeshInstance3D = RealmFigures.group(RealmFigures.levy_model(owner), back, self)
+			node.add_child(g2)
+			figures.append(g2)
+		node.add_child(RealmFigures.group(RealmFigures.captain_model(owner), [Vector3(0, 0, 0.1)] as Array[Vector3], self))
 		var banner: RealmBanner = RealmBanner.new()
-		banner.scale = Vector3.ONE * 0.8
-		banner.position = Vector3(0.35, 0, 0.2)
+		banner.scale = Vector3.ONE * BANNER_SCALE
+		banner.position = Vector3(0.3, 0, 0.15)
 		node.add_child(banner)
 		banner.set_colors(prim, sec)
 	var name_l: Label3D = _label("", 60, Color(0.97, 0.92, 0.80) if vis != "rumoured" else Color(0.95, 0.6, 0.5))
@@ -427,53 +411,40 @@ func _build_token(kind: String, owner: String, _size: int) -> Node3D:
 	add_child(n)
 	var col: Dictionary = colors_fn.call(owner)
 	var prim: Color = col.get("primary", Color.GRAY)
-	var wood: Color = Color(0.36, 0.26, 0.16)
-	var ox: Color = Color(0.42, 0.33, 0.25)
-	var cloth: Color = Color(0.80, 0.74, 0.60)
+	var folk: Array[StringName] = [&"mrpg_peasant", &"mrpg_peasant_f"]
 	match kind:
 		"caravan":
-			n.add_child(_box(Vector3(0.6, 0.3, 1.0), wood, Vector3(0, 0.32, -0.2)))
-			n.add_child(_box(Vector3(0.62, 0.32, 0.9), cloth, Vector3(0, 0.62, -0.2)))
-			for sx: float in [-0.34, 0.34]:
-				for sz: float in [-0.55, 0.15]:
-					var wh: MeshInstance3D = MeshInstance3D.new()
-					var cm: CylinderMesh = CylinderMesh.new()
-					cm.top_radius = 0.16
-					cm.bottom_radius = 0.16
-					cm.height = 0.06
-					wh.mesh = cm
-					wh.material_override = _mat(wood.darkened(0.3))
-					wh.rotation.z = PI * 0.5
-					wh.position = Vector3(sx, 0.16, sz)
-					n.add_child(wh)
-			for sx: float in [-0.17, 0.17]:
-				n.add_child(_box(Vector3(0.22, 0.26, 0.55), ox, Vector3(sx, 0.3, 0.75)))
-			n.add_child(_figure(Color(0.45, 0.36, 0.26), Vector3(0.45, 0, 0.5), 0.5))
+			n.add_child(_cart(Vector3(0, 0, -0.1)))
+			n.add_child(RealmFigures.group(&"mrpg_peasant", [Vector3(0.42, 0, 0.35)] as Array[Vector3], self))
 		"convoy":
 			for i: int in 2:
-				var z: float = -float(i) * 1.3
-				n.add_child(_box(Vector3(0.55, 0.22, 0.9), wood, Vector3(0, 0.28, z)))
-				n.add_child(_box(Vector3(0.42, 0.24, 0.32), Color(0.62, 0.60, 0.56), Vector3(0, 0.5, z - 0.18)))
-				n.add_child(_box(Vector3(0.38, 0.2, 0.3), Color(0.55, 0.54, 0.50), Vector3(0.02, 0.48, z + 0.2)))
-				n.add_child(_box(Vector3(0.2, 0.24, 0.5), ox, Vector3(0, 0.28, z + 0.75)))
+				n.add_child(_cart(Vector3(0, 0, -float(i) * 1.2)))
+			n.add_child(RealmFigures.group(&"mrpg_smith", [Vector3(0.42, 0, 0.3), Vector3(-0.42, 0, -0.9)] as Array[Vector3], self))
 		"envoy":
-			n.add_child(_box(Vector3(0.22, 0.3, 0.6), Color(0.30, 0.22, 0.15), Vector3(0, 0.3, 0)))
-			n.add_child(_figure(prim, Vector3(0, 0.38, 0), 0.45))
+			n.add_child(RealmFigures.group(RealmFigures.captain_model(owner), [Vector3.ZERO] as Array[Vector3], self))
 			var b: RealmBanner = RealmBanner.new()
-			b.scale = Vector3.ONE * 0.45
-			b.position = Vector3(0.2, 0.2, 0)
+			b.scale = Vector3.ONE * BANNER_SCALE * 0.75
+			b.position = Vector3(0.25, 0, 0)
 			n.add_child(b)
 			b.set_colors(prim, col.get("secondary", Color.WHITE) as Color)
 		"spy":
-			n.add_child(_figure(Color(0.12, 0.11, 0.12), Vector3.ZERO, 0.5))
+			n.add_child(RealmFigures.group(&"mrpg_peasant", [Vector3.ZERO] as Array[Vector3], self))
 		"army":
+			var offs: Array[Vector3] = []
 			for i: int in 6:
-				n.add_child(_figure(prim.darkened(0.25), Vector3((float(i % 2) - 0.5) * 0.3, 0, -float(i / 2) * 0.34)))
+				offs.append(Vector3((float(i % 2) - 0.5) * 0.36, 0, -float(i / 2) * 0.4))
+			n.add_child(RealmFigures.group(RealmFigures.troop_model(owner), offs, self))
 		_:
-			for i: int in 3:
-				n.add_child(_figure([Color(0.50, 0.40, 0.30), Color(0.36, 0.40, 0.34), Color(0.55, 0.50, 0.42)][i] as Color,
-					Vector3((float(i) - 1.0) * 0.28, 0, -float(i % 2) * 0.3), 0.5))
+			n.add_child(RealmFigures.group(folk[0], [Vector3(-0.3, 0, 0), Vector3(0.28, 0, -0.35)] as Array[Vector3], self))
+			n.add_child(RealmFigures.group(folk[1], [Vector3(0.0, 0, 0.3)] as Array[Vector3], self))
 	return n
+
+## The Village pack's covered cart, at map scale.
+func _cart(pos: Vector3) -> Node3D:
+	var c: Node3D = CART_SCENE.instantiate() as Node3D
+	c.scale = Vector3.ONE * CART_K
+	c.position = pos
+	return c
 
 func _place_token(tk: Dictionary) -> void:
 	var pts: PackedVector3Array = tk.get("path", PackedVector3Array())
@@ -506,7 +477,7 @@ func _animate_hosts(delta: float) -> void:
 		var figs: Array[Node3D] = h["figures"]
 		for i: int in figs.size():
 			var f: Node3D = figs[i]
-			f.position.y = 0.275 + (absf(sin(_t * 7.0 + float(i) * 1.3)) * 0.06 if marching else 0.0)
+			f.position.y = absf(sin(_t * 7.0 + float(i) * 1.3)) * 0.03 if marching else 0.0
 		var s: float = clampf(label_scale, 0.4, 4.0)
 		(h["name"] as Label3D).visible = labels_visible or String(h["sig"]).begins_with("rumoured")
 		(h["sub"] as Label3D).visible = labels_visible

@@ -31,7 +31,12 @@ func _run() -> void:
 			realm.set("zoom", 34.0)
 			realm.set("pitch", 44.0)
 		"column":
-			var hp: Vector3 = (realm.get("fx") as RealmFx).host_position("home")
+			var cid: String = "home"
+			for a: Dictionary in ((realm.get("fiefs") as Object).call("armies") as Array[Dictionary]):
+				if String(a.get("owner", "")) == "player" and int(a.get("size", 0)) > 0 and String(a["id"]) != "home":
+					cid = String(a["id"])
+					break
+			var hp: Vector3 = (realm.get("fx") as RealmFx).host_position(cid)
 			realm.call("select", "")
 			realm.set("focus", hp)
 			realm.set("zoom", 12.0)
@@ -74,7 +79,7 @@ func _run() -> void:
 			var mid: Vector3 = a.lerp(b, 0.5)
 			var side: Vector3 = Vector3.RIGHT
 			var col: Dictionary = realm.call("_colors", "player")
-			var names: Array[String] = ["Staked", "Palisade", "Keep", "Castle"]
+			var names: Array[String] = ["Ashford", "Brackenhurst", "Coldwater Keep", "Dunmere"]
 			realm.set("zoom", 30.0)
 			for i: int in 4:
 				var p: Vector3 = mid + side * (float(i) - 1.5) * 7.5
@@ -83,7 +88,7 @@ func _run() -> void:
 				c.position = p
 				c.scale = Vector3.ONE * 2.4
 				terrain.add_child(c)
-				c.setup({"name": names[i], "stage": i, "lord_name": ""}, col, false)
+				c.setup({"name": names[i], "stage": i, "lord_name": "Ser Aldric"}, col, false)
 				c.label.scale = Vector3.ONE * (float(realm.call("label_scale")) / 2.4) * 0.9
 				c.sub.scale = c.label.scale
 			realm.call("select", "")
