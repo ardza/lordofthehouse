@@ -194,7 +194,7 @@ func _march(realm: Node3D, tree: SceneTree, f: Array[String]) -> void:
 		f.append("hosts should be on the map")
 	if fx.token_count() < 1:
 		f.append("travelers should be on the map")
-	realm.call("enter_march", "host_royal")
+	realm.call("enter_march", "home")
 	if int(realm.get("mode")) != 2:
 		f.append("enter_march should switch to March mode")
 		return
@@ -205,7 +205,7 @@ func _march(realm: Node3D, tree: SceneTree, f: Array[String]) -> void:
 		f.append("march preview should show a route and ETA")
 	if not bool(realm.call("confirm_march")):
 		f.append("confirm_march failed")
-	var a: Dictionary = realm.call("_army", "host_royal")
+	var a: Dictionary = realm.call("_army", "home")
 	if String(a.get("state", "")) != "marching" or String(a.get("dest", "")) != "horse_plains":
 		f.append("host should be marching to horse_plains")
 	var eta: int = int(a.get("eta_days", 0))

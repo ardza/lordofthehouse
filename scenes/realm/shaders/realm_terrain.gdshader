@@ -143,7 +143,7 @@ void fragment() {
 	float furrow = 0.9 + 0.1 * sin((fh > 0.5 ? fr.x : fr.y) * 7.0);
 	vec2 fe = abs(fract(fr / fsz) - 0.5);
 	float hedge = smoothstep(0.47, 0.5, max(fe.x, fe.y));
-	field = mix(field * furrow, vec3(0.16, 0.19, 0.09), hedge);
+	field = mix(field * furrow, vec3(0.16, 0.19, 0.09), hedge * 0.65);
 
 	vec3 col = grass;
 	float farm = clamp(v_mask.b * smoothstep(0.3, 0.55, vnoise(xz * 0.05)) * 1.5, 0.0, 1.0);
@@ -192,12 +192,12 @@ void fragment() {
 				col = mix(col, vec3(0.75, 0.10, 0.08), 0.55 * pulse);
 			} else {
 				if (st < 1.5 || st > 3.5) {
-					col = mix(col, draft_color.rgb * (0.45 + 0.35 * dot(col, vec3(1.2))), 0.6);
-					emis += draft_color.rgb * 0.10 * pulse;
+					col = mix(col, col * (0.35 + draft_color.rgb * 1.25), 0.75);
+					emis += draft_color.rgb * 0.05 * pulse;
 				}
 				if (st > 1.5) {
-					col *= 1.25;
-					emis += vec3(1.0, 0.9, 0.7) * 0.05;
+					col *= 1.15;
+					emis += vec3(1.0, 0.9, 0.7) * 0.03;
 				}
 			}
 		} else if (editor_on > 0.5 && pr1 == selected_province) {

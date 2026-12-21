@@ -15,6 +15,7 @@ var _armies: Array[Dictionary] = []
 var terrain: RealmTerrain
 var colors_fn: Callable                     # owner String -> {primary, secondary}
 var label_scale: float = 1.0
+var labels_visible: bool = true
 var hosts: Dictionary = {}                  # army id -> {node, figures, target, heading, ...}
 var tokens: Dictionary = {}                 # traveler id -> {node, path, length, shown, target, kind}
 var _mats: Dictionary = {}
@@ -191,7 +192,7 @@ func sync_armies(list: Array[Dictionary], snap: bool) -> void:
 	for a: Dictionary in list:
 		var id: String = String(a.get("id", a.get("name", "")))
 		var vis: String = String(a.get("visibility", "visible"))
-		if id == "" or vis == "hidden":
+		if id == "" or vis == "hidden" or (String(a.get("state", "")) == "garrison" and int(a.get("size", 0)) <= 0):
 			continue
 		seen[id] = true
 		var h: Dictionary = hosts.get(id, {})
@@ -224,7 +225,7 @@ func sync_armies(list: Array[Dictionary], snap: bool) -> void:
 		eta.visible = marching and route.size() >= 2 and vis != "rumoured"
 		if eta.visible:
 			eta.text = "%d day%s" % [days, "" if days == 1 else "s"]
-			eta.position = route[route.size() - 1] + Vector3(0, 1.2, 0)
+			eta.position = route[int(float(route.size() - 1) * 0.8)] + Vector3(0, 1.2, 0)
 		var name_l: Label3D = h["name"]
 		if vis == "rumoured":
 			name_l.text = "?"
@@ -359,7 +360,7 @@ func show_preview(route: PackedVector3Array, color: Color, eta_text: String) -> 
 	l.visible = route.size() >= 2 and eta_text != ""
 	l.text = eta_text
 	if route.size() >= 2:
-		l.position = route[route.size() - 1] + Vector3(0, 1.6, 0)
+		l.position = route[int(float(route.size() - 1) * 0.8)] + Vector3(0, 1.6, 0)
 
 func hide_preview() -> void:
 	if not _preview.is_empty():
@@ -507,6 +508,8 @@ func _animate_hosts(delta: float) -> void:
 			var f: Node3D = figs[i]
 			f.position.y = 0.275 + (absf(sin(_t * 7.0 + float(i) * 1.3)) * 0.06 if marching else 0.0)
 		var s: float = clampf(label_scale, 0.4, 4.0)
+		(h["name"] as Label3D).visible = labels_visible or String(h["sig"]).begins_with("rumoured")
+		(h["sub"] as Label3D).visible = labels_visible
 		(h["name"] as Label3D).scale = Vector3.ONE * s
 		(h["sub"] as Label3D).scale = Vector3.ONE * s
 		(h["eta"] as Label3D).scale = Vector3.ONE * s

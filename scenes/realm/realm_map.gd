@@ -111,7 +111,8 @@ var _editor_dirty: bool = true
 
 # --- March ---------------------------------------------------------------------
 var march_army_id: String = ""
-var march_dest_key: String = ""
+var march_dest_key: String = ""            # seat key the marker snapped to
+var march_dest_id: String = ""             # seat key or parcel id sent to the Simulation
 var march_eta: int = 0
 var _march_last: Vector3 = Vector3.INF
 
@@ -157,7 +158,7 @@ func _connect_bus() -> void:
 	EventBus.battle_requested.connect(_on_battle_requested)
 	EventBus.resources_changed.connect(_on_resources_changed)
 	# Signals the Simulation may add later (fiefs / roads / armies).
-	var names: Array[StringName] = [&"fiefs_changed", &"fief_changed", &"castle_changed", &"roads_changed", &"armies_changed"]
+	var names: Array[StringName] = [&"fiefs_changed", &"army_changed", &"roads_changed"]
 	for d: Dictionary in EventBus.get_signal_list():
 		var sig: StringName = StringName(String(d["name"]))
 		if not names.has(sig):
@@ -666,8 +667,8 @@ func _refresh_fiefs(animate: bool) -> void:
 	for f: Dictionary in fief_list:
 		var id: String = String(f.get("id", ""))
 		var castle: Dictionary = f.get("castle", {}) if f.get("castle", {}) is Dictionary else {}
-		var granted: bool = String(f.get("lord_id", "")) != "" or String(f.get("lord_name", "")) != ""
-		if not granted or (f.get("parcel_ids", []) as Array).is_empty():
+		var granted: bool = String(f.get("lord_id", "")) != ""
+		if not granted or (f.get("parcel_ids", []) as Array).is_empty() or str(castle.get("stage", "staked")) == "none":
 			continue
 		seen[id] = true
 		var c: RealmCastle = castles.get(id, null)
@@ -679,10 +680,16 @@ func _refresh_fiefs(animate: bool) -> void:
 			castles[id] = c
 			animate = false
 		c.position = _fief_center(f)
+		if castle.has("map_pos"):
+			var cw: Vector2 = terrain.map_to_world(RealmFiefs._vec(castle["map_pos"]))
+			c.position = Vector3(cw.x, terrain.surface_at(cw), cw.y)
 		var col: Dictionary = f.get("colors", {}) if f.get("colors", {}) is Dictionary else {}
 		if not col.has("primary"):
 			col = {"primary": _fief_color(f, int(fief_index.get(id, 0))), "secondary": Color(0.92, 0.86, 0.70)}
-		c.setup({"name": String(castle.get("name", f.get("castle_name", ""))),
+		var cname: String = String(castle.get("name", ""))
+		if cname == "" and String(castle.get("name_status", "")) == "proposed":
+			cname = "\"%s\"?" % String(castle.get("proposed", ""))
+		c.setup({"name": cname,
 			"stage": castle.get("stage", 0), "lord_name": String(f.get("lord_name", "")),
 			"variant": String(_seat(PLAYER_CAPITAL_KEY).get("variant", "blue"))}, col, animate)
 	for id: Variant in castles.keys():
@@ -839,6 +846,9 @@ func _update_card() -> void:
 			"owner_color": _colors("player")["primary"], "loyalty": -1.0,
 			"specialty": ("Marching · %d days to go" % int(a.get("eta_days", 0))) if marching else "Camped and awaiting orders.",
 			"action_glyph": &"cross", "action_text": "March"}
+		if ResourceLoader.exists("res://ui/overlays/army_orders.tscn"):
+			info["action2_glyph"] = &"square"
+			info["action2_text"] = "Orders"
 		hud.show_card(info)
 		return
 	var s: Dictionary = _seat(selected_key)
@@ -917,7 +927,10 @@ func _normal_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed(&"confirm"):
 		activate_selected()
 	elif event.is_action_pressed(&"action_square"):
-		if is_crown(selected_key):
+		if selected_key.begins_with(ARMY_PREFIX) and ResourceLoader.exists("res://ui/overlays/army_orders.tscn"):
+			AudioDirector.ui(&"confirm")
+			Overlays.open(&"army_orders", {"army_id": selected_key.trim_prefix(ARMY_PREFIX)})
+		elif is_crown(selected_key):
 			enter_divide()
 		else:
 			_open(&"codex")
@@ -958,7 +971,10 @@ func enter_capital() -> void:
 func _crown_parcel(i: int) -> bool:
 	if i < 0 or i >= terrain.parcels.size():
 		return false
-	return is_crown(String(terrain.parcels[i]["province_id"]))
+	var p: Dictionary = terrain.parcels[i]
+	if p.has("crown") and fiefs.live():
+		return bool(p["crown"])
+	return is_crown(String(p["province_id"]))
 
 ## Fief ids on crown land, in a stable order (for L1 / R1).
 func crown_fiefs() -> Array[String]:
@@ -1197,12 +1213,19 @@ func _update_march_preview() -> void:
 	march_dest_key = _nearest_seat(focus, SNAP_RADIUS)
 	var from: Vector2 = a.get("pos", Vector2.ZERO) as Vector2
 	var to: Vector2 = _march_target()
-	var land: bool = terrain.height_at(terrain.map_to_world(to)) > 0.05
+	var parcel: int = terrain.parcel_at_world(terrain.map_to_world(to))
+	var land: bool = terrain.height_at(terrain.map_to_world(to)) > 0.05 and (march_dest_key != "" or parcel >= 0)
+	march_dest_id = march_dest_key if march_dest_key != "" else (String(terrain.parcels[parcel]["id"]) if parcel >= 0 else "")
 	var route: PackedVector3Array = terrain.world_path(PackedVector2Array([from, to]))
-	march_eta = fiefs.eta_days(from, to)
+	var from_id: String = String(a.get("parcel_id", ""))
+	if from_id == "" and String(a.get("state", "")) == "garrison":
+		from_id = PLAYER_CAPITAL_KEY
+	march_eta = fiefs.eta_days(from_id, march_dest_id, from, to)
 	var where: String = ""
 	if march_dest_key != "":
 		where = String((_labels[march_dest_key]["name"] as Label3D).text)
+	elif parcel >= 0:
+		where = String(terrain.parcels[parcel].get("name", ""))
 	var eta_text: String = "%d day%s" % [march_eta, "" if march_eta == 1 else "s"]
 	fx.show_preview(route, Color(1.0, 0.86, 0.5) if land else Color(0.95, 0.4, 0.35), eta_text if land else "")
 	if not land:
@@ -1215,13 +1238,14 @@ func confirm_march() -> bool:
 	if a.is_empty():
 		exit_mode()
 		return false
+	_march_last = Vector3.INF
+	_update_march_preview()
 	var to: Vector2 = _march_target()
-	if terrain.height_at(terrain.map_to_world(to)) <= 0.05:
+	if march_dest_id == "" or terrain.height_at(terrain.map_to_world(to)) <= 0.05:
 		AudioDirector.ui(&"error")
 		Haptics.pulse(&"bad")
 		return false
-	var dest: Variant = march_dest_key if march_dest_key != "" else to
-	var res: Dictionary = fiefs.dispatch(march_army_id, dest, to)
+	var res: Dictionary = fiefs.dispatch(march_army_id, march_dest_id, to)
 	if not bool(res.get("ok", false)):
 		AudioDirector.ui(&"error")
 		hud.set_mode_status(String(res.get("message", "The host will not march.")), true)
@@ -1340,6 +1364,7 @@ func _scale_labels() -> void:
 		c.sub.scale = c.label.scale
 		c.sub.visible = zoom < 120.0
 	fx.label_scale = k * 0.9
+	fx.labels_visible = zoom < 130.0
 
 # ============================================================ events
 

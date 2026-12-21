@@ -686,9 +686,11 @@ func set_roads(list: Array[Dictionary]) -> void:
 			continue
 		seen[key] = true
 		var level: float = clampf(float(r.get("level", 1)), 0.0, 3.0)
-		var wear: float = clampf(float(r.get("wear", 50.0)) / 100.0, 0.0, 1.0)
-		# Wear blends toward the next level so growth reads continuously.
-		var target: float = level + (wear * 0.6 - 0.3 if level > 0.0 else wear * 0.5)
+		# Wear (0..100, trail >= 15, road >= 45, king's road >= 85) maps to a
+		# continuous visual level so growth reads smoothly between thresholds.
+		var target: float = clampf(wear_to_level(float(r.get("wear", 50.0))), level - 0.5, level + 0.95)
+		if bool(r.get("old_way", false)):
+			target = 3.0
 		target = clampf(target, 0.0, 3.0)
 		if not _roads.has(key):
 			var pts: PackedVector3Array = _route_road(r.get("a_pos", Vector2.ZERO) as Vector2, r.get("b_pos", Vector2.ZERO) as Vector2)
@@ -714,6 +716,15 @@ func set_roads(list: Array[Dictionary]) -> void:
 	road_paths.clear()
 	for key: Variant in _roads:
 		road_paths.append((_roads[key] as Dictionary)["pts"] as PackedVector3Array)
+
+static func wear_to_level(wear: float) -> float:
+	if wear < 15.0:
+		return wear / 15.0
+	if wear < 45.0:
+		return 1.0 + (wear - 15.0) / 30.0
+	if wear < 85.0:
+		return 2.0 + (wear - 45.0) / 40.0
+	return 3.0
 
 func update_roads(delta: float) -> void:
 	for key: Variant in _roads.keys():
@@ -838,6 +849,17 @@ func _parcel_adjacency() -> void:
 			else:
 				raster[y * w + x] = RealmParcels.nearest(parcels, m)
 	parcel_adj = RealmParcels.adjacency(raster, w, w, parcels.size())
+	# The Simulation's own neighbour lists win (its rules decide contiguity).
+	if not parcels.is_empty() and parcels[0].has("neighbors"):
+		var idx: Dictionary = {}
+		for i: int in parcels.size():
+			idx[String(parcels[i]["id"])] = i
+		for i: int in parcels.size():
+			var arr: PackedInt32Array = PackedInt32Array()
+			for nid: Variant in (parcels[i]["neighbors"] as Array):
+				if idx.has(String(nid)):
+					arr.append(int(idx[String(nid)]))
+			parcel_adj[i] = arr
 
 # ======================================================================= scatter
 

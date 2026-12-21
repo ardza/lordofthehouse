@@ -7,6 +7,8 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	if OS.get_environment("LIVE") == "1":
+		_live_campaign()
 	var ps: PackedScene = load("res://scenes/realm/realm_map.tscn")
 	var realm: Node = ps.instantiate()
 	root.add_child(realm)
@@ -29,7 +31,7 @@ func _run() -> void:
 			realm.set("zoom", 34.0)
 			realm.set("pitch", 44.0)
 		"column":
-			var hp: Vector3 = (realm.get("fx") as RealmFx).host_position("host_royal")
+			var hp: Vector3 = (realm.get("fx") as RealmFx).host_position("home")
 			realm.call("select", "")
 			realm.set("focus", hp)
 			realm.set("zoom", 12.0)
@@ -44,6 +46,9 @@ func _run() -> void:
 				var p: Dictionary = terrain.parcels[i]
 				if String(p["province_id"]) == "capital" and not bool(p.get("seat", false)) and String(p.get("fief_id", "")) == "":
 					free.append(i)
+			var cap: Vector3 = realm.call("_seat_pos", "capital")
+			free.sort_custom(func(x: int, y: int) -> bool:
+				return terrain.parcel_world(x).distance_to(cap) < terrain.parcel_world(y).distance_to(cap))
 			if not free.is_empty():
 				realm.call("toggle_parcel", free[0])
 				for n: int in terrain.parcel_adj[free[0]]:
@@ -54,8 +59,13 @@ func _run() -> void:
 			realm.set("zoom", 58.0)
 			realm.set("pitch", 58.0)
 		"march":
-			realm.call("select", "army:host_royal")
-			realm.call("enter_march", "host_royal")
+			var aid: String = "home"
+			for a: Dictionary in ((realm.get("fiefs") as RealmFiefs).armies()):
+				if String(a.get("owner", "")) == "player" and int(a.get("size", 0)) > 0:
+					aid = String(a["id"])
+					break
+			realm.call("select", "army:" + aid)
+			realm.call("enter_march", aid)
 			realm.set("focus", realm.call("_seat_pos", "horse_plains"))
 			realm.set("zoom", 90.0)
 			realm.set("pitch", 60.0)
@@ -73,3 +83,29 @@ func _run() -> void:
 		out = "user://realm.png"
 	img.save_png(out)
 	quit()
+
+## LIVE=1: a real campaign a few weeks in, with a granted fief, a marching host
+## and traffic on the roads.
+func _live_campaign() -> void:
+	var game: Node = root.get_node("/root/Game")
+	game.set("battle_requests_enabled", false)
+	game.call("new_campaign", "House Varn", {"emblem": "tower", "primary": Color(0.16, 0.30, 0.58), "secondary": Color(0.86, 0.72, 0.36)}, "coin_charter", 7)
+	var parcels: Array = game.call("get_parcels", "capital")
+	var pick: Array[String] = []
+	for p: Variant in parcels:
+		var d: Dictionary = p
+		if bool(d.get("seat", false)):
+			continue
+		if pick.is_empty():
+			pick.append(String(d["id"]))
+		elif (d.get("neighbors", []) as Array).has(pick[0]) and pick.size() < 2:
+			pick.append(String(d["id"]))
+	var res: Dictionary = game.call("create_fief", pick)
+	var fid: String = String(res.get("fief_id", ""))
+	if fid != "":
+		var cands: Array = game.call("get_lord_candidates", fid)
+		if not cands.is_empty():
+			game.call("grant_fief", fid, String((cands[0] as Dictionary).get("char_id", "")), {"tax_share": 0.2, "levy_share": 0.1})
+	game.call("advance_days", 120)
+	game.call("dispatch_army", "", {}, "horse_plains")
+	game.call("advance_days", 1)

@@ -68,7 +68,7 @@ static func stage_from(v: Variant) -> int:
 		return 2
 	if "palisade" in s or "wood" in s:
 		return 1
-	return 0
+	return 0   # "staked" / unknown
 
 ## data: {name, stage, lord_name, variant}
 func setup(data: Dictionary, colors: Dictionary, animate: bool) -> void:

@@ -21,6 +21,12 @@ func run(tree: SceneTree) -> Array[String]:
 	var sp: Vector2 = Vector2(sw.x, sw.z)
 	if cw.distance_to(sp) > 1.0:
 		f.append("live: player capital not placed at Game.get_capitals() position")
+	var terr: RealmTerrain = realm.get("terrain")
+	if terr.parcels.size() != mini(Game.get_parcels().size(), RealmParcels.MAX_PARCELS):
+		f.append("live: map parcels should come from Game.get_parcels()")
+	var adapter: RealmFiefs = realm.get("fiefs")
+	if adapter.armies().is_empty():
+		f.append("live: the home garrison should be on the map")
 	Game.sim().add_res("gold", 5000)
 	var guard: int = 0
 	while float(Game.get_province("horse_plains")["loyalty"]) < 75.0 and guard < 40:
