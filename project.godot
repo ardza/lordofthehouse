@@ -1,0 +1,51 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Lord of the House"
+config/description="A medieval kingdom-ruling strategy game. Built for a PS5 DualSense on a living-room TV."
+run/main_scene="res://scenes/main_menu/main_menu.tscn"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[autoload]
+
+InputSetup="*res://autoload/input_setup.gd"
+EventBus="*res://autoload/event_bus.gd"
+Settings="*res://autoload/settings.gd"
+Data="*res://autoload/data.gd"
+Game="*res://autoload/game.gd"
+RealmClock="*res://autoload/realm_clock.gd"
+SaveSystem="*res://autoload/save_system.gd"
+AudioDirector="*res://autoload/audio_director.gd"
+Haptics="*res://autoload/haptics.gd"
+Overlays="*res://autoload/overlays.gd"
+SceneRouter="*res://autoload/scene_router.gd"
+
+[debug]
+
+gdscript/warnings/untyped_declaration=2
+gdscript/warnings/unsafe_property_access=1
+gdscript/warnings/unsafe_method_access=1
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/vsync/vsync_mode=1
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/screen_space_aa=1
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+textures/vram_compression/import_etc2_astc=false
+environment/defaults/default_clear_color=Color(0.08, 0.08, 0.1, 1)

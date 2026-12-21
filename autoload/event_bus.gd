@@ -1,0 +1,41 @@
+extends Node
+## Global signal hub. Simulation (Game) emits; presentation (scenes/UI/audio)
+## listens. Presentation never mutates simulation state except through the
+## Game API. Keep payloads plain (Dictionary / StringName / numbers) so they
+## survive save/load and are trivially testable.
+
+# --- Campaign lifecycle ---------------------------------------------------
+signal campaign_started
+signal campaign_loaded
+signal game_over(reason: StringName, text: String)
+
+# --- Time -------------------------------------------------------------------
+signal day_passed(day: int)
+signal month_passed(month: int)                 # economy ticks here
+signal speed_changed(speed: int)                # 0 = paused, 1, 2, 4
+
+# --- Economy / city -----------------------------------------------------------
+signal resources_changed                        # read Game.get_resources()
+signal building_placed(uid: int, def_id: String)
+signal building_removed(uid: int)
+signal edict_changed(edict_id: String, active: bool)
+
+# --- Court ----------------------------------------------------------------------
+signal council_changed
+signal character_changed(char_id: String)
+signal factions_changed
+signal faction_reaction(faction_id: String, delta: float, text: String)
+signal petition_arrived(petition_id: String)
+signal petition_resolved(petition_id: String, choice: int)
+signal plot_uncovered(char_id: String, text: String)
+
+# --- Realm ------------------------------------------------------------------------
+signal province_changed(province_id: String)
+signal province_absorbed(province_id: String, by_house: String)
+signal rival_action(text: String)
+signal battle_requested(setup: Dictionary)      # realm -> router opens battle
+signal battle_finished(result: Dictionary)      # battle -> Game.apply_battle_result
+
+# --- Presentation helpers -------------------------------------------------------------
+signal notify(text: String, kind: StringName)   # toast: &"info", &"good", &"bad", &"omen"
+signal tutorial_hint(hint_id: String)           # UI shows hint if not yet seen
