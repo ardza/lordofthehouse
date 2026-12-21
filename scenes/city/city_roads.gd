@@ -95,7 +95,7 @@ func _paint(terrain: CityTerrain) -> void:
 			if j > i:
 				paint_edge(terrain, i, j)
 	# Keep courtyard and a small market square.
-	terrain.paint_disc(Vector2.ZERO, 12.5, 1, 1.0)
+	terrain.paint_disc(Vector2.ZERO, 10.5, 1, 1.0)
 	terrain.commit_mask()
 
 func paint_edge(terrain: CityTerrain, i: int, j: int) -> void:

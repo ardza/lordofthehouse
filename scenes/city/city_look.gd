@@ -11,8 +11,8 @@ static var _textures: Dictionary = {}    # source Texture2D -> toned Texture2D
 static var _meshes: Dictionary = {}      # path -> Array[Dictionary] {mesh, xform}
 
 ## Saturation multiplier, brightness multiplier for toned textures.
-const SATURATION: float = 0.66
-const BRIGHTNESS: float = 0.86
+const SATURATION: float = 0.55
+const BRIGHTNESS: float = 0.82
 const CONTRAST: float = 1.04
 
 static func scene(path: String) -> PackedScene:
@@ -27,16 +27,16 @@ static func scene(path: String) -> PackedScene:
 	return ps
 
 ## Instances a model, toned. Returns null if the path is missing.
-static func instance(path: String) -> Node3D:
+static func instance(path: String, tint: Color = Color.WHITE) -> Node3D:
 	var ps: PackedScene = scene(path)
 	if ps == null:
 		return null
 	var n: Node3D = ps.instantiate() as Node3D
-	tone_tree(n)
+	tone_tree(n, SATURATION, tint)
 	return n
 
 ## Applies toned materials to every MeshInstance3D below `n` (surface overrides).
-static func tone_tree(n: Node, saturation: float = SATURATION) -> void:
+static func tone_tree(n: Node, saturation: float = SATURATION, tint: Color = Color.WHITE) -> void:
 	for c: Node in n.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = c as MeshInstance3D
 		if mi.mesh == null:
@@ -47,17 +47,17 @@ static func tone_tree(n: Node, saturation: float = SATURATION) -> void:
 				src = mi.mesh.surface_get_material(s)
 			if src == null:
 				continue
-			mi.set_surface_override_material(s, toned(src, saturation))
+			mi.set_surface_override_material(s, toned(src, saturation, tint))
 	if n is MeshInstance3D:
 		var root_mi: MeshInstance3D = n as MeshInstance3D
 		if root_mi.mesh != null:
 			for s: int in root_mi.mesh.get_surface_count():
 				var m: Material = root_mi.mesh.surface_get_material(s)
 				if m != null:
-					root_mi.set_surface_override_material(s, toned(m, saturation))
+					root_mi.set_surface_override_material(s, toned(m, saturation, tint))
 
-static func toned(src: Material, saturation: float = SATURATION) -> Material:
-	var key: String = "%d:%.2f" % [src.get_instance_id(), saturation]
+static func toned(src: Material, saturation: float = SATURATION, tint: Color = Color.WHITE) -> Material:
+	var key: String = "%d:%.2f:%s" % [src.get_instance_id(), saturation, tint.to_html()]
 	if _materials.has(key):
 		return _materials[key] as Material
 	var out: Material = src
@@ -67,7 +67,7 @@ static func toned(src: Material, saturation: float = SATURATION) -> Material:
 			m.albedo_texture = toned_texture(m.albedo_texture, saturation)
 		var c: Color = m.albedo_color
 		var l: float = c.get_luminance()
-		m.albedo_color = Color(lerpf(l, c.r, saturation), lerpf(l, c.g, saturation), lerpf(l, c.b, saturation), c.a) * Color(0.97, 0.95, 0.92)
+		m.albedo_color = Color(lerpf(l, c.r, saturation), lerpf(l, c.g, saturation), lerpf(l, c.b, saturation), c.a) * Color(0.97, 0.95, 0.92) * tint
 		m.roughness = maxf(m.roughness, 0.88)
 		m.metallic = minf(m.metallic, 0.1)
 		m.metallic_specular = 0.25
@@ -144,6 +144,47 @@ static func _aabb_rec(n: Node, xf: Transform3D, acc: Array[AABB], is_root: bool)
 				acc[0] = acc[0].merge(a)
 	for c: Node in n.get_children():
 		_aabb_rec(c, t, acc, false)
+
+static var _plinths: Dictionary = {}   # path -> float (model units)
+
+## Height (model units, unscaled) of a baked base plinth, e.g. the KayKit
+## hexagon tile under many buildings: the lowest slab whose outline is wider
+## than what sits on it. Buildings are sunk by this much so no hex edge shows.
+static func plinth_height(path: String) -> float:
+	if _plinths.has(path):
+		return float(_plinths[path])
+	var levels: Dictionary = {}   # y (cm) -> max xz radius
+	for md: Dictionary in meshes_of(path):
+		var mesh: Mesh = md["mesh"]
+		var xf: Transform3D = md["xform"]
+		for s: int in mesh.get_surface_count():
+			var arr: Array = mesh.surface_get_arrays(s)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			for v: Vector3 in vs:
+				var w: Vector3 = xf * v
+				if w.y > 0.3:
+					continue
+				var k: int = int(roundf(w.y * 100.0))
+				levels[k] = maxf(float(levels.get(k, 0.0)), Vector2(w.x, w.z).length())
+	var ks: Array = levels.keys()
+	ks.sort()
+	var h: float = 0.0
+	if ks.size() >= 2:
+		var r0: float = float(levels[ks[0]])
+		var prev: int = int(ks[0])
+		for k: Variant in ks:
+			var ki: int = int(k)
+			if ki <= int(ks[0]):
+				continue
+			if float(levels[ki]) < r0 * 0.92:
+				h = float(prev) / 100.0
+				break
+			prev = ki
+			if ki > 15:
+				break
+	h = clampf(h, 0.0, 0.15)
+	_plinths[path] = h
+	return h
 
 ## Hue-nearest KayKit colour folder (blue/red/green/yellow) for a house colour.
 static func nearest_kit_color(c: Color) -> String:

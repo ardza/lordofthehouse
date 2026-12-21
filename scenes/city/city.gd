@@ -114,8 +114,7 @@ func _ready() -> void:
 	add_child(hud)
 
 	if sandbox:
-		for e: Dictionary in CityDevBuildingDefs.sandbox_layout():
-			_sb_place(String(e["def_id"]), e["pos"] as Vector3, float(e["rot_y"]), false)
+		_seed_sandbox_town()
 	else:
 		for b: Dictionary in Game.get_buildings():
 			_spawn(int(b["uid"]), String(b["def_id"]), b["pos"] as Vector3, float(b["rot_y"]), false)
@@ -181,14 +180,14 @@ func _build_environment() -> void:
 	e.fog_light_energy = 1.0
 	e.fog_density = 0.0028
 	e.fog_sun_scatter = 0.12
-	e.fog_aerial_perspective = 0.35
+	e.fog_aerial_perspective = 0.25
 	e.fog_sky_affect = 0.15
 	e.fog_height = 6.0
 	e.fog_height_density = 0.006
 	e.adjustment_enabled = true
 	e.adjustment_brightness = 1.0
-	e.adjustment_contrast = 1.07
-	e.adjustment_saturation = 0.86
+	e.adjustment_contrast = 1.1
+	e.adjustment_saturation = 0.8
 	world_env.environment = e
 	add_child(world_env)
 
@@ -236,7 +235,7 @@ func _process(delta: float) -> void:
 		if absf(buildable_radius() - _ring_radius) > 0.1:
 			_build_ring()
 	var pulse: float = 0.55 + 0.15 * sin(Time.get_ticks_msec() * 0.003)
-	_ring_mat.set_shader_parameter(&"strength", pulse if builder.active else 0.22)
+	_ring_mat.set_shader_parameter(&"strength", pulse if builder.active else 0.16)
 	if not builder.active and not _confirming:
 		_update_hover()
 	_pop_check_t -= delta
@@ -286,6 +285,19 @@ func missing_resource(cost: Dictionary) -> String:
 			return str(k)
 	return ""
 
+## Simulation's own placement rules (campaign only). "" = allowed.
+func sim_check(def_id: String, pos: Vector3, rot_y: float) -> String:
+	if sandbox or not Game.has_method(&"can_place_building"):
+		return ""
+	var r: Dictionary = Game.call(&"can_place_building", def_id, pos, rot_y) as Dictionary
+	if bool(r.get("ok", true)):
+		return ""
+	return String(r.get("reason", "Not allowed here"))
+
+func is_removable(uid: int) -> bool:
+	var def: Dictionary = get_def(def_id_of(uid))
+	return def_id_of(uid) != "keep" and bool(def.get("removable", true))
+
 func _population_total() -> int:
 	if not sandbox:
 		return int(Game.get_population().get("total", 0))
@@ -332,6 +344,47 @@ func _sb_place(def_id: String, pos: Vector3, rot_y: float, pay: bool) -> int:
 		EventBus.resources_changed.emit()
 	return uid
 
+## Lays out a small starting town for the sandbox: keep at the centre, homes
+## and trades in rings facing the keep, fields and mills further out.
+func _seed_sandbox_town() -> void:
+	_sb_place("keep", Vector3.ZERO, 0.0, false)
+	var plan: Array[Array] = [
+		["house", 15.0, 21.0], ["house", 15.0, 21.0], ["house", 15.0, 21.0], ["tavern", 15.0, 20.0],
+		["house", 15.0, 22.0], ["market", 16.0, 22.0], ["house", 15.0, 22.0], ["chapel", 16.0, 23.0],
+		["smithy", 16.0, 24.0], ["house", 20.0, 27.0], ["house", 20.0, 27.0], ["house", 20.0, 28.0],
+		["farm", 26.0, 36.0], ["farm", 26.0, 36.0], ["lumber_mill", 30.0, 38.0], ["quarry", 30.0, 38.0],
+		["barracks", 22.0, 30.0], ["house", 22.0, 30.0], ["house", 22.0, 30.0],
+	]
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2024
+	var golden: float = PI * (3.0 - sqrt(5.0))
+	var k: int = 0
+	for item: Array in plan:
+		var id: String = item[0]
+		if not defs.has(id):
+			continue
+		var fp: Vector2 = CityBuildings.footprint_of(get_def(id))
+		for attempt: int in 90:
+			k += 1
+			var a: float = float(k) * golden + rng.randf_range(-0.1, 0.1)
+			var r: float = rng.randf_range(float(item[1]), float(item[2]))
+			var c: Vector2 = Vector2(cos(a), sin(a)) * r
+			var rot: float = snappedf(atan2(-c.x, -c.y), PI / 8.0)
+			if not _clear_of_roads(c, fp, rot):
+				continue
+			if builder.check_def(id, c, rot) != "" and not builder.check_def(id, c, rot).begins_with("Not enough"):
+				continue
+			_sb_place(id, Vector3(c.x, 0.0, c.y), rot, false)
+			break
+
+func _clear_of_roads(c: Vector2, fp: Vector2, rot: float) -> bool:
+	var pts: Array[Vector2] = CityBuilder.corners(c, fp, rot)
+	pts.append(c)
+	for p: Vector2 in pts:
+		if terrain.mask_at(p.x, p.y, 0) > 0.3 or terrain.mask_at(p.x, p.y, 1) > 0.3:
+			return false
+	return true
+
 func placement_refused(why: String) -> void:
 	hud.flash(why, CityHud.BAD)
 	Haptics.pulse(&"bad", 0.4)
@@ -358,8 +411,7 @@ func _spawn(uid: int, def_id: String, pos: Vector3, rot_y: float, animate: bool)
 		CityBuildings.play_construct(node, fp)
 	# Ground it: trampled yard, cleared trees/grass, a footpath to the road.
 	if def_id != "wall":
-		if def_id != "farm":
-			terrain.paint_rect(c, fp + Vector2(1.6, 1.6), rot_y, 0, 0.55)
+		_paint_apron(c, fp, rot_y, uid, node.has_meta(&"field"))
 		nature.clear_rect(c, fp, rot_y, 0.6)
 	else:
 		nature.clear_rect(c, fp, rot_y, 0.2)
@@ -377,6 +429,26 @@ func _spawn(uid: int, def_id: String, pos: Vector3, rot_y: float, animate: bool)
 	if citizens != null:
 		citizens.building_added(uid)
 	building_spawned.emit(uid)
+
+## Trampled, irregular earth round a building (or tilled soil under a field)
+## so it sits in the ground: a soft rectangle plus scattered blobs on its edge.
+func _paint_apron(c: Vector2, fp: Vector2, rot_y: float, uid: int, field: bool) -> void:
+	if field:
+		terrain.paint_rect(c, fp, rot_y, 0, 0.9)
+	else:
+		terrain.paint_rect(c, fp * 0.8 + Vector2(0.6, 0.6), rot_y, 0, 0.62)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = uid * 977 + 13
+	var ax: Vector2 = Vector2(cos(rot_y), -sin(rot_y))
+	var az: Vector2 = Vector2(sin(rot_y), cos(rot_y))
+	for i: int in 9:
+		var u: float = rng.randf_range(-0.6, 0.6) * fp.x
+		var v: float = rng.randf_range(-0.6, 0.6) * fp.y
+		if i % 2 == 0:
+			u = signf(u) * fp.x * rng.randf_range(0.4, 0.62)
+		else:
+			v = signf(v) * fp.y * rng.randf_range(0.4, 0.62)
+		terrain.paint_disc(c + ax * u + az * v, rng.randf_range(0.7, 1.6), 0, rng.randf_range(0.35, 0.6))
 
 func _despawn(uid: int) -> void:
 	if not buildings.has(uid):
@@ -503,7 +575,7 @@ func _build_ring() -> void:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	var segs: int = 320
-	var w: float = 0.5
+	var w: float = 0.28
 	for i: int in segs + 1:
 		var a: float = TAU * float(i) / float(segs)
 		var d: Vector2 = Vector2(cos(a), sin(a))
@@ -538,7 +610,7 @@ func _update_hover() -> void:
 	var info: Dictionary = building_info(uid)
 	var fp: Vector2 = (info["fp"] as Vector2) + Vector2(1.0, 1.0)
 	_hover_mat.set_shader_parameter(&"size", fp)
-	_hover_mat.set_shader_parameter(&"color", Color(1.0, 0.8, 0.4) if uid == _selected_uid else Color(0.75, 0.62, 0.38))
+	_hover_mat.set_shader_parameter(&"color", Color(0.9, 0.66, 0.3) if uid == _selected_uid else Color(0.42, 0.34, 0.2))
 	_hover_mesh.mesh = builder.drape_rect(info["c"] as Vector2, fp, float(info["rot"]))
 	_hover_mesh.visible = true
 
@@ -627,7 +699,7 @@ func _view_input(event: InputEvent) -> void:
 			AudioDirector.ui(&"back")
 			_handled()
 	elif event.is_action_pressed(&"action_square") and _selected_uid >= 0:
-		if def_id_of(_selected_uid) == "keep":
+		if not is_removable(_selected_uid):
 			placement_refused("The keep cannot be torn down")
 		else:
 			_confirming = true
@@ -706,7 +778,7 @@ func _select(uid: int) -> void:
 		up.append("%s %s" % [str(snappedf(float(upkeep[k]), 0.1)), str(k).capitalize()])
 	if not up.is_empty():
 		lines.append("Upkeep: " + ", ".join(up))
-	hud.show_info(String(def.get("name", did)), "\n".join(lines), did != "keep")
+	hud.show_info(String(def.get("name", did)), "\n".join(lines), is_removable(uid))
 	AudioDirector.ui(&"confirm")
 	Haptics.pulse(&"tick")
 	_refresh_prompts()
@@ -761,8 +833,8 @@ func _refresh_prompts() -> void:
 		p.append([&"circle", "Cancel"])
 		p.append([&"square", "Free-form" if builder.snap else "Grid Snap"])
 		p.append([&"dpad_lr", "Building"])
-		p.append([&"l1", "Rotate"])
-		p.append([&"r1", ""])
+		p.append([&"l1", ""])
+		p.append([&"r1", "Rotate"])
 	else:
 		if _selected_uid >= 0:
 			p.append([&"circle", "Close"])

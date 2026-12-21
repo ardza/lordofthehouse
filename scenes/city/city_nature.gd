@@ -6,7 +6,7 @@ extends Node3D
 ## footprints are hidden (land is "cleared").
 
 const NAT: String = "res://assets/kaykit/medieval/decoration/nature/"
-const CHUNK: float = 48.0
+const CHUNK: float = 80.0
 
 var terrain: CityTerrain
 var clear_radius: float = 44.0   ## keep the town core free of forest
@@ -65,20 +65,20 @@ func build() -> void:
 				if r < 125.0:
 					terrain.paint_disc(Vector2(px, pz), 2.6 if not big else 5.0, 2, 0.9)
 			elif _rng.randf() < 0.012 + slope * 0.05 + (0.05 if river_d < 20.0 and river_d > 11.0 else 0.0):
-				if road > 0.1 or r < 18.0:
+				if road > 0.1 or r < clear_radius + 4.0:
 					continue
-				var rs: float = _rng.randf_range(4.0, 9.0) * (1.6 if slope > 0.4 else 1.0)
+				var rs: float = _rng.randf_range(2.5, 6.0) * (1.5 if slope > 0.4 else 1.0)
 				var rb: Basis = Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(rs, rs * _rng.randf_range(0.8, 1.6), rs))
 				rocks.append({"path": rock_paths[_rng.randi() % rock_paths.size()], "xform": Transform3D(rb, Vector3(px, h - 0.1, pz))})
 		x += step
 	terrain.commit_mask()
-	_emit_multimeshes(trees, 0.0, true)
-	_emit_multimeshes(rocks, 150.0, true)
+	_emit_multimeshes(trees, 0.0, true, Color(0.62, 0.70, 0.56), 0.42)
+	_emit_multimeshes(rocks, 150.0, true, Color(0.62, 0.6, 0.56), 0.35)
 	_build_grass()
 	_build_mountains()
 
 ## Groups instances by (mesh, chunk) and makes one MultiMeshInstance3D each.
-func _emit_multimeshes(items: Array[Dictionary], vis_end: float, clearable: bool) -> void:
+func _emit_multimeshes(items: Array[Dictionary], vis_end: float, clearable: bool, tint: Color = Color.WHITE, sat: float = 0.5) -> void:
 	var groups: Dictionary = {}   # key -> {mesh, mat, xforms: Array[Transform3D]}
 	for it: Dictionary in items:
 		var path: String = it["path"]
@@ -105,7 +105,7 @@ func _emit_multimeshes(items: Array[Dictionary], vis_end: float, clearable: bool
 		mmi.multimesh = mm
 		var src: Material = mesh.surface_get_material(0)
 		if src != null:
-			mmi.material_override = CityLook.toned(src, 0.62)
+			mmi.material_override = CityLook.toned(src, sat, tint)
 		if vis_end > 0.0:
 			mmi.visibility_range_end = vis_end
 			mmi.visibility_range_end_margin = 20.0
@@ -153,7 +153,7 @@ func _build_grass() -> void:
 	var groups: Dictionary = {}   # Vector2i -> Array[Transform3D]
 	var count: int = 0
 	var tries: int = 0
-	while count < 14000 and tries < 60000:
+	while count < 22000 and tries < 90000:
 		tries += 1
 		var r: float = sqrt(_rng.randf()) * 120.0
 		var a: float = _rng.randf() * TAU
@@ -165,7 +165,7 @@ func _build_grass() -> void:
 			continue
 		if noise.get_noise_2d(px, pz) < -0.15:
 			continue
-		var s: float = _rng.randf_range(0.7, 1.5)
+		var s: float = _rng.randf_range(0.45, 0.9)
 		var xf: Transform3D = Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(px, terrain.height_at(px, pz) - 0.03, pz))
 		var ck: Vector2i = Vector2i(floori(px / 30.0), floori(pz / 30.0))
 		if not groups.has(ck):
@@ -215,7 +215,7 @@ func _build_mountains() -> void:
 			mi.transform = (it["xform"] as Transform3D) * (md["xform"] as Transform3D)
 			var src: Material = mesh.surface_get_material(0)
 			if src != null:
-				mi.material_override = CityLook.toned(src, 0.5)
+				mi.material_override = CityLook.toned(src, 0.4, Color(0.66, 0.72, 0.64))
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mi)
 

@@ -59,8 +59,10 @@ func _spawn() -> void:
 	var w: Walker = Walker.new()
 	w.vis = CharacterVisual.new()
 	w.vis.model_id = MODELS[_rng.randi() % MODELS.size()]
+	w.vis.scale = Vector3.ONE * 0.82
 	add_child(w.vis)
-	CityLook.tone_tree(w.vis, 0.72)
+	CityLook.tone_tree(w.vis, 0.6)
+	_civilian_props(w.vis)
 	for gi: Node in w.vis.find_children("*", "GeometryInstance3D", true, false):
 		var g: GeometryInstance3D = gi as GeometryInstance3D
 		g.visibility_range_end = 140.0
@@ -78,6 +80,21 @@ func _spawn() -> void:
 	w.vis.position = Vector3(w.pos.x, terrain.height_at(w.pos.x, w.pos.y), w.pos.y)
 	_walkers.append(w)
 	_choose_next(w, start)
+
+## Townsfolk carry no arms: hide weapons/shields (guards keep sword + shield).
+const ARMS: Array[String] = ["Sword", "Shield", "Axe", "Crossbow", "Knife", "Throwable", "Wand", "Staff", "Spellbook"]
+const GUARD_KEEP: Array[String] = ["1H_Sword", "Round_Shield"]
+
+func _civilian_props(vis: CharacterVisual) -> void:
+	var guard: bool = vis.model_id == &"knight"
+	for c: Node in vis.find_children("*", "MeshInstance3D", true, false):
+		var nm: String = String(c.name)
+		if guard and GUARD_KEEP.has(nm):
+			continue
+		for a: String in ARMS:
+			if nm.contains(a):
+				(c as Node3D).visible = false
+				break
 
 func _uids_of(ids: Array[String]) -> Array[int]:
 	return city.call(&"uids_of", ids) as Array[int]

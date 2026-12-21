@@ -264,7 +264,19 @@ func check_at(c: Vector2, rot: float) -> String:
 	var cost: Dictionary = _def.get("cost", {}) as Dictionary
 	if not bool(city.call(&"can_afford", cost)):
 		return "Not enough " + String(city.call(&"missing_resource", cost))
-	return ""
+	return String(city.call(&"sim_check", def_id, Vector3(c.x, terrain.height_at(c.x, c.y), c.y), rot))
+
+## check_at() for an arbitrary def (used to lay out the sandbox town).
+func check_def(id: String, c: Vector2, rot: float) -> String:
+	var saved: Array = [def_id, _def, _fp]
+	def_id = id
+	_def = city.call(&"get_def", id) as Dictionary
+	_fp = CityBuildings.footprint_of(_def)
+	var r: String = check_at(c, rot)
+	def_id = saved[0]
+	_def = saved[1]
+	_fp = saved[2]
+	return r
 
 func _validate() -> void:
 	reason = check_at(Vector2(place_pos.x, place_pos.z), place_rot)

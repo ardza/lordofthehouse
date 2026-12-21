@@ -16,34 +16,39 @@ func _run() -> void:
 	if shot == "evening":
 		city.set(&"day_phase", 0.8)
 	city.set(&"day_cycle", false)
+	var tb: int = Time.get_ticks_msec()
 	root.add_child(city)
+	print("ready ms ", Time.get_ticks_msec() - tb)
 	current_scene = city
 	await process_frame
-	var cam: CityCamera = city.get(&"cam") as CityCamera
+	var cam: Node3D = city.get(&"cam") as Node3D
 	match shot:
 		"overview":
-			cam.frame(Vector3(0, 0, 2), 62.0, deg_to_rad(22.0), deg_to_rad(38.0))
+			cam.call(&"frame", Vector3(0, 0, 2), 62.0, deg_to_rad(22.0), deg_to_rad(38.0))
 		"close":
-			cam.frame(Vector3(-6, 0, 12), 22.0, deg_to_rad(35.0), deg_to_rad(33.0))
+			cam.call(&"frame", Vector3(-6, 0, 12), 22.0, deg_to_rad(35.0), deg_to_rad(33.0))
 		"evening":
-			cam.frame(Vector3(6, 0, 12), 34.0, deg_to_rad(-25.0), deg_to_rad(34.0))
+			cam.call(&"frame", Vector3(6, 0, 12), 34.0, deg_to_rad(-25.0), deg_to_rad(34.0))
 		"build":
-			cam.frame(Vector3(8, 0, 25), 34.0, deg_to_rad(10.0), deg_to_rad(45.0))
+			cam.call(&"frame", Vector3(8, 0, 25), 34.0, deg_to_rad(10.0), deg_to_rad(45.0))
 			city.call(&"enter_build_mode", "tavern")
 		"buildbad":
-			cam.frame(Vector3(12, 0, 15), 34.0, deg_to_rad(10.0), deg_to_rad(45.0))
+			cam.call(&"frame", Vector3(12, 0, 15), 34.0, deg_to_rad(10.0), deg_to_rad(45.0))
 			city.call(&"enter_build_mode", "house")
 		"info":
-			cam.frame(Vector3(12, 0, 17), 30.0, deg_to_rad(-15.0), deg_to_rad(40.0))
+			cam.call(&"frame", Vector3(12, 0, 17), 30.0, deg_to_rad(-15.0), deg_to_rad(40.0))
 			await process_frame
 			city.call(&"_select", 7)
 		"far":
-			cam.frame(Vector3(0, 0, 0), 90.0, deg_to_rad(0.0), deg_to_rad(30.0))
+			cam.call(&"frame", Vector3(0, 0, 0), 90.0, deg_to_rad(0.0), deg_to_rad(30.0))
 		"river":
-			cam.frame(Vector3(0, 0, -50), 60.0, deg_to_rad(160.0), deg_to_rad(32.0))
-	var frames: int = int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 90
+			cam.call(&"frame", Vector3(0, 0, -50), 60.0, deg_to_rad(160.0), deg_to_rad(32.0))
+	var frames: int = int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 24
+	var t0: int = Time.get_ticks_msec()
 	for i: int in frames:
 		await process_frame
+		if i % 5 == 0:
+			print("frame ", i, " t=", Time.get_ticks_msec() - t0)
 	var img: Image = root.get_texture().get_image()
 	var out: String = OS.get_environment("OUT")
 	if out == "":

@@ -3,9 +3,9 @@ render_mode cull_disabled, specular_disabled;
 // Grass tufts: colour from a world-space noise to match the ground, darker
 // at the root, gentle wind sway at the tips.
 
-uniform vec3 root_col = vec3(0.10, 0.14, 0.05);
-uniform vec3 tip_lush = vec3(0.30, 0.37, 0.15);
-uniform vec3 tip_dry = vec3(0.46, 0.43, 0.22);
+uniform vec3 root_col = vec3(0.15, 0.20, 0.08);
+uniform vec3 tip_lush = vec3(0.26, 0.33, 0.13);
+uniform vec3 tip_dry = vec3(0.40, 0.38, 0.19);
 
 varying vec3 wpos;
 

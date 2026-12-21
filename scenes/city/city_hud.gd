@@ -103,9 +103,10 @@ func _prompt(kind: StringName, text: String, px: float = 40.0) -> HBoxContainer:
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var g: CityGlyph = CityGlyph.new(kind, px)
 	h.add_child(g)
-	var l: Label = _label(text, 28)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	h.add_child(l)
+	if text != "":
+		var l: Label = _label(text, 28)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		h.add_child(l)
 	return h
 
 # ------------------------------------------------------------------ resources
@@ -166,7 +167,7 @@ static func _fmt(v: float) -> String:
 
 func _build_title() -> void:
 	_title = _label("THE ROYAL CAPITAL", 34, GOLD, _heading_font)
-	_title.position = Vector2(34, 22)
+	_title.position = Vector2(34, 92)
 	_title.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.85))
 	_title.add_theme_constant_override(&"outline_size", 6)
 	_root.add_child(_title)
@@ -273,7 +274,7 @@ func _build_build_bar() -> void:
 
 func _make_card(id: String, def: Dictionary) -> Dictionary:
 	var pc: PanelContainer = PanelContainer.new()
-	pc.custom_minimum_size = Vector2(196, 0)
+	pc.custom_minimum_size = Vector2(212, 0)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override(&"separation", 2)
@@ -287,17 +288,18 @@ func _make_card(id: String, def: Dictionary) -> Dictionary:
 	var name_l: Label = _label(String(def.get("name", id)), 28, INK, _bold_font)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_l.custom_minimum_size = Vector2(170, 0)
+	name_l.custom_minimum_size = Vector2(188, 0)
 	v.add_child(name_l)
 	var cost_l: RichTextLabel = RichTextLabel.new()
 	cost_l.bbcode_enabled = true
 	cost_l.fit_content = true
 	cost_l.scroll_active = false
-	cost_l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	cost_l.custom_minimum_size = Vector2(170, 0)
+	cost_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cost_l.custom_minimum_size = Vector2(188, 0)
 	cost_l.add_theme_font_size_override(&"normal_font_size", 22)
 	cost_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(cost_l)
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_cards_box.add_child(pc)
 	return {"panel": pc, "thumb": tr, "cost": cost_l, "name": name_l}
 

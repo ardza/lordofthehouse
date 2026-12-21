@@ -40,35 +40,58 @@ static func make(def: Dictionary, color: String, uid: int) -> Node3D:
 	model_root.name = "Model"
 	root.add_child(model_root)
 	var sc: float = float(def.get("model_scale", 3.0))
-	var model: Node3D = CityLook.instance(model_path_for(def, color, uid))
+	var model: Node3D = _substitute(model_path_for(def, color, uid), footprint_of(def), sc, uid)
+	if model != null:
+		sc = 1.0
+	else:
+		model = CityLook.instance(model_path_for(def, color, uid))
 	if model == null:
 		model = _placeholder(footprint_of(def))
 		sc = 1.0
 	model.scale = Vector3.ONE * sc
+	var mpath: String = model_path_for(def, color, uid)
+	if not model.has_meta(&"composed"):
+		model.position.y = -CityLook.plinth_height(mpath) * sc - 0.02
 	model_root.add_child(model)
 	var fp: Vector2 = footprint_of(def)
 	var decor: Array = def.get("decor", []) as Array
 	var corners: Array[Vector3] = [Vector3(0.5, 0, 0.5), Vector3(-0.5, 0, 0.5), Vector3(0.5, 0, -0.5), Vector3(-0.5, 0, -0.5)]
+	var slot: int = 0
 	for i: int in decor.size():
-		var d: Node3D = CityLook.instance(resolve_path(String(decor[i]), color))
+		var dpath: String = resolve_path(String(decor[i]), color)
+		if is_field_decor(dpath):
+			# KayKit grain/dirt plots are hexagon tiles: replace them with a
+			# rectangular crop field and move the main model to a back corner.
+			var ma: AABB = CityLook.local_aabb(model)
+			var mhalf: Vector2 = Vector2(ma.size.x, ma.size.z) * sc * 0.5
+			model.position.x = maxf(fp.x * 0.5 - mhalf.x - 0.3, 0.0)
+			model.position.z = minf(-fp.y * 0.5 + mhalf.y + 0.3, 0.0)
+			var field: MultiMeshInstance3D = make_field(fp, Rect2(Vector2(model.position.x - mhalf.x - 0.4, model.position.z - mhalf.y - 0.4), mhalf * 2.0 + Vector2(0.8, 0.8)), uid)
+			model_root.add_child(field)
+			root.set_meta(&"field", true)
+			continue
+		var d: Node3D = CityLook.instance(dpath)
 		if d == null:
 			continue
-		var c: Vector3 = corners[i % corners.size()]
-		d.position = Vector3(c.x * (fp.x + 0.9), 0.0, c.z * (fp.y + 0.9))
-		d.rotation.y = float(uid % 5) * 0.7 + float(i)
 		d.scale = Vector3.ONE * sc
+		d.position.y = -CityLook.plinth_height(dpath) * sc
+		var c: Vector3 = corners[slot % corners.size()]
+		slot += 1
+		d.position.x = c.x * maxf(fp.x - 1.0, 0.5)
+		d.position.z = c.z * maxf(fp.y - 1.0, 0.5)
+		d.rotation.y = float(uid % 5) * 0.7 + float(i)
 		for gi: Node in d.find_children("*", "GeometryInstance3D", true, false):
 			var g: GeometryInstance3D = gi as GeometryInstance3D
 			g.visibility_range_end = 90.0
 		model_root.add_child(d)
 	var aabb: AABB = CityLook.local_aabb(model)
-	var top: float = (aabb.position.y + aabb.size.y) * model.scale.y
+	var top: float = (aabb.position.y + aabb.size.y) * model.scale.y + model.position.y
 	root.set_meta(&"height", top)
 	if SMOKE_IDS.has(String(def.get("id", ""))):
 		var smoke: GPUParticles3D = make_smoke()
 		var cx: float = (aabb.position.x + aabb.size.x * 0.72) * model.scale.x
 		var cz: float = (aabb.position.z + aabb.size.z * 0.35) * model.scale.z
-		smoke.position = Vector3(cx, top * 0.92, cz)
+		smoke.position = Vector3(cx, top * 0.92, cz) + model.position
 		root.add_child(smoke)
 	return root
 
@@ -81,6 +104,101 @@ static func _placeholder(fp: Vector2) -> Node3D:
 	var holder: Node3D = Node3D.new()
 	holder.add_child(mi)
 	return holder
+
+## Models whose silhouette is a hexagon tile (KayKit mine = hex rock mound)
+## are rebuilt from loose rocks and props. Returns null when no substitute.
+static func _substitute(path: String, fp: Vector2, sc: float, uid: int) -> Node3D:
+	var f: String = path.get_file()
+	if not f.begins_with("building_mine"):
+		return null
+	const NAT: String = "res://assets/kaykit/medieval/decoration/nature/"
+	const PROPS: String = "res://assets/kaykit/medieval/decoration/props/"
+	var root: Node3D = Node3D.new()
+	root.set_meta(&"composed", true)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = uid * 13 + 5
+	var rocks: Array[String] = ["rock_single_B", "rock_single_C", "rock_single_D", "rock_single_E"]
+	var spots: Array[Vector3] = [Vector3(-0.22, 0, -0.28), Vector3(0.2, 0, -0.3), Vector3(-0.32, 0, 0.0), Vector3(0.0, 0, -0.08), Vector3(0.3, 0, -0.05), Vector3(-0.05, 0, -0.34), Vector3(0.36, 0, -0.32)]
+	for i: int in spots.size():
+		var r: Node3D = CityLook.instance(NAT + rocks[i % rocks.size()] + ".gltf", Color(0.6, 0.58, 0.54))
+		if r == null:
+			continue
+		var k: float = sc * rng.randf_range(2.4, 3.6) * (1.2 if i < 2 else 0.85)
+		r.scale = Vector3(k, k * rng.randf_range(0.9, 1.7), k * rng.randf_range(0.8, 1.2))
+		r.rotation.y = rng.randf() * TAU
+		r.position = Vector3(spots[i].x * fp.x, -0.1, spots[i].z * fp.y)
+		root.add_child(r)
+	var props: Array[Array] = [["resource_stone", Vector3(0.18, 0, 0.28)], ["resource_stone", Vector3(-0.12, 0, 0.32)], ["wheelbarrow", Vector3(0.35, 0, 0.3)], ["pallet", Vector3(-0.35, 0, 0.32)], ["crate_A_big", Vector3(0.38, 0, 0.12)]]
+	for pr: Array in props:
+		var n: Node3D = CityLook.instance(PROPS + String(pr[0]) + ".gltf")
+		if n == null:
+			continue
+		var pos: Vector3 = pr[1]
+		n.scale = Vector3.ONE * sc
+		n.rotation.y = rng.randf() * TAU
+		n.position = Vector3(pos.x * fp.x, 0.0, pos.z * fp.y)
+		root.add_child(n)
+	return root
+
+static func is_field_decor(path: String) -> bool:
+	var f: String = path.get_file()
+	return f.begins_with("building_grain") or f.begins_with("building_dirt") or f.contains("hex")
+
+# ------------------------------------------------------------------ crop fields
+static var _wheat_mesh: ArrayMesh
+static var _wheat_mat: ShaderMaterial
+
+## Rows of wheat filling the footprint (minus the `skip` rect, local xz).
+static func make_field(fp: Vector2, skip: Rect2, seed_value: int) -> MultiMeshInstance3D:
+	if _wheat_mesh == null:
+		var st: SurfaceTool = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rng0: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng0.seed = 11
+		for b: int in 7:
+			var a: float = rng0.randf() * TAU
+			var off: Vector3 = Vector3(rng0.randf_range(-0.12, 0.12), 0.0, rng0.randf_range(-0.12, 0.12))
+			var h: float = rng0.randf_range(0.75, 1.0)
+			var side: Vector3 = Vector3(cos(a), 0.0, sin(a)) * 0.05
+			var tip: Vector3 = off + Vector3(rng0.randf_range(-0.06, 0.06), h, rng0.randf_range(-0.06, 0.06))
+			for vv: Array in [[off - side, Vector2(0, 1)], [off + side, Vector2(1, 1)], [tip, Vector2(0.5, 0)]]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(vv[1] as Vector2)
+				st.add_vertex(vv[0] as Vector3)
+		_wheat_mesh = st.commit()
+		_wheat_mat = ShaderMaterial.new()
+		_wheat_mat.shader = load("res://scenes/city/grass.gdshader") as Shader
+		_wheat_mat.set_shader_parameter(&"root_col", Color(0.30, 0.27, 0.12))
+		_wheat_mat.set_shader_parameter(&"tip_lush", Color(0.62, 0.52, 0.26))
+		_wheat_mat.set_shader_parameter(&"tip_dry", Color(0.70, 0.60, 0.33))
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_value * 31 + 7
+	var xforms: Array[Transform3D] = []
+	var half: Vector2 = fp * 0.5 - Vector2(0.4, 0.4)
+	var z: float = -half.y
+	while z <= half.y:
+		var x: float = -half.x
+		while x <= half.x:
+			var p: Vector2 = Vector2(x + rng.randf_range(-0.08, 0.08), z + rng.randf_range(-0.06, 0.06))
+			x += 0.32
+			if skip.has_point(p):
+				continue
+			var sc: float = rng.randf_range(0.8, 1.15)
+			xforms.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(p.x, -0.05, p.y)))
+		z += 0.62
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _wheat_mesh
+	mm.instance_count = xforms.size()
+	for i: int in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	mmi.name = "Field"
+	mmi.multimesh = mm
+	mmi.material_override = _wheat_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = 160.0
+	return mmi
 
 # ------------------------------------------------------------------ ghosts
 static func ghost_material(ok: bool) -> ShaderMaterial:
@@ -98,9 +216,13 @@ static func make_ghost(def: Dictionary, color: String) -> Node3D:
 	var root: Node3D = Node3D.new()
 	root.name = "Ghost"
 	var sc: float = float(def.get("model_scale", 3.0))
-	var ps: PackedScene = CityLook.scene(model_path_for(def, color, 0))
-	var model: Node3D = ps.instantiate() as Node3D if ps != null else _placeholder(footprint_of(def))
-	model.scale = Vector3.ONE * (sc if ps != null else 1.0)
+	var model: Node3D = _substitute(model_path_for(def, color, 0), footprint_of(def), sc, 0)
+	if model == null:
+		var ps: PackedScene = CityLook.scene(model_path_for(def, color, 0))
+		model = ps.instantiate() as Node3D if ps != null else _placeholder(footprint_of(def))
+		model.scale = Vector3.ONE * (sc if ps != null else 1.0)
+		if ps != null:
+			model.position.y = -CityLook.plinth_height(model_path_for(def, color, 0)) * sc
 	root.add_child(model)
 	set_ghost_state(root, true)
 	return root

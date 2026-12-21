@@ -109,23 +109,3 @@ static func defs() -> Array[Dictionary]:
 		},
 	]
 	return out
-
-## Opening layout for the local sandbox (no campaign): keep plus a small town.
-static func sandbox_layout() -> Array[Dictionary]:
-	var out: Array[Dictionary] = [
-		{"def_id": "keep", "pos": Vector3(0, 0, 0), "rot_y": 0.0},
-		{"def_id": "house", "pos": Vector3(-12, 0, 10), "rot_y": PI * 0.5},
-		{"def_id": "house", "pos": Vector3(-12, 0, 15), "rot_y": PI * 0.5},
-		{"def_id": "house", "pos": Vector3(12, 0, 11), "rot_y": -PI * 0.5},
-		{"def_id": "house", "pos": Vector3(-10, 0, -12), "rot_y": 0.0},
-		{"def_id": "house", "pos": Vector3(-15, 0, -8), "rot_y": PI * 0.5},
-		{"def_id": "tavern", "pos": Vector3(12, 0, 17), "rot_y": -PI * 0.5},
-		{"def_id": "market", "pos": Vector3(-5, 0, 22), "rot_y": PI},
-		{"def_id": "chapel", "pos": Vector3(13, 0, -10), "rot_y": -PI * 0.5},
-		{"def_id": "smithy", "pos": Vector3(18, 0, 3), "rot_y": -PI * 0.5},
-		{"def_id": "farm", "pos": Vector3(-26, 0, 6), "rot_y": 0.0},
-		{"def_id": "farm", "pos": Vector3(-26, 0, -4), "rot_y": 0.0},
-		{"def_id": "lumber_mill", "pos": Vector3(25, 0, -18), "rot_y": -PI * 0.25},
-		{"def_id": "quarry", "pos": Vector3(-20, 0, -24), "rot_y": PI * 0.25},
-	]
-	return out

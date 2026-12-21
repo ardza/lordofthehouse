@@ -131,9 +131,9 @@ void fragment() {
 		float strata = sin(world_pos.y * 2.3 + n_mid * 5.0) * 0.5 + 0.5;
 		rock = mix(rk1, rk2, strata * 0.6 + n_fine * 0.4);
 		forest = mix(vec3(0.12, 0.13, 0.07), vec3(0.2, 0.16, 0.09), n_mid) * mix(0.85, 1.1, n_grain);
-		float cell = cobble_cells(xz * 1.9);
-		vec3 stone = mix(vec3(0.38, 0.35, 0.31), vec3(0.30, 0.28, 0.25), hash(floor(xz * 1.9)));
-		cobble = mix(stone, vec3(0.16, 0.14, 0.11), smoothstep(0.55, 0.75, cell));
+		float cell = cobble_cells(xz * 2.8);
+		vec3 stone = mix(vec3(0.38, 0.35, 0.31), vec3(0.30, 0.28, 0.25), hash(floor(xz * 2.8)));
+		cobble = mix(stone, vec3(0.16, 0.14, 0.11), smoothstep(0.62, 0.8, cell) * 0.8);
 		// subtle procedural relief
 		float e = 0.15;
 		float h0 = fbm(xz * 0.9);
