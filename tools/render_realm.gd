@@ -2,7 +2,7 @@ extends SceneTree
 ## Dev renderer for the realm map. Run (needs a display, e.g. xvfb-run):
 ##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1920x1080 -s res://tools/render_realm.gd
-## Env: OUT=<png path> (default user://realm.png), SHOT=overview|highlands|capital|column|editor|march
+## Env: OUT=<png path> (default user://realm.png), SHOT=overview|highlands|capital|column|editor|farmland|stages|village|march
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -66,6 +66,36 @@ func _run() -> void:
 			realm.set("zoom", 62.0)
 			realm.set("pitch", 42.0)
 			realm.set("yaw", 15.0)
+		"stages":
+			# one lord's seat at each stage, side by side on open ground
+			var terrain: RealmTerrain = realm.get("terrain")
+			var a: Vector3 = realm.call("_seat_pos", "capital")
+			var b: Vector3 = realm.call("_seat_pos", "horse_plains")
+			var mid: Vector3 = a.lerp(b, 0.5)
+			var side: Vector3 = Vector3.RIGHT
+			var col: Dictionary = realm.call("_colors", "player")
+			var names: Array[String] = ["Staked", "Palisade", "Keep", "Castle"]
+			realm.set("zoom", 30.0)
+			for i: int in 4:
+				var p: Vector3 = mid + side * (float(i) - 1.5) * 7.5
+				p.y = terrain.surface_at(Vector2(p.x, p.z))
+				var c: RealmCastle = RealmCastle.new(terrain)
+				c.position = p
+				c.scale = Vector3.ONE * 2.4
+				terrain.add_child(c)
+				c.setup({"name": names[i], "stage": i, "lord_name": ""}, col, false)
+				c.label.scale = Vector3.ONE * (float(realm.call("label_scale")) / 2.4) * 0.9
+				c.sub.scale = c.label.scale
+			realm.call("select", "")
+			realm.set("focus", mid)
+			realm.set("zoom", 30.0)
+			realm.set("pitch", 40.0)
+			realm.set("yaw", 0.0)
+		"village":
+			realm.call("select", "horse_plains")
+			realm.set("_glide", true)
+			realm.set("zoom", 26.0)
+			realm.set("pitch", 42.0)
 		"march":
 			var aid: String = "home"
 			for a: Dictionary in ((realm.get("fiefs") as Object).call("armies") as Array[Dictionary]):

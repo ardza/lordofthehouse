@@ -50,7 +50,6 @@ var _woods: FastNoiseLite
 var road_mask: Image
 var _road_tex: ImageTexture
 var _cobble_tex: Texture2D = load(TEX_DIR + "cobble_albedo.jpg") as Texture2D if ResourceLoader.exists(TEX_DIR + "cobble_albedo.jpg") else null
-var _seat_nodes: Dictionary = {}
 var _meshes: Dictionary = {}
 var _batches: Dictionary = {}
 var _roads: Dictionary = {}               # key -> {mi, mat, pts, level, target, wear, a, b}
@@ -168,6 +167,7 @@ func build(seat_list: Array[Dictionary], parcel_list: Array[Dictionary]) -> void
 	_flush_trees()
 	for s: Dictionary in seats:
 		build_seat_buildings(s)
+	_flush_seats()
 
 func height_at(xz: Vector2) -> float:
 	var fx: float = (xz.x + HALF) / STEP
@@ -1118,71 +1118,169 @@ func prop_count() -> int:
 	return n
 
 # ======================================================================= seats
+# Seats are small clusters of the shared building prefabs (RealmPrefabs),
+# laid out in prefab metres and scaled down to map units. All seats share one
+# MultiMesh per prefab type.
 
+## Map units per prefab metre (buildings read larger than true scale).
+const CAPITAL_K: float = 0.17
+const VILLAGE_K: float = 0.16
+## Capital curtain wall radius, prefab metres.
+const CAPITAL_WALL_R: float = 31.0
+
+var _seat_batch: RealmPrefabs.Batch = RealmPrefabs.Batch.new()
+var _seat_info: Dictionary = {}       # key -> {"banners": Array[Vector3], "smoke": Array[Vector3]}
+var _seat_holder: Node3D
+
+## Lays out one seat's buildings. They don't depend on the owner, so a seat
+## changing hands keeps its town (only banners recolour).
 func build_seat_buildings(s: Dictionary) -> void:
 	var key: String = s["key"]
-	if _seat_nodes.has(key):
-		(_seat_nodes[key] as Node3D).queue_free()
-		_seat_nodes.erase(key)
-	var holder: Node3D = Node3D.new()
-	holder.name = "Seat_" + key
-	add_child(holder)
-	_seat_nodes[key] = holder
-	var variant: String = String(s.get("variant", "yellow"))
+	if _seat_info.has(key):
+		return
 	var base: Vector3 = seat_world[key]
-	var main: String = _main_building(s)
-	place_prop(holder, "buildings/%s/building_%s_%s" % [variant, main, variant], base, 0.6, 1.9 if main == "castle" else 1.4)
-	var extras: Array[String] = _extra_buildings(s)
-	for i: int in extras.size():
-		var a: float = 0.9 + float(i) * TAU / float(extras.size())
-		var r: float = 2.9 + float(i % 2) * 0.8
-		var p: Vector3 = base + Vector3(cos(a) * r, 0, sin(a) * r)
-		p.y = surface_at(Vector2(p.x, p.z))
-		place_prop(holder, "buildings/%s/building_%s_%s" % [variant, extras[i], variant], p, -a + PI * 0.5, 1.05)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash(key) + SEED
+	var info: Dictionary = {"banners": [] as Array[Vector3], "smoke": [] as Array[Vector3]}
+	if s["kind"] == &"capital":
+		_layout_capital(base, rng, info)
+	else:
+		_layout_village(s, base, rng, info)
+	_seat_info[key] = info
+	if _seat_holder != null:
+		_flush_seats()
+
+func _flush_seats() -> void:
+	if _seat_holder == null:
+		_seat_holder = Node3D.new()
+		_seat_holder.name = "Seats"
+		add_child(_seat_holder)
+	_seat_batch.flush(_seat_holder)
+
+## World points for a seat's house banners.
+func seat_banner_points(key: String) -> Array[Vector3]:
+	var info: Dictionary = _seat_info.get(key, {})
+	var out: Array[Vector3] = []
+	out.assign(info.get("banners", []) as Array)
+	return out
 
 func seat_smoke_points(key: String) -> Array[Vector3]:
-	var base: Vector3 = seat_world[key]
-	return [base + Vector3(-0.4, 2.8, 0.2), base + Vector3(2.6, 1.8, 1.2)]
+	var info: Dictionary = _seat_info.get(key, {})
+	var out: Array[Vector3] = []
+	out.assign(info.get("smoke", []) as Array)
+	return out
 
-func place_prop(holder: Node3D, path: String, pos: Vector3, rot: float, s: float) -> Node3D:
-	var ps: PackedScene = load(KK + path + ".gltf") as PackedScene
-	if ps == null:
-		push_warning("RealmTerrain: missing " + path)
-		return null
-	var inst: Node3D = ps.instantiate() as Node3D
-	inst.transform = Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * s), pos)
-	holder.add_child(inst)
-	apply_prop_material(inst)
-	return inst
+## Places a prefab at a metre offset from a seat centre.
+func _place(id: String, base: Vector3, k: float, off: Vector2, rot: float, sc: Vector3 = Vector3.ONE) -> Vector3:
+	var w: Vector2 = Vector2(base.x, base.z) + off * k
+	var p: Vector3 = Vector3(w.x, surface_at(w) - 0.03, w.y)
+	_seat_batch.add(id, Transform3D(Basis(Vector3.UP, rot) * Basis.from_scale(sc * k), p))
+	return p
 
-func apply_prop_material(n: Node) -> void:
-	if n is MeshInstance3D:
-		(n as MeshInstance3D).material_override = prop_material
-	for ch: Node in n.get_children():
-		apply_prop_material(ch)
+## Rotation that turns a prefab's front (+Z) towards a point.
+static func _face(from: Vector2, to: Vector2) -> float:
+	var d: Vector2 = to - from
+	return atan2(d.x, d.y)
 
-func _main_building(s: Dictionary) -> String:
-	if s["kind"] == &"capital":
-		return "castle"
+## Greedy house packing: candidates in an annulus, rejected where they would
+## overlap anything already placed (circles, metres).
+func _pack_houses(base: Vector3, k: float, rng: RandomNumberGenerator, taken: Array[Vector3], r0: float, r1: float, want: int, tries: int, info: Dictionary) -> int:
+	var placed: int = 0
+	var kinds: Array[String] = ["house_a", "house_b", "house_c"]
+	for t: int in tries:
+		if placed >= want:
+			break
+		var a: float = rng.randf() * TAU
+		var r: float = rng.randf_range(r0, r1)
+		var c: Vector2 = Vector2(cos(a), sin(a)) * r
+		var id: String = kinds[rng.randi() % kinds.size()]
+		var fp: Vector2 = RealmPrefabs.footprint(id)
+		var rad: float = maxf(fp.x, fp.y) * 0.5
+		var ok: bool = true
+		for q: Vector3 in taken:
+			if c.distance_to(Vector2(q.x, q.y)) < rad + q.z:
+				ok = false
+				break
+		if not ok:
+			continue
+		taken.append(Vector3(c.x, c.y, rad))
+		var p: Vector3 = _place(id, base, k, c, _face(c, Vector2.ZERO) + rng.randf_range(-0.25, 0.25))
+		if placed < 3:
+			(info["smoke"] as Array[Vector3]).append(p + Vector3(0, RealmPrefabs.height(id) * k * 0.85, 0))
+		placed += 1
+	return placed
+
+## Keep, packed houses and a chapel spire inside a towered curtain wall with
+## a gatehouse facing the camera (+Z), and a few houses outside the gate.
+func _layout_capital(base: Vector3, rng: RandomNumberGenerator, info: Dictionary) -> void:
+	var k: float = CAPITAL_K
+	var taken: Array[Vector3] = []          # x, z, radius (metres)
+	_place("keep", base, k, Vector2(0, -6), 0.0, Vector3.ONE * 1.3)
+	taken.append(Vector3(0, -6, 14.5))
+	var chapel_at: Vector2 = Vector2(16, 4)
+	_place("chapel", base, k, chapel_at, -0.35)
+	taken.append(Vector3(chapel_at.x, chapel_at.y, 8.5))
+	_place("well", base, k, Vector2(-3, 12), 0.6)
+	taken.append(Vector3(-3, 12, 3.0))
+	# keep the gate lane and the wall walk clear
+	for z: float in [16.0, 22.0, 28.0]:
+		taken.append(Vector3(0, z, 4.5))
+	var inner: int = _pack_houses(base, k, rng, taken, 12.0, CAPITAL_WALL_R - 6.0, 22, 500, info)
+	# curtain wall
+	var n: int = int(round(TAU * CAPITAL_WALL_R / 8.0))
+	var chord: float = 2.0 * CAPITAL_WALL_R * sin(PI / float(n))
+	var gate_i: int = int(round(float(n) * 0.25))    # angle PI/2 = +Z
+	for i: int in n:
+		var a: float = float(i) * TAU / float(n)          # segment i is centred here
+		var mid: Vector2 = Vector2(cos(a), sin(a)) * CAPITAL_WALL_R * cos(PI / float(n))
+		var rot: float = -a - PI * 0.5
+		if i == gate_i:
+			_place("gate", base, k, mid, rot, Vector3(chord / 10.0 * 1.1, 1.0, 1.0))
+		else:
+			_place("wall_segment", base, k, mid, rot, Vector3(chord / 8.0 * 1.04, 1.0, 1.4))
+	for i: int in n:
+		var near_gate: bool = i == gate_i or i == gate_i + 1
+		if i % 4 != 2 and not near_gate:
+			continue
+		var a: float = (float(i) - 0.5) * TAU / float(n)  # vertex between segments i-1 and i
+		var v: Vector2 = Vector2(cos(a), sin(a)) * CAPITAL_WALL_R
+		_place("tower", base, k, v, -a, Vector3(1.25, 0.62, 1.25))
+	# suburbs outside the wall and a windmill on the rise
+	var outside: Array[Vector3] = taken.duplicate()
+	outside.append(Vector3(0, 0, CAPITAL_WALL_R + 3.0))
+	for z: float in [CAPITAL_WALL_R + 6.0, CAPITAL_WALL_R + 12.0]:
+		outside.append(Vector3(0, z, 4.0))
+	_pack_houses(base, k, rng, outside, CAPITAL_WALL_R + 4.5, CAPITAL_WALL_R + 9.0, 6, 300, info)
+	_place("windmill", base, k, Vector2(-CAPITAL_WALL_R - 8.0, -12.0), 0.9)
+	# banners fly either side of the keep
+	(info["banners"] as Array[Vector3]).append(base + Vector3(12.5, 0, -1.0) * k)
+	(info["banners"] as Array[Vector3]).append(base + Vector3(-12.5, 0, -1.0) * k)
+	(info["smoke"] as Array[Vector3]).append(base + Vector3(0, 28.0, -6.0) * k)
+	if inner < 3:
+		push_warning("RealmTerrain: capital fitted only %d houses" % inner)
+
+## 4-8 houses round a well, with the province's trade building at the edge.
+func _layout_village(s: Dictionary, base: Vector3, rng: RandomNumberGenerator, info: Dictionary) -> void:
+	var k: float = VILLAGE_K
+	var taken: Array[Vector3] = []
+	_place("well", base, k, Vector2.ZERO, rng.randf() * TAU, Vector3.ONE * 1.5)
+	taken.append(Vector3(0, 0, 5.0))
+	var trade: String = "windmill"
 	match StringName(s["terrain"]):
 		&"mountain":
-			return "mine"
+			trade = "mine"
 		&"forest":
-			return "lumbermill"
+			trade = "sawmill"
 		&"coast":
-			return "market"
-		_:
-			return "windmill"
-
-func _extra_buildings(s: Dictionary) -> Array[String]:
-	if s["kind"] == &"capital":
-		return ["home_A", "church", "tavern", "home_B", "barracks", "home_A", "windmill"]
-	match StringName(s["terrain"]):
-		&"mountain":
-			return ["blacksmith", "home_A", "home_B"]
-		&"forest":
-			return ["home_B", "archeryrange", "home_A"]
-		&"coast":
-			return ["tavern", "home_A", "home_B", "watermill"]
-		_:
-			return ["home_A", "windmill", "home_B", "barracks"]
+			trade = "market"
+	var ta: float = rng.randf_range(PI * 1.1, PI * 1.9)    # behind the well, away from camera
+	var tp: Vector2 = Vector2(cos(ta), sin(ta)) * 22.0
+	_place(trade, base, k, tp, _face(tp, Vector2.ZERO))
+	var tfp: Vector2 = RealmPrefabs.footprint(trade)
+	taken.append(Vector3(tp.x, tp.y, maxf(tfp.x, tfp.y) * 0.5))
+	# the house banner stands clear of the houses
+	var bp: Vector2 = Vector2(2.4, 1.4) / k
+	taken.append(Vector3(bp.x, bp.y, 4.0))
+	(info["banners"] as Array[Vector3]).append(base + Vector3(2.4, 0, 1.4))
+	var want: int = 4 + absi(hash(String(s["key"]) + "houses")) % 5
+	_pack_houses(base, k, rng, taken, 9.0, 27.0, want, 300, info)
