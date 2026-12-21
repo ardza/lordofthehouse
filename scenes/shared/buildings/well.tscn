@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Well.glb" id="1_2vkh5"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Barrel.glb" id="2_2n0k1"]
+
+[node name="Well" type="Node3D" unique_id=1578959410]
+metadata/footprint = Vector2(3, 3)
+metadata/height = 3.2
+
+[node name="Well_1" type="Node3D" parent="." unique_id=298160283 instance=ExtResource("1_2vkh5")]
+transform = Transform3D(2.5, 0, 0, 0, 2.5, 0, 0, 0, 2.5, 0, 0.625, 0)
+
+[node name="Barrel_1" type="Node3D" parent="." unique_id=878613625 instance=ExtResource("2_2n0k1")]
+transform = Transform3D(4.5, 0, 0, 0, 4.5, 0, 0, 0, 4.5, 1.4, 0, 0.6)

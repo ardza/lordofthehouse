@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://assets/buildings/materials/TP_Rock.tres" id="1_xkr3k"]
+[ext_resource type="ArrayMesh" path="res://assets/buildings/generated/rock_mound.res" id="2_wp8jd"]
+[ext_resource type="PackedScene" path="res://assets/buildings/megakit/Wall_Arch.gltf" id="3_84o8m"]
+[ext_resource type="PackedScene" path="res://assets/buildings/megakit/Wall_UnevenBrick_Straight.gltf" id="4_cb5y5"]
+[ext_resource type="PackedScene" path="res://assets/buildings/megakit/Roof_Wooden_2x1.gltf" id="5_ytj2x"]
+[ext_resource type="PackedScene" path="res://assets/buildings/megakit/Prop_Wagon.gltf" id="6_4iilh"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Crate.glb" id="7_u4dd6"]
+[ext_resource type="PackedScene" path="res://assets/buildings/village/Barrel.glb" id="8_75ffw"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yxla3"]
+albedo_color = Color(0.02, 0.018, 0.016, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_r8ifd"]
+size = Vector2(2, 3)
+center_offset = Vector3(0, 1.5, 0)
+
+[node name="Mine" type="Node3D" unique_id=844030732]
+metadata/footprint = Vector2(14, 13)
+metadata/height = 6.0
+
+[node name="RockMound" type="MeshInstance3D" parent="." unique_id=61706354]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -3.5)
+material_override = ExtResource("1_xkr3k")
+mesh = ExtResource("2_wp8jd")
+
+[node name="Portal" type="Node3D" parent="." unique_id=437998078]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.4387767)
+
+[node name="AditMouth" type="MeshInstance3D" parent="Portal" unique_id=1599853406]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.04)
+material_override = SubResource("StandardMaterial3D_yxla3")
+mesh = SubResource("QuadMesh_r8ifd")
+
+[node name="Wall_Arch_1" type="Node3D" parent="Portal" unique_id=90273709 instance=ExtResource("3_84o8m")]
+
+[node name="Wall_UnevenBrick_Straight_1" type="Node3D" parent="Portal" unique_id=1924192712 instance=ExtResource("4_cb5y5")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -0.25)
+
+[node name="Wall_UnevenBrick_Straight_2" type="Node3D" parent="Portal" unique_id=117846688 instance=ExtResource("4_cb5y5")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -0.25)
+
+[node name="Roof_Wooden_2x1_1" type="Node3D" parent="Portal" unique_id=719801633 instance=ExtResource("5_ytj2x")]
+transform = Transform3D(1.3, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0.1)
+
+[node name="Prop_Wagon_1" type="Node3D" parent="." unique_id=137004021 instance=ExtResource("6_4iilh")]
+transform = Transform3D(0.8660254, 0, -0.5, 0, 1, 0, 0.5, 0, 0.8660254, 3.8, 0, 5.4)
+
+[node name="Crate_1" type="Node3D" parent="." unique_id=343654820 instance=ExtResource("7_u4dd6")]
+transform = Transform3D(4.431635, 0, 0.7814168, 0, 4.5, 0, -0.7814168, 0, 4.431635, -3.2, 0, 3.4)
+
+[node name="Crate_2" type="Node3D" parent="." unique_id=2014610465 instance=ExtResource("7_u4dd6")]
+transform = Transform3D(4.2286167, 0, -1.5390905, 0, 4.5, 0, 1.5390905, 0, 4.2286167, -2.5, 0, 3.9)
+
+[node name="Barrel_1" type="Node3D" parent="." unique_id=878613625 instance=ExtResource("8_75ffw")]
+transform = Transform3D(4.5, 0, 0, 0, 4.5, 0, 0, 0, 4.5, -3.6, 0, 4.3)

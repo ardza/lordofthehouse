@@ -1,0 +1,99 @@
+[remap]
+
+importer="scene"
+importer_version=1
+type="PackedScene"
+uid="uid://miqutqawwiby"
+path="res://.godot/imported/Mill.glb-7b048bbd9b857c53cf0c2772a7bb2b11.scn"
+
+[deps]
+
+source_file="res://assets/buildings/village/Mill.glb"
+dest_files=["res://.godot/imported/Mill.glb-7b048bbd9b857c53cf0c2772a7bb2b11.scn"]
+
+[params]
+
+nodes/root_type=""
+nodes/root_name=""
+nodes/root_script=null
+mesh_library/use_node_names_as_mesh_names=false
+mesh_library/create_categories_from_hierarchy=false
+array_mesh/deduplicate_surfaces=true
+nodes/apply_root_scale=true
+nodes/root_scale=1.0
+nodes/import_as_skeleton_bones=false
+nodes/use_name_suffixes=true
+nodes/use_node_type_suffixes=true
+meshes/ensure_tangents=true
+meshes/generate_lods=true
+meshes/create_shadow_meshes=true
+meshes/light_baking=1
+meshes/lightmap_texel_size=0.2
+meshes/force_disable_compression=false
+skins/use_named_skins=true
+animation/import=true
+animation/fps=30
+animation/trimming=false
+animation/remove_immutable_tracks=true
+animation/import_rest_as_RESET=false
+import_script/path=""
+materials/extract=0
+materials/extract_format=0
+materials/extract_path=""
+_subresources={
+"materials": {
+"Green": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_Cloth.tres",
+"use_external/path": "res://assets/buildings/materials/TP_Cloth.tres"
+},
+"Plaster": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_Plaster.tres",
+"use_external/path": "res://assets/buildings/materials/TP_Plaster.tres"
+},
+"RoofTiles": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_Roof.tres",
+"use_external/path": "res://assets/buildings/materials/TP_Roof.tres"
+},
+"Stone": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_StoneDark.tres",
+"use_external/path": "res://assets/buildings/materials/TP_StoneDark.tres"
+},
+"Stone_Dark": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_StoneDark.tres",
+"use_external/path": "res://assets/buildings/materials/TP_StoneDark.tres"
+},
+"Stone_Light": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_Stone.tres",
+"use_external/path": "res://assets/buildings/materials/TP_Stone.tres"
+},
+"Windows": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/MI_WindowGlass.tres",
+"use_external/path": "res://assets/buildings/materials/MI_WindowGlass.tres"
+},
+"Wood": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_Wood.tres",
+"use_external/path": "res://assets/buildings/materials/TP_Wood.tres"
+},
+"Wood_Light": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_WoodLight.tres",
+"use_external/path": "res://assets/buildings/materials/TP_WoodLight.tres"
+},
+"Wood_Side": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://assets/buildings/materials/TP_WoodLight.tres",
+"use_external/path": "res://assets/buildings/materials/TP_WoodLight.tres"
+}
+}
+}
+gltf/naming_version=2
+gltf/embedded_image_handling=1
+gltf/texture_map_mode=1
