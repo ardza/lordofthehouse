@@ -16,7 +16,18 @@ func _report(tag: String, sk: Skeleton3D) -> void:
 		var knee: float = rad_to_deg((k - h).angle_to(f - k))
 		var ft: Vector3 = t - f
 		var pitch: float = rad_to_deg(atan2(ft.y, Vector2(ft.x, ft.z).length()))
-		out += "  %s knee=%.0f footpitch=%.0f ankleY=%.3f toeY=%.3f" % [side[0], knee, pitch, f.y, t.y]
+		out += "  %s knee=%.0f footpitch=%.0f ankleY=%.3f" % [side[0], knee, pitch, f.y]
+	var la: Vector3 = _gp(sk, "LeftFoot")
+	var ra: Vector3 = _gp(sk, "RightFoot")
+	var hips: Vector3 = _gp(sk, "Hips")
+	var head: Vector3 = _gp(sk, "Head")
+	var torso: Vector3 = head - hips
+	var tilt: float = rad_to_deg(torso.angle_to(Vector3.UP))
+	var lk: Vector3 = _gp(sk, "LeftLowerLeg")
+	var lt: Vector3 = _gp(sk, "LeftToes")
+	# Forward is world -Z for an unrotated CharacterVisual.
+	out += "  stagger=%.2fm width=%.2fm torso=%.0fdeg hipY=%.2f kneeOverToe=%+.2fm" % [
+		ra.z - la.z, absf(la.x - ra.x), tilt, hips.y, lt.z - lk.z]
 	print(out)
 var _tag: String = ""
 var _sk: Skeleton3D
@@ -57,6 +68,9 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		await process_frame
+		if OS.get_environment("DBG") != "":
+			print("   act=%.2f kind=%s metre=%.2f pos=%.2f/%.2f imp=%.2f" % [cv._rig.action, cv._rig.stance_kind, cv._rig.metre,
+				cv._player.current_animation_position, cv._player.current_animation_length, cv.get_attack_impact_time(StringName(a))])
 		for side: String in ["Left", "Right"]:
 			var fb: int = sk.find_bone(side + "Foot")
 			var bg: Basis = sk.get_bone_global_pose(fb).basis.orthonormalized()
