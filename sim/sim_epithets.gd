@@ -7,6 +7,9 @@ extends RefCounted
 ## random weights. A truly defining deed (data "deed") names the ruler at once.
 ## NPCs earn simpler names (data "npc"), also permanent.
 
+## Names the realm says behind its hand.
+const SHAME: Array[String] = ["cruel", "fickle", "absent", "craven", "unlucky", "ungrateful", "betrayer", "hated",
+	"starver", "unready", "kinslayer", "usurper", "butcher", "headsman", "taxman", "penny_pincher", "jester"]
 const EARLIEST_MONTH: int = 12
 const LIKELY_MONTH: int = 18
 const LATEST_MONTH: int = 30
@@ -142,6 +145,7 @@ static func _name(c: SimCampaign, id: String, deed: bool) -> void:
 	var d: Dictionary = c.defs.ref("epithets", id)
 	st["named"] = id
 	st["earned_day"] = c.day()
+	st["by_deed"] = deed
 	st["reason"] = _reason(c, d, deed)
 	st["inherited"] = ""
 	st["inherited_from"] = ""
@@ -188,7 +192,8 @@ static func current(c: SimCampaign) -> Dictionary:
 	var st: Dictionary = _st(c)
 	return {"id": String(d["id"]), "name": String(d["name"]), "flavor": String(d.get("flavor", "")),
 		"effect_text": String(d.get("effect_text", "")), "earned_day": int(st.get("earned_day", 0)),
-		"reason": String(st.get("reason", ""))}
+		"reason": String(st.get("reason", "")), "forced": bool(st.get("by_deed", false)),
+		"tone": "shame" if SHAME.has(String(d["id"])) else "glory"}
 
 ## What the realm is starting to call you (2-3 whispers). Empty once named.
 static func whispers(c: SimCampaign) -> Array[Dictionary]:
@@ -201,7 +206,7 @@ static func whispers(c: SimCampaign) -> Array[Dictionary]:
 		var d: Dictionary = c.defs.ref("epithets", String(r["id"]))
 		if float(r["score"]) < 0.3 or String(d.get("hint", "")) == "":
 			continue
-		out.append({"id": String(d["id"]), "name": String(d["name"]), "hint": String(d["hint"]),
+		out.append({"id": String(d["id"]), "name": String(d["name"]), "hint": String(d["hint"]), "text": String(d["hint"]),
 			"progress": snappedf(clampf(float(r["score"]), 0.0, 1.0), 0.01)})
 	return out
 

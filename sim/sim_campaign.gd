@@ -133,6 +133,26 @@ func soldiers() -> int:
 		total += int(a[t])
 	return total
 
+## Player troops marching on the map (not at home), by troop id.
+func field_troops() -> Dictionary:
+	var out: Dictionary = {}
+	for a: Variant in (s.get("armies", {}) as Dictionary).get("list", []):
+		var ad: Dictionary = a
+		if String(ad["owner"]) != "player":
+			continue
+		var tr: Dictionary = ad["troops"]
+		for t: String in tr:
+			out[t] = int(out.get(t, 0)) + int(tr[t])
+	return out
+
+## Every soldier the crown pays: at home plus in the field.
+func all_soldiers() -> int:
+	var total: int = soldiers()
+	var ft: Dictionary = field_troops()
+	for t: String in ft:
+		total += int(ft[t])
+	return total
+
 ## Able men who could be raised without emptying the town entirely.
 func manpower() -> int:
 	return int(floor(civilians() * 0.3))

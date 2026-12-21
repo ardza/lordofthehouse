@@ -272,13 +272,14 @@ func get_pending_petition() -> Dictionary:
 			continue
 		var h: Dictionary = SimDocket.hearing(c, String(it["id"]))
 		return {"id": String(h["id"]), "petition_id": String(h["petition_id"]), "title": String(h["title"]),
-			"petitioner": String((h["petitioner"] as Dictionary)["name"]),
-			"portrait": String((h["petitioner"] as Dictionary)["portrait"]), "lines": h["lines"], "choices": h["verdicts"]}
+			"petitioner": String(h["petitioner"]),
+			"portrait": String(h["portrait"]), "lines": h["lines"], "choices": h["verdicts"]}
 	return {}
 
 ## Returns {"message": String (<=3 lines), "effects_text": String}
 func resolve_petition(petition_id: String, choice_index: int) -> Dictionary:
-	return resolve_hearing(petition_id, choice_index)
+	var r: Dictionary = resolve_hearing(petition_id, choice_index)
+	return {"message": String(r.get("full_message", r.get("message", ""))), "effects_text": String(r.get("effects_text", ""))}
 
 # ---------------------------------------------------------------- docket & hall
 ## Sealed letters awaiting judgement (max 5):
@@ -302,21 +303,49 @@ func docket_action(item_id: String, action: StringName, char_id: String = "") ->
 func get_hearing(item_id: String) -> Dictionary:
 	return SimDocket.hearing(_campaign(), item_id) if _campaign().active() else {}
 
-## choice: verdict index (int) or gambit id (String/StringName).
-## -> {message (<=3 lines), effects_text, verdict?, duel?: {crown_champion, petitioner_champion, winner}}
-func resolve_hearing(item_id: String, choice: Variant) -> Dictionary:
+## choice: verdict index (int) or gambit id (String/StringName). The UI form
+## resolve_hearing(id, -1, "trial_by_combat") also works (gambit wins when given).
+## -> {ok, message (first line), lines (rest, <=2), effects_text, reactions:[{faction, delta, text}],
+##     crowd: "cheer"|"murmur"|"jeer", chronicle_text, epithet (name if just earned), verdict?,
+##     duel?: {a:{name, model} (petitioner's man), b:{name, model} (crown's), winner "a"|"b", crown_won}}
+func resolve_hearing(item_id: String, choice: Variant, gambit: String = "") -> Dictionary:
 	var c: SimCampaign = _campaign()
 	if not c.active():
-		return {"message": "", "effects_text": ""}
+		return {"ok": false, "message": "", "effects_text": ""}
+	var ch: Variant = choice
+	if gambit != "":
+		ch = gambit
+	elif choice is StringName:
+		ch = String(choice)
 	var iid: String = SimDocket.resolve_id(c, item_id)
-	if iid != "" and str(choice) != "defer":
+	if iid != "" and str(ch) != "defer":
 		var d: Dictionary = SimDocket.pdef(c, SimDocket.item(c, iid))
 		if bool(d.get("major", false)):
 			SaveSystem.autosave("Before: %s" % c.fmt(String(d.get("title", "a judgement"))))
-	var ch: Variant = choice
-	if choice is StringName:
-		ch = String(choice)
+	var before: Dictionary = {}
+	for fid: String in SimCampaign.FACTION_IDS:
+		before[fid] = c.approval(fid)
+	var chron_n: int = (SimDocket.st(c)["chronicle"] as Array).size()
+	var was_named: bool = SimEpithets.is_named(c)
 	var r: Dictionary = SimDocket.resolve(c, item_id, ch)
+	var ok: bool = iid != "" and (SimDocket.item(c, iid).is_empty() or bool(SimDocket.item(c, iid).get("deferred", false)))
+	var reactions: Array[Dictionary] = []
+	var total: float = 0.0
+	for fid: String in SimCampaign.FACTION_IDS:
+		var dv: float = c.approval(fid) - float(before[fid])
+		total += dv
+		if absf(dv) >= 0.5:
+			reactions.append({"faction": fid, "delta": snappedf(dv, 0.1), "text": ""})
+	var lines: PackedStringArray = String(r.get("message", "")).split("\n", false)
+	r["full_message"] = String(r.get("message", ""))
+	r["message"] = lines[0] if not lines.is_empty() else ""
+	r["lines"] = Array(lines.slice(1, 3))
+	r["ok"] = ok
+	r["reactions"] = reactions
+	r["crowd"] = "cheer" if total >= 3.0 else ("jeer" if total <= -3.0 else "murmur")
+	var chron: Array = SimDocket.st(c)["chronicle"]
+	r["chronicle_text"] = String((chron[chron.size() - 1] as Dictionary)["text"]) if chron.size() > chron_n else ""
+	r["epithet"] = String(SimEpithets.current(c).get("name", "")) if not was_named and SimEpithets.is_named(c) else ""
 	_flush()
 	return r
 
@@ -332,7 +361,9 @@ func get_chronicle() -> Array[Dictionary]:
 		return out
 	for e: Variant in SimDocket.st(c)["chronicle"]:
 		var ed: Dictionary = e
-		out.append({"day": int(ed["day"]), "date": _date_of(int(ed["day"])), "text": String(ed["text"])})
+		var dt: String = _date_of(int(ed["day"]))
+		out.append({"id": "ch%d" % out.size(), "day": int(ed["day"]), "date": dt, "date_text": dt,
+			"text": String(ed["text"]), "title": "", "lines": [String(ed["text"])]})
 	return out
 
 func _date_of(day: int) -> String:
@@ -343,7 +374,16 @@ func _date_of(day: int) -> String:
 ## The ruler's one permanent earned name: {} until named, else
 ## {id, name, flavor, effect_text, earned_day, reason}.
 func get_epithet() -> Dictionary:
-	return SimEpithets.current(_campaign()) if _campaign().active() else {}
+	var c: SimCampaign = _campaign()
+	if not c.active():
+		return {}
+	var e: Dictionary = SimEpithets.current(c)
+	if e.is_empty():
+		return e
+	e["date_text"] = _date_of(int(e["earned_day"]))
+	e["effects"] = [String(e["effect_text"])] if String(e["effect_text"]) != "" else []
+	e["styled"] = _display_title(c)
+	return e
 
 ## All names earned by the current ruler (at most one).
 func get_epithets_earned() -> Array[Dictionary]:
@@ -375,7 +415,8 @@ func get_province(province_id: String) -> Dictionary:
 	return SimRealm.view(_campaign(), province_id) if _campaign().active() else {}
 
 ## action: &"trade", &"gift", &"envoy", &"protect", &"absorb", &"demand", &"attack"
-## Returns {"ok": bool, "message": String}. &"attack" emits EventBus.battle_requested.
+## Returns {"ok", "message", "eta_days"?, "en_route"?}. Envoys/gifts/trade/demands/protection
+## ride there first (effect lands on arrival). &"attack" dispatches an army (get_armies()).
 func province_action(province_id: String, action: StringName) -> Dictionary:
 	if not _campaign().active():
 		return {"ok": false, "message": ""}
@@ -551,6 +592,112 @@ func intel_action(house_id: String, action: StringName) -> Dictionary:
 	var r: Dictionary = SimIntel.action(_campaign(), house_id, action)
 	_flush()
 	return r
+
+# ---------------------------------------------------------------- land: parcels & fiefs
+## Parcels of the realm (province_id "" = all). See ARCHITECTURE.md "Parcels & fiefs".
+func get_parcels(province_id: String = "") -> Array[Dictionary]:
+	return SimLand.parcels_view(_campaign(), province_id) if _campaign().active() else _empty()
+
+func get_fiefs() -> Array[Dictionary]:
+	return SimLand.fiefs_view(_campaign()) if _campaign().active() else _empty()
+
+func get_fief(fief_id: String) -> Dictionary:
+	return SimLand.fief_view(_campaign(), fief_id) if _campaign().active() else {}
+
+## Carve crown parcels into a new, lordless fief. {ok, message, fief_id}
+func create_fief(parcel_ids: Array) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.create(_campaign(), parcel_ids))
+
+func edit_fief(fief_id: String, parcel_ids: Array) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.edit(_campaign(), fief_id, parcel_ids))
+
+## Only a fief without a lord can be dissolved.
+func dissolve_fief(fief_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.dissolve(_campaign(), fief_id))
+
+## Who could hold it: [{id, name, kind council|general|noble|commoner, traits, loyalty, ambition, text, portrait}]
+func get_lord_candidates(fief_id: String = "") -> Array[Dictionary]:
+	return SimLand.candidates(_campaign(), fief_id) if _campaign().active() else _empty()
+
+## contract {tax_share 0..0.5, levy_share 0..0.5, title}. char_id may be "commoner:N". {ok, message, reactions}
+func grant_fief(fief_id: String, char_id: String, contract: Dictionary = {}) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.grant(_campaign(), fief_id, char_id, contract))
+
+func revoke_fief(fief_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.revoke(_campaign(), fief_id))
+
+func set_fief_contract(fief_id: String, contract: Dictionary) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.set_contract(_campaign(), fief_id, contract))
+
+func get_castle(fief_id: String) -> Dictionary:
+	return SimLand.castle_view(_campaign(), fief_id) if _campaign().active() else {}
+
+## The King names (or renames) a castle directly.
+func name_castle(fief_id: String, castle_name: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.rename_castle(_campaign(), fief_id, castle_name))
+
+## Answer the lord's proposed name. accept=false + new_name = the crown names it.
+func approve_castle_name(fief_id: String, accept: bool, new_name: String = "") -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimLand.approve_name(_campaign(), fief_id, accept, new_name))
+
+func _land_call(f: Callable) -> Dictionary:
+	if not _campaign().active():
+		return {"ok": false, "message": ""}
+	var r: Dictionary = f.call()
+	_flush()
+	return r
+
+# ---------------------------------------------------------------- housing
+## hovel -> house (Cottage) -> townhouse. Pays the cost difference. {ok, message}
+func upgrade_building(uid: int) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimEconomy.upgrade(_campaign(), uid))
+
+## Squatters beyond housing: {count:int (shacks), people:int, severity:0..1}
+func get_shanties() -> Dictionary:
+	if not _campaign().active():
+		return {"count": 0, "people": 0, "severity": 0.0}
+	return SimEconomy.shanties(_campaign())
+
+# ---------------------------------------------------------------- roads & travel
+## [{a, b, a_pos, b_pos, wear 0..100, level 0..3, level_name, old_way}]
+func get_roads() -> Array[Dictionary]:
+	return SimRoads.roads_view(_campaign()) if _campaign().active() else _empty()
+
+## Visible movers: [{id, kind army|caravan|travelers|convoy|courier|progress, owner, from_pos, to_pos,
+##   pos, path:[Vector2], progress 0..1, size}]
+func get_travelers() -> Array[Dictionary]:
+	return SimRoads.travelers_view(_campaign()) if _campaign().active() else _empty()
+
+## Days to travel between two places (province ids, "capital", "rival_capital", parcel ids, "fief:<id>").
+func travel_days(from_id: String, to_id: String) -> float:
+	if not _campaign().active():
+		return 0.0
+	return snappedf(SimRoads.days_between(_campaign(), from_id, to_id), 0.1)
+
+## Armies on the map (yours, seen/rumoured enemies, your home garrison). See ARCHITECTURE.md.
+func get_armies() -> Array[Dictionary]:
+	return SimArmies.armies_view(_campaign()) if _campaign().active() else _empty()
+
+## troops {} = everyone at home. {ok, message, eta_days, army_id}
+func dispatch_army(general_id: String, troops: Dictionary, dest_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.dispatch(_campaign(), general_id, troops, dest_id))
+
+func redirect_army(army_id: String, dest_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.redirect(_campaign(), army_id, dest_id))
+
+func recall_army(army_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.recall(_campaign(), army_id))
+
+## The King tours a friendly province. {ok, message, eta_days}
+func royal_progress(province_id: String) -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.start_progress(_campaign(), province_id))
+
+func end_progress() -> Dictionary:
+	return _land_call(func() -> Dictionary: return SimArmies.end_progress(_campaign()))
+
+## {active:false} or {active, state, dest, dest_name, pos, eta_days, days_left, letter_delay_days}
+func get_progress() -> Dictionary:
+	return SimArmies.progress_view(_campaign()) if _campaign().active() else {"active": false}
 
 func _empty() -> Array[Dictionary]:
 	var a: Array[Dictionary] = []

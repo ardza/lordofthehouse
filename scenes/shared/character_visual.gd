@@ -230,10 +230,11 @@ const SMITH_ANIMS: Dictionary = {
 const PALM_R: Vector3 = Vector3(-0.012, 0.085, 0.03)
 const PALM_L: Vector3 = Vector3(0.012, 0.085, 0.03)
 const R_BLADE: Basis = Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
-# Shields: KayKit's own shield mount (measured in the guard pose of
-# kk/Blocking): fist behind the boss, thumb up, face along the knuckles, so
-# the shield squares up to the enemy whenever the clip raises the guard.
-const L_SHIELD: Basis = Basis(Vector3(-0.3749, -0.2982, -0.8778), Vector3(-0.9144, -0.0371, 0.4032), Vector3(-0.1528, 0.9538, -0.2587))
+# Shields are strapped to the left forearm (enarmes): face out of the back
+# of the forearm, top toward the thumb, centre a hand-length up the forearm
+# from the fist. The guard IK (_HandRig._guard) brings the forearm across the
+# chest so the shield squares up to the enemy.
+const L_SHIELD: Basis = Basis(Vector3(0, -1, 0), Vector3(-1, 0, 0), Vector3(0, 0, -1))
 const L_HEATER: Basis = L_SHIELD
 const WEAPON_DIR: String = "res://assets/candidates/weapons/"
 const P_SWORD: Dictionary = {"hand": "R", "scene": WEAPON_DIR + "sword.glb", "basis": R_BLADE,
@@ -245,9 +246,9 @@ const P_SPEAR: Dictionary = {"hand": "R", "scene": WEAPON_DIR + "spear.glb", "ba
 const P_HAMMER: Dictionary = {"hand": "R", "scene": WEAPON_DIR + "hammer_small.glb", "basis": R_BLADE,
 	"grip": Vector3(0, -0.02, 0), "kind": &"blade"}
 const P_ROUND: Dictionary = {"hand": "L", "scene": WEAPON_DIR + "shield_round.glb", "basis": L_SHIELD,
-	"grip": Vector3(0, 0, -0.11), "size": 0.8, "kind": &"shield", "mode": &"shield"}
+	"grip": Vector3(-0.13, 0, -0.1), "size": 0.8, "kind": &"shield", "mode": &"shield"}
 const P_HEATER: Dictionary = {"hand": "L", "scene": WEAPON_DIR + "shield_heater.glb", "basis": L_HEATER,
-	"grip": Vector3(0, 0.06, -0.08), "size": 0.92, "kind": &"shield_heater", "mode": &"shield"}
+	"grip": Vector3(-0.12, 0.06, -0.08), "size": 0.92, "kind": &"shield_heater", "mode": &"shield"}
 const P_BOW: Dictionary = {"hand": "L", "scene": WEAPON_DIR + "bow_wooden.glb", "basis": L_SHIELD,
 	"grip": Vector3.ZERO, "kind": &"bow", "mode": &"bow"}
 const ARROW_SCENE: String = WEAPON_DIR + "arrow.glb"
@@ -295,6 +296,7 @@ var _painted: Array[GeometryInstance3D] = []
 var _team: Array = []
 var _arrow: Node3D
 var _rig: _HandRig
+var _has_shield: bool = false
 var _shoulder_l: int = -1
 var _w_level: float = 0.0
 var _w_aim: float = 0.0
@@ -390,6 +392,8 @@ func _setup_props(props: Array) -> void:
 		slot.size = float(prop.get("size", 1.0))
 		_slots.append(slot)
 		held[side] = true
+		if slot.mode == &"shield":
+			_has_shield = true
 		if slot.mode == &"great":
 			held["L"] = true
 			great = prop
@@ -406,17 +410,20 @@ func _setup_props(props: Array) -> void:
 	rig.name = "HandRig"
 	_skeleton.add_child(rig)
 	rig.setup(_skeleton, held.has("R"), held.has("L"))
+	_rig = rig
+	rig.spine = _skeleton.find_bone("Spine")
+	rig.ik_chain = PackedInt32Array([_skeleton.find_bone("LeftUpperArm"),
+		_skeleton.find_bone("LeftLowerArm"), _skeleton.find_bone("LeftHand")])
+	rig.ik_chain_r = PackedInt32Array([_skeleton.find_bone("RightUpperArm"),
+		_skeleton.find_bone("RightLowerArm"), _skeleton.find_bone("RightHand")])
+	rig.ik_palm = PALM_L / maxf(_model.scale.x, 0.001)
+	rig.ik_weight = 0.0
 	if not great.is_empty():
-		_rig = rig
+		rig.ik_weight = 1.0
 		rig.ik_bone = _skeleton.find_bone("RightHand")
-		rig.ik_chain = PackedInt32Array([_skeleton.find_bone("LeftUpperArm"),
-			_skeleton.find_bone("LeftLowerArm"), _skeleton.find_bone("LeftHand")])
-		rig.ik_chain_r = PackedInt32Array([_skeleton.find_bone("RightUpperArm"),
-			_skeleton.find_bone("RightLowerArm"), _skeleton.find_bone("RightHand")])
 		# Left palm closes on the long grip one hand-width below the right fist.
 		var g2: Vector3 = (great.get("grip2", Vector3.ZERO) as Vector3) - (great["grip"] as Vector3)
 		rig.ik_offset = (PALM_R + (great["basis"] as Basis) * g2) / maxf(_model.scale.x, 0.001)
-		rig.ik_palm = PALM_L / maxf(_model.scale.x, 0.001)
 	_skeleton.skeleton_updated.connect(_place_props)
 	if _team.size() == 2:
 		set_team_colors(_team[0] as Color, _team[1] as Color)
@@ -432,6 +439,9 @@ func _process(delta: float) -> void:
 	if _rig != null:
 		var want: float = 0.0 if (_dead or _current in [&"cheer", &"hit", &"hit_heavy", &"work"]) else 1.0
 		_rig.ik_weight = move_toward(_rig.ik_weight, want, k)
+		if _has_shield:
+			_rig.guard_weight = _w_guard
+			_rig.guard_reach = 0.3 if _current == &"bash" else 0.0
 
 func _place_props() -> void:
 	if not is_inside_tree():
@@ -446,16 +456,7 @@ func _place_props() -> void:
 		var t: Transform3D = _held(held_b, palm, grip, slot.size)
 		match slot.mode:
 			&"shield":
-				# Guard clips square the shield up from the fist; otherwise it is
-				# carried facing forward and a little outboard, rim level.
-				var out_dir: Vector3 = -hand.basis.z
-				out_dir.y = 0.0
-				var face: Vector3 = Vector3(0.0, 0.0, -1.0)
-				if out_dir.length() > 0.1:
-					face = (face * 0.65 + out_dir.normalized() * 0.35).normalized()
-				var carry_b := Basis(Vector3.UP.cross(face).normalized(), Vector3.UP, face)
-				var stance: Transform3D = _held(carry_b, palm, grip, slot.size).interpolate_with(t, _w_guard)
-				t = stance.interpolate_with(t, _w_dead)
+				pass   # rigid on the forearm; the guard IK moves the arm
 			&"spear":
 				# Grounded and upright at rest, levelled at the enemy to strike.
 				var up_b := Basis(Vector3.RIGHT, -0.1)
@@ -517,6 +518,9 @@ class _HandRig extends SkeletonModifier3D:
 	var ik_offset: Vector3 = Vector3.ZERO
 	var ik_palm: Vector3 = Vector3.ZERO
 	var ik_weight: float = 1.0
+	var guard_weight: float = 0.0
+	var guard_reach: float = 0.0
+	var spine: int = -1
 	var _bones: PackedInt32Array = PackedInt32Array()
 	var _rots: Array[Quaternion] = []
 
@@ -565,11 +569,44 @@ class _HandRig extends SkeletonModifier3D:
 			var over: float = sh.distance_to(wrist) - reach
 			if over > 0.0 and ik_chain_r.size() == 3:
 				var shift: Vector3 = (wrist - sh).normalized() * over
-				_solve(sk, ik_chain_r, hand.origin - shift, hand.basis)
+				_solve(sk, ik_chain_r, hand.origin - shift, hand.basis, ik_weight)
 				wrist -= shift
-			_solve(sk, ik_chain, wrist, lh)
+			_solve(sk, ik_chain, wrist, lh, ik_weight)
+		if guard_weight > 0.001 and ik_chain.size() == 3 and ik_chain_r.size() == 3 and spine >= 0:
+			_guard(sk)
 
-	func _solve(sk: Skeleton3D, chain: PackedInt32Array, target: Vector3, hand_basis: Basis) -> void:
+	## Shield guard: left forearm brought across the front of the chest (the
+	## strapped shield squares up to the enemy), sword hand drawn back and up
+	## ready to strike over the rim. Torso frame from the Spine bone:
+	## +X = character's left, +Y = up, +Z = forward.
+	func _guard(sk: Skeleton3D) -> void:
+		var t: Basis = sk.get_bone_global_pose(spine).basis.orthonormalized()
+		var left: Vector3 = t.x
+		var up_v: Vector3 = t.y
+		var fwd: Vector3 = t.z
+		var sh_l: Vector3 = sk.get_bone_global_pose(ik_chain[0]).origin
+		var sh_r: Vector3 = sk.get_bone_global_pose(ik_chain_r[0]).origin
+		var width: float = sh_l.distance_to(sh_r)
+		var chest: Vector3 = (sh_l + sh_r) * 0.5 - up_v * width * 0.35
+		# Left: fist in front of the sternum, knuckles toward the right side,
+		# thumb up, palm to the chest, so the back of the forearm faces out.
+		var lb := Basis(-up_v, -left, -fwd)
+		var lw: Vector3 = chest + fwd * width * (0.9 + guard_reach) - left * width * 0.05
+		_solve(sk, ik_chain, lw - lb * ik_palm, lb, guard_weight, left * 0.6 - up_v)
+		# Right: fist high over the sword shoulder, blade raked back at ~45
+		# degrees and angled slightly outward so it clears the helmet.
+		# Uses world up and the level facing so a forward lean in the block
+		# animation doesn't tip the blade over the head.
+		var fwd_h: Vector3 = Vector3(fwd.x, 0.0, fwd.z).normalized()
+		var left_h: Vector3 = Vector3.UP.cross(fwd_h)
+		var blade: Vector3 = (Vector3.UP * 0.7 - fwd_h * 0.7 - left_h * 0.22).normalized()
+		var kn: Vector3 = (fwd_h - blade * fwd_h.dot(blade)).normalized()
+		var rb := Basis(blade, kn, blade.cross(kn))
+		var rw: Vector3 = sh_r - left_h * width * 0.3 + Vector3.UP * width * 0.3 - fwd_h * width * 0.15
+		_solve(sk, ik_chain_r, rw, rb, guard_weight, -left - up_v * 0.5 - fwd * 0.5)
+
+	func _solve(sk: Skeleton3D, chain: PackedInt32Array, target: Vector3, hand_basis: Basis,
+			w: float, pole: Vector3 = Vector3.ZERO) -> void:
 		var up: Transform3D = sk.get_bone_global_pose(chain[0])
 		var lo: Transform3D = sk.get_bone_global_pose(chain[1])
 		var en: Transform3D = sk.get_bone_global_pose(chain[2])
@@ -579,8 +616,9 @@ class _HandRig extends SkeletonModifier3D:
 		var to_t: Vector3 = target - a_pos
 		var d: float = clampf(to_t.length(), absf(la - lb) + 0.001, la + lb - 0.001)
 		var u: Vector3 = to_t.normalized()
-		# Elbow stays on the side it was animated on.
-		var bend: Vector3 = (lo.origin - a_pos) - u * (lo.origin - a_pos).dot(u)
+		# Elbow stays on the side it was animated on (or toward `pole`).
+		var bend_ref: Vector3 = pole if pole != Vector3.ZERO else lo.origin - a_pos
+		var bend: Vector3 = bend_ref - u * bend_ref.dot(u)
 		if bend.length() < 0.0001:
 			bend = Vector3.DOWN - u * Vector3.DOWN.dot(u)
 		var v: Vector3 = bend.normalized()
@@ -588,14 +626,14 @@ class _HandRig extends SkeletonModifier3D:
 		var elbow: Vector3 = a_pos + u * (la * cos_a) + v * (la * sqrt(1.0 - cos_a * cos_a))
 		var goal: Vector3 = a_pos + u * d
 		var q1: Quaternion = Quaternion((lo.origin - a_pos).normalized(), (elbow - a_pos).normalized())
-		q1 = Quaternion.IDENTITY.slerp(q1, ik_weight)
+		q1 = Quaternion.IDENTITY.slerp(q1, w)
 		var up_new := Transform3D(Basis(q1) * up.basis, a_pos)
 		var lo_new_origin: Vector3 = a_pos + q1 * (lo.origin - a_pos)
 		var en_after: Vector3 = lo_new_origin + q1 * (en.origin - lo.origin)
-		var goal_w: Vector3 = en_after.lerp(goal, ik_weight)
+		var goal_w: Vector3 = en_after.lerp(goal, w)
 		var q2: Quaternion = Quaternion((en_after - lo_new_origin).normalized(), (goal_w - lo_new_origin).normalized())
 		var hand_now: Quaternion = (Basis(q2 * q1) * en.basis).orthonormalized().get_rotation_quaternion()
-		var hand_q: Quaternion = hand_now.slerp(hand_basis.get_rotation_quaternion(), ik_weight)
+		var hand_q: Quaternion = hand_now.slerp(hand_basis.get_rotation_quaternion(), w)
 		sk.set_bone_global_pose(chain[0], up_new)
 		sk.set_bone_global_pose(chain[1], Transform3D(Basis(q2 * q1) * lo.basis, lo_new_origin))
 		sk.set_bone_global_pose(chain[2], Transform3D(Basis(hand_q), goal_w))

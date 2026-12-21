@@ -160,9 +160,9 @@ static func check(c: SimCampaign, pid: String, act: StringName) -> String:
 			if owner == "player":
 				return "Already yours."
 			if c.soldiers() < 20:
-				return "You need at least 20 soldiers."
+				return "You need at least 20 soldiers at home."
 			if not (c.s["pending_battle"] as Dictionary).is_empty():
-				return "Your army is already in the field."
+				return "A battle is already being fought."
 		_:
 			return "Unknown action."
 	if left > 0:
@@ -193,6 +193,47 @@ static func action(c: SimCampaign, pid: String, act: StringName) -> Dictionary:
 	SimEconomy.spend(c, _cost(c, pid, act))
 	var cds: Dictionary = p["cooldowns"]
 	cds[String(act)] = c.day() + COOLDOWN_DAYS
+	if act == &"attack":
+		cds.erase(String(act))
+		var r0: Dictionary = SimArmies.dispatch(c, "", {}, pid, "attack")
+		c.emit("province_changed", [pid])
+		return {"ok": bool(r0["ok"]), "message": String(r0["message"]), "eta_days": r0.get("eta_days", 0.0), "army_id": r0.get("army_id", "")}
+	if act in [&"trade", &"gift", &"envoy", &"protect", &"demand"]:
+		# Envoys, gifts and tax-men ride there first.
+		var t: Dictionary = SimRoads.spawn(c, "courier", "player", "capital", pid, 2,
+			{"on_arrive": "province_action", "pid": pid, "act": String(act), "label": String(LABELS.get(act, ""))})
+		var days: int = maxi(1, ceili(SimRoads.eta(c, t)))
+		c.emit("province_changed", [pid])
+		c.emit("resources_changed")
+		return {"ok": true, "message": "%s set out for %s. Word should arrive in about %d days." % [_rider(act), pname, days],
+			"eta_days": float(days), "en_route": true}
+	return deliver(c, pid, act)
+
+static func _rider(act: StringName) -> String:
+	match act:
+		&"trade": return "Your merchants have"
+		&"gift": return "Your gift-wagons have"
+		&"protect": return "Your soldiers have"
+		&"demand": return "Your tax-men have"
+	return "Your envoy has"
+
+## En-route couriers (in_transit) for the UI: [{pid, act, eta_days}]
+static func in_transit(c: SimCampaign, pid: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for t: Variant in SimRoads.st(c)["travelers"]:
+		var td: Dictionary = t
+		var pl: Dictionary = td["payload"]
+		if String(pl.get("on_arrive", "")) == "province_action" and (pid == "" or String(pl["pid"]) == pid):
+			out.append({"pid": String(pl["pid"]), "act": String(pl["act"]), "eta_days": snappedf(SimRoads.eta(c, td), 0.1)})
+	return out
+
+## The effect of a province action, once its riders arrive.
+static func deliver(c: SimCampaign, pid: String, act: StringName) -> Dictionary:
+	var p: Dictionary = c.prov(pid)
+	if p.is_empty():
+		return {"ok": false, "message": ""}
+	var pname: String = String(c.defs.ref("provinces", pid).get("name", pid))
+	var cds: Dictionary = p["cooldowns"]
 	var msg: String = ""
 	var spy: float = c.seat_skill("spymaster")
 	var steward: float = c.seat_skill("steward")
@@ -254,16 +295,9 @@ static func action(c: SimCampaign, pid: String, act: StringName) -> Dictionary:
 				p["rival_loyalty"] = clampf(float(p["rival_loyalty"]) + 5.0, 0.0, 100.0)
 				cds[String(act)] = c.day() + 60
 				msg = "%s pays %d gold, through gritted teeth." % [pname, int(g2)]
-		&"attack":
-			cds.erase(String(act))
-			if String(p["owner"]) == "rival" and int(c.rival().get("truce_until", 0)) > c.day():
-				c.rival()["truce_until"] = 0
-				SimEpithets.bump(c, "betrayals")
-				SimDocket.chronicle(c, "Broke the truce with %s." % String(c.rival()["name"]))
-			var setup: Dictionary = SimWar.make_setup(c, pid, true)
-			c.emit("battle_requested", [setup])
-			msg = "Your host marches on %s." % pname
 	SimIntel.on_province_action(c, pid, act)
+	if msg != "" and act != &"absorb":
+		c.notify(msg.split("\n")[0], "info")
 	c.emit("province_changed", [pid])
 	c.emit("resources_changed")
 	return {"ok": true, "message": msg}
@@ -276,16 +310,8 @@ static func attack_rival_capital(c: SimCampaign) -> Dictionary:
 	if bool(c.rival()["defeated"]):
 		return {"ok": false, "message": "Blackmere has already fallen."}
 	if c.soldiers() < 40:
-		return {"ok": false, "message": "You need at least 40 soldiers to besiege Blackmere."}
-	if not (c.s["pending_battle"] as Dictionary).is_empty():
-		return {"ok": false, "message": "Your army is already in the field."}
-	if int(c.rival().get("truce_until", 0)) > c.day():
-		c.rival()["truce_until"] = 0
-		SimEpithets.bump(c, "betrayals")
-		SimDocket.chronicle(c, "Broke the truce with %s." % String(c.rival()["name"]))
-	var setup: Dictionary = SimWar.make_setup(c, "rival_capital", true)
-	c.emit("battle_requested", [setup])
-	return {"ok": true, "message": "Your host marches on Blackmere."}
+		return {"ok": false, "message": "You need at least 40 soldiers at home to march on Blackmere."}
+	return SimArmies.dispatch(c, "", {}, "rival_capital", "attack")
 
 # ------------------------------------------------------------------ monthly
 static func tick_month(c: SimCampaign) -> void:
@@ -329,7 +355,7 @@ static func tick_month(c: SimCampaign) -> void:
 					if float(p["loyalty"]) >= 60.0:
 						var aux: Dictionary = lb.get("auxiliaries", {})
 						for t: String in aux:
-							if c.soldiers() < SimEconomy.ARMY_CAP:
+							if c.all_soldiers() < SimEconomy.ARMY_CAP:
 								c.add_troops(t, int(aux[t]))
 				if float(p["rival_loyalty"]) >= 80.0 and float(p["rival_loyalty"]) > float(p["loyalty"]) + 10.0 and not bool(c.rival()["defeated"]):
 					p["owner"] = "rival"
@@ -379,7 +405,7 @@ static func _rival_tick(c: SimCampaign, backing: float) -> void:
 	# Aggression
 	var agg: float = float(r["aggression"])
 	agg += 3.0 * float(c.player_absorbed().size())
-	if float(c.soldiers()) < float(str_now) * 0.6:
+	if float(c.all_soldiers()) < float(str_now) * 0.6:
 		agg += 3.0
 	agg -= backing * 0.5
 	agg += 1.5
@@ -388,22 +414,15 @@ static func _rival_tick(c: SimCampaign, backing: float) -> void:
 	r["aggression"] = clampf(agg, 0.0, 100.0)
 	if c.day() < RIVAL_GRACE_DAYS or not (c.s["pending_battle"] as Dictionary).is_empty():
 		return
-	if int(r.get("truce_until", 0)) > c.day():
+	if int(r.get("truce_until", 0)) > c.day() or SimArmies.rival_in_field(c):
 		return
-	# Capital siege: warned one month ahead.
-	if bool(r.get("capital_threat", false)):
-		r["capital_threat"] = false
-		r["aggression"] = clampf(float(r["aggression"]) - 30.0, 0.0, 100.0)
-		var setup: Dictionary = SimWar.make_setup(c, "capital", false)
-		c.notify("%s lays siege to your capital!" % String(r["name"]), "bad")
-		c.emit("rival_action", ["%s besieges your capital." % String(r["name"])])
-		c.emit("battle_requested", [setup])
-		return
+	# A paved road to your gates makes the march tempting.
+	var road_pull: float = float(SimRoads.link_level(c, "rival_capital", "capital")) * 3.0
 	var weak: bool = float(c.soldiers()) < float(str_now) * 0.5 or held >= 3
-	if float(r["aggression"]) >= 85.0 and weak and c.day() >= RIVAL_GRACE_DAYS * 2:
-		r["capital_threat"] = true
-		c.notify("Morcant's banners gather on the border. Your capital is in danger.", "bad")
-		c.emit("rival_action", ["%s masses its host. Your capital is the target." % String(r["name"])])
+	if float(r["aggression"]) + road_pull >= 85.0 and weak and c.day() >= RIVAL_GRACE_DAYS * 2:
+		r["aggression"] = clampf(float(r["aggression"]) - 30.0, 0.0, 100.0)
+		SimArmies.rival_dispatch(c, "capital", 0.85)
+		c.emit("rival_action", ["%s masses its host and marches." % String(r["name"])])
 		return
 	if float(r["aggression"]) >= 55.0 and str_now >= 50 and c.chance((float(r["aggression"]) - 45.0) / 100.0):
 		var targets: Array[String] = []
@@ -414,7 +433,4 @@ static func _rival_tick(c: SimCampaign, backing: float) -> void:
 			return
 		var target: String = String(c.pick(targets))
 		r["aggression"] = clampf(float(r["aggression"]) - 20.0, 0.0, 100.0)
-		var setup: Dictionary = SimWar.make_setup(c, target, false)
-		c.notify("%s marches on %s!" % [String(r["name"]), String(c.defs.ref("provinces", target)["name"])], "bad")
-		c.emit("rival_action", ["%s attacks %s." % [String(r["name"]), String(c.defs.ref("provinces", target)["name"])]])
-		c.emit("battle_requested", [setup])
+		SimArmies.rival_dispatch(c, target, 0.6)
