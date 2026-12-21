@@ -99,7 +99,7 @@ static func _conifer(st: SurfaceTool, rng: RandomNumberGenerator, lod: int) -> v
 		_cone(st, rng, base_y, th, r, sides, lerpf(0.82, 1.08, f))
 
 ## Lumpy crown: a few jittered low-poly blobs.
-static func _blob(st: SurfaceTool, rng: RandomNumberGenerator, c: Vector3, r: float, shade: float, detail: int) -> void:
+static func _blob(st: SurfaceTool, rng: RandomNumberGenerator, c: Vector3, r: float, shade: float, detail: int, flat: float = 0.85) -> void:
 	var rings: int = [3, 2, 5][detail]
 	var segs: int = [6, 4, 9][detail]
 	var pts: Array[Array] = []
@@ -109,7 +109,7 @@ static func _blob(st: SurfaceTool, rng: RandomNumberGenerator, c: Vector3, r: fl
 		for i: int in segs:
 			var th: float = TAU * float(i) / float(segs) + float(j) * 0.4
 			var rr: float = r * rng.randf_range(0.82, 1.12)
-			row.append(c + Vector3(sin(phi) * cos(th) * rr, cos(phi) * rr * 0.85, sin(phi) * sin(th) * rr))
+			row.append(c + Vector3(sin(phi) * cos(th) * rr, cos(phi) * rr * flat, sin(phi) * sin(th) * rr))
 		pts.append(row)
 	for j: int in rings:
 		var shade_a: float = shade * lerpf(1.08, 0.6, float(j) / float(rings))
@@ -134,18 +134,55 @@ static func _blob(st: SurfaceTool, rng: RandomNumberGenerator, c: Vector3, r: fl
 			_col(st, cb)
 			st.add_vertex(e)
 
+## Broad, flat-topped crown: a short bole, a few limbs spreading out, and a
+## ring of flattened leaf clumps with sky showing between them, capped by
+## one or two clumps on top. Wider than tall, like an oak or field maple.
 static func _broadleaf(st: SurfaceTool, rng: RandomNumberGenerator, lod: int) -> void:
-	var h: float = rng.randf_range(1.5, 2.1)
+	var h: float = rng.randf_range(1.0, 1.3)
 	if lod == 1:
-		_blob(st, rng, Vector3(0, h + 0.4, 0), 0.95, 0.95, 1)
+		_blob(st, rng, Vector3(0, h + 0.55, 0), 1.25, 0.95, 1, 0.55)
+		_trunk(st, h + 0.2, 0.12, 4)
 		return
-	_trunk(st, h, 0.1, 5 if lod == 0 else 7)
-	var n: int = (3 if lod == 0 else 6) + rng.randi_range(0, 1)
+	var detail: int = 0 if lod == 0 else 2
+	_trunk(st, h, 0.13, 5 if lod == 0 else 7)
+	var n: int = (5 if lod == 0 else 7) + rng.randi_range(0, 1)
+	var a0: float = rng.randf() * TAU
 	for i: int in n:
-		var a: float = TAU * float(i) / float(n) + rng.randf() * 0.8
-		var off: Vector3 = Vector3(cos(a) * 0.45, rng.randf_range(-0.1, 0.35), sin(a) * 0.45) if i > 0 else Vector3(0, 0.45, 0)
-		var rad: float = rng.randf_range(0.55, 0.78) * (1.0 if lod == 0 else 0.85)
-		_blob(st, rng, Vector3(0, h + 0.3, 0) + off, rad, rng.randf_range(0.88, 1.05), 0 if lod == 0 else 2)
+		var a: float = a0 + TAU * (float(i) + rng.randf_range(-0.15, 0.15)) / float(n)
+		var rr: float = rng.randf_range(0.78, 1.0)
+		var c := Vector3(cos(a) * rr, h + rng.randf_range(0.35, 0.65), sin(a) * rr)
+		# Every other clump hangs on a visible limb from the bole.
+		if i % 2 == 0:
+			_limb(st, Vector3(0, h * 0.8, 0), c * Vector3(0.85, 1.0, 0.85) - Vector3(0, 0.12, 0), 0.06, lod)
+		var rad: float = rng.randf_range(0.42, 0.56) * (1.0 if lod == 0 else 0.92)
+		_blob(st, rng, c, rad, rng.randf_range(0.86, 1.02), detail, 0.62)
+	for k: int in 1 + rng.randi_range(0, 1):
+		var tc := Vector3(rng.randf_range(-0.25, 0.25), h + 0.9 + rng.randf_range(-0.05, 0.1), rng.randf_range(-0.25, 0.25))
+		_blob(st, rng, tc, rng.randf_range(0.5, 0.62), rng.randf_range(0.98, 1.1), detail, 0.6)
+
+## A tapered branch (trunk-coloured, no sway) between two points.
+static func _limb(st: SurfaceTool, from: Vector3, to: Vector3, r: float, lod: int) -> void:
+	var c: Color = Color(0.30, 0.22, 0.15, 0.0)
+	var axis: Vector3 = (to - from).normalized()
+	var side: Vector3 = axis.cross(Vector3.UP)
+	if side.length_squared() < 0.0001:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up: Vector3 = side.cross(axis).normalized()
+	var sides: int = 4 if lod == 0 else 5
+	for i: int in sides:
+		var a0: float = TAU * float(i) / float(sides)
+		var a1: float = TAU * float(i + 1) / float(sides)
+		var d0: Vector3 = side * cos(a0) + up * sin(a0)
+		var d1: Vector3 = side * cos(a1) + up * sin(a1)
+		var p0: Vector3 = from + d0 * r
+		var p1: Vector3 = from + d1 * r
+		var q0: Vector3 = to + d0 * r * 0.45
+		var q1: Vector3 = to + d1 * r * 0.45
+		# Both windings: the limb frame's handedness varies with direction.
+		for v: Vector3 in [p0, q0, p1, p1, q0, q1, p1, q0, p0, q1, q0, p1]:
+			_col(st, c)
+			st.add_vertex(v)
 
 static func _scrub(st: SurfaceTool, rng: RandomNumberGenerator, lod: int) -> void:
 	var n: int = 1 if lod == 1 else 3

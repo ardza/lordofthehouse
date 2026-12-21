@@ -235,7 +235,7 @@ func _build_army(side: int) -> void:
 			var r: BattleRegiment = _new_regiment(side, tid, troop, role, model, c, ai, skill)
 			r.display_name = String(troop.get("name", tid.capitalize()))
 	# The General himself, with a bigger banner.
-	var gtroop: Dictionary = {"id": "general", "role": "general", "hp": 420.0, "attack": 20.0, "defense": 20.0,
+	var gtroop: Dictionary = {"id": "general", "role": "general", "hp": 240.0, "attack": 20.0, "defense": 16.0,
 		"speed": 1.8, "morale": 100.0, "formations": ["line"], "name": "General"}
 	var gen_model: StringName = BattleLook.resolve_model(String(models.get("general", "mrpg_general")), "general", "general", side)
 	var gr: BattleRegiment = _new_regiment(side, "general", gtroop, "general", gen_model, 1, ai, skill)

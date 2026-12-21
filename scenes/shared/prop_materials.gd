@@ -56,9 +56,9 @@ static func _shader(albedo: String, rough: String, tint: Color, scale: float,
 static func _make(look: StringName) -> Material:
 	match look:
 		&"steel":
-			return _shader("", "fine_grained_wood_rough", Color(0.3, 0.31, 0.33), 7.0, 0.72, 0.42, 0.6)
+			return _shader("", "fine_grained_wood_rough", Color(0.42, 0.43, 0.45), 7.0, 0.7, 0.36, 0.52)
 		&"steel_edge":
-			return _shader("", "fine_grained_wood_rough", Color(0.38, 0.39, 0.41), 9.0, 0.75, 0.36, 0.5)
+			return _shader("", "fine_grained_wood_rough", Color(0.52, 0.53, 0.55), 9.0, 0.75, 0.3, 0.44)
 		&"iron":
 			return _shader("", "brown_leather_rough", Color(0.3, 0.3, 0.31), 5.0, 0.8, 0.45, 0.7)
 		&"leather":

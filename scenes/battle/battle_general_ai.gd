@@ -126,7 +126,8 @@ func deploy(regs: Array[BattleRegiment]) -> void:
 		if holds_ridge:
 			z = t.ridge_crest_z(wx) + hs * 1.0
 		r.wing = "center"
-		if ordered.size() >= 3 and (k == 0 or k == ordered.size() - 1) and w_flank > 0.85:
+		# Wide wings only when the centre can spare them (keeps 2+ regiments in it).
+		if ordered.size() >= 4 and (k == 0 or k == ordered.size() - 1) and w_flank > 0.85:
 			r.wing = "left" if k == 0 else "right"
 		_place(r, Vector3(wx, 0.0, z))
 	var half_w: float = total * 0.5
@@ -153,7 +154,11 @@ func deploy(regs: Array[BattleRegiment]) -> void:
 	for k: int in shock.size():
 		var r: BattleRegiment = shock[k]
 		var p: Vector3
-		if w_flank > 0.6:
+		if w_flank > 0.6 and k >= 2:
+			# A flanker holds his third horse back as a reserve behind the centre.
+			r.wing = "reserve"
+			p = Vector3(0.0, 0.0, center_z + hs * 20.0)
+		elif w_flank > 0.6:
 			var sgn: float = woods_side if k % 2 == 0 else -woods_side
 			r.wing = "right" if sgn > 0.0 else "left"
 			p = Vector3((half_w + 12.0 + r.width() * 0.5) * sgn * hs, 0.0, center_z + hs * 3.0)
@@ -267,6 +272,24 @@ func _context(own: Array[BattleRegiment], enemies: Array[BattleRegiment]) -> Dic
 	for r: BattleRegiment in own:
 		if r.order == BattleRegiment.Order.FLANK:
 			wings_out = true
+	# The centre in danger: an enemy body charging or fighting our centre,
+	# archers or general.
+	var centre_threat: BattleRegiment = null
+	var ct_score: float = 0.0
+	for e: BattleRegiment in enemies:
+		if e.role == "ranged" and e.ammo > 0:
+			continue
+		for r: BattleRegiment in own:
+			if r.wing == "left" or r.wing == "right":
+				continue
+			var hit: bool = (e.engaged and e.engaged_with == r) or \
+				(e.order == BattleRegiment.Order.CHARGE and e.order_target == r)
+			if not hit and _flat(e.centroid() - r.centroid()).length() > 26.0:
+				continue
+			var sc: float = float(e.alive_count()) * (1.5 if e.role == "shock" else 1.0) * (1.0 if hit else 0.5)
+			if sc > ct_score:
+				ct_score = sc
+				centre_threat = e
 	return {
 		"enemy_worn": enemy_worn,
 		"friend_wavering": friend_wav,
@@ -275,6 +298,7 @@ func _context(own: Array[BattleRegiment], enemies: Array[BattleRegiment]) -> Dic
 		"enemy_center": center,
 		"enemy_half": e_half,
 		"wings_out": wings_out,
+		"centre_threat": centre_threat,
 	}
 
 func _nearest(r: BattleRegiment, regs: Array[BattleRegiment], skip_general: bool = true) -> BattleRegiment:
@@ -311,7 +335,7 @@ func _think_melee(r: BattleRegiment, own: Array[BattleRegiment], enemies: Array[
 		return
 	# Brace: disciplined foot charged head-on halt, turn to meet it and lock
 	# shields (or level spears) instead of taking it in the flank on the march.
-	if r.role != "shock" and not r.engaged and w_disc >= 0.5 and r.status == BattleRegiment.Status.STEADY:
+	if r.role == "infantry" and not r.engaged and w_disc >= 0.5 and r.status == BattleRegiment.Status.STEADY:
 		for e: BattleRegiment in enemies:
 			if e.order == BattleRegiment.Order.CHARGE and e.order_target == r \
 					and _flat(e.centroid() - r.centroid()).length() < 38.0:
@@ -319,6 +343,18 @@ func _think_melee(r: BattleRegiment, own: Array[BattleRegiment], enemies: Array[
 				r.set_formation_by_name("shield_wall")
 				_announce("brace_%d" % r.id, "%s %s brace for the charge." % [bf.side_word(side, true), r.display_name.to_lower()])
 				return
+	# Recall: wings out on a flank march wheel back onto whatever is mauling
+	# the centre, and strike it in the side.
+	var ct: BattleRegiment = ctx.get("centre_threat") as BattleRegiment
+	if ct != null and w_flank > 0.6 and not r.engaged and (r.wing == "left" or r.wing == "right" or r.wing == "reserve") \
+			and ct.is_fighting_force() and _flat(ct.centroid() - r.centroid()).length() < 110.0:
+		if r.order != BattleRegiment.Order.CHARGE or r.order_target != ct:
+			_announce("recall_%d_%d" % [r.id, ct.id], "%s %s wheel back to strike %s %s." % [bf.side_word(side, true),
+				r.display_name.to_lower(), bf.side_word(1 - side, false), ct.display_name.to_lower()])
+		if r.role == "shock":
+			r.set_formation_by_name("wedge")
+		r.command(BattleRegiment.Order.CHARGE, ct.centroid(), _yaw_to(r.anchor, ct.anchor), ct, [], true)
+		return
 	var d: float = _flat(n.anchor - r.anchor).length()
 	var on_high: float = _on_high(r)
 	var dh: float = r.anchor.y - n.anchor.y
@@ -574,7 +610,14 @@ func _guard_general() -> void:
 		withdrawing = true
 		return
 	# Threat: the nearest formed enemy soldier (not routing, not a shooter at range).
-	var near_r: float = 9.0 if w_agg >= 0.8 else 16.0
+	# A brawler leading from the front stays in the press while his lead
+	# regiment fights: he can fall there.
+	if w_agg >= 0.8:
+		for r: BattleRegiment in bf.side_regs(side):
+			if r.wing == "center" and r.engaged and r.is_fighting_force() and _flat(r.centroid() - gpos).length() < 14.0:
+				withdrawing = false
+				return
+	var near_r: float = 9.0 if w_agg >= 0.8 else 13.0
 	var best_d: float = near_r
 	var threat := Vector3.INF
 	for e: BattleRegiment in bf.side_regs(1 - side):
@@ -586,6 +629,10 @@ func _guard_general() -> void:
 			if not s.alive() or s.state == BattleSoldier.State.ROUTING:
 				continue
 			var d: float = _flat(s.pos - gpos).length()
+			# Horse closes faster than a general notices: cavalry is only
+			# seen at half the distance, so a charge can catch him.
+			if e.role == "shock":
+				d *= 1.8
 			if d < best_d:
 				best_d = d
 				threat = s.pos
@@ -628,8 +675,10 @@ func _think_general(g: BattleRegiment, own: Array[BattleRegiment], _ctx: Diction
 	center /= float(cn)
 	# Brawler generals lead from the front (and fall more often).
 	if w_agg >= 0.8 and lead != null:
-		# Close behind the leading regiment's rear rank, not inside its press.
-		var p: Vector3 = lead.anchor - lead.forward() * (lead.depth() + 3.0)
+		# Behind the leading regiment's rear rank on the march; once it is
+		# locked in combat he pushes up into its rear ranks to lead the fight.
+		var back_d: float = (lead.depth() * 0.5) if lead.engaged else (lead.depth() + 3.0)
+		var p: Vector3 = lead.anchor - lead.forward() * back_d
 		g.command(BattleRegiment.Order.GUARD, p, lead.facing, null, [], lead.running)
 		return
 	var wav: BattleRegiment = null

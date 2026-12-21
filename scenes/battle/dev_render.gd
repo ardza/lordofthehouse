@@ -113,8 +113,24 @@ func _clash_cam() -> Array:
 	dir.y = 0.0
 	var face: float = atan2(-dir.x, -dir.z)
 	# Camera beside the line (+90 deg), a little behind our men.
-	var yaw: float = face + float(_env("CLASH_YAW", "1.7"))
+	# Side-on to the line, from whichever side keeps the sun behind the camera
+	# (backlit steel reads as black slabs).
+	var off: float = float(_env("CLASH_YAW", "1.7"))
+	var yaw: float = face + off
+	var sun_f: Vector3 = _sun_forward()
+	if sun_f != Vector3.ZERO:
+		var look_a := Vector3(-sin(face + off), 0.0, -cos(face + off))
+		var look_b := Vector3(-sin(face - off), 0.0, -cos(face - off))
+		if look_b.dot(sun_f) > look_a.dot(sun_f):
+			yaw = face - off
 	return [c + dir.normalized() * 0.8, yaw, float(_env("CLASH_PITCH", "-0.12")), float(_env("CLASH_DIST", "7.5"))]
+
+func _sun_forward() -> Vector3:
+	for n: Node in b.find_children("*", "DirectionalLight3D", true, false):
+		var f: Vector3 = -(n as DirectionalLight3D).global_transform.basis.z
+		f.y = 0.0
+		return f.normalized()
+	return Vector3.ZERO
 
 func _dead() -> int:
 	var n: int = 0

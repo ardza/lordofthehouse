@@ -461,9 +461,8 @@ func _build_decor() -> void:
 				# Map-scale meshes (~3 m) grown to 9-13 m trees.
 				var s: float = drng.randf_range(2.9, 4.0)
 				var broad: bool = lone or drng.randf() < 0.2
-				# Broadleaf: wider and lower so the crown sits on a stout bole.
-				var sy: float = s * drng.randf_range(0.9, 1.2) * (0.72 if broad else 1.0)
-				var sxz: float = s * (1.15 if broad else 1.0)
+				var sy: float = s * drng.randf_range(0.9, 1.2) * (0.92 if broad else 1.0)
+				var sxz: float = s
 				var b := Basis(Vector3.UP, drng.randf_range(0.0, TAU)).scaled(Vector3(sxz, sy, sxz))
 				var k: int = drng.randi_range(0, 2) + (3 if broad else 0)
 				var tint: Color
