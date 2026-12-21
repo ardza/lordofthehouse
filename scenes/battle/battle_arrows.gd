@@ -79,12 +79,12 @@ func step(dt: float) -> void:
 		if ar.delay > 0.0:
 			ar.delay -= dt
 			var live: bool = ar.shooter != null and ar.shooter.alive() and ar.shooter.state == BattleSoldier.State.FORMED
-			if not ar.drawn and ar.delay < 0.22 and live:
+			if live and not ar.drawn and ar.delay < ar.shooter.impact_time(&"release"):
 				ar.drawn = true
-				ar.shooter.one_shot(ar.shooter.pick_first(BattleSoldier.RELEASE), 0.6)
+				ar.shooter.release()
 			if ar.delay <= 0.0:
 				if live:
-					ar.a = ar.shooter.pos + Vector3(0, 1.5, 0) + ar.shooter.forward() * 0.4
+					ar.a = ar.shooter.pos + Vector3(0, 1.45, 0) + ar.shooter.forward() * 0.55
 					ar.land_t = bf.terrain.arc_ground_hit(ar.a, ar.b, ar.apex)
 				else:
 					arrows.remove_at(k)
