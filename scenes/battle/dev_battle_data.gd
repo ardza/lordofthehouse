@@ -5,10 +5,10 @@ extends RefCounted
 ## the editor before data/*.json exists). Also provides test_setup().
 
 const TROOPS: Dictionary = {
-	"levy_spear": {"id": "levy_spear", "name": "Levy Spearmen", "role": "infantry", "model": "rogue_hooded", "hp": 80.0, "attack": 8.0, "defense": 7.0, "range": 2.2, "speed": 4.5, "morale": 45.0, "formations": ["shield_wall", "line"]},
-	"men_at_arms": {"id": "men_at_arms", "name": "Men-at-Arms", "role": "infantry", "model": "knight", "hp": 120.0, "attack": 14.0, "defense": 14.0, "range": 2.0, "speed": 4.0, "morale": 70.0, "formations": ["shield_wall", "line", "wedge"]},
-	"archers": {"id": "archers", "name": "Archers", "role": "ranged", "model": "rogue", "hp": 70.0, "attack": 10.0, "defense": 5.0, "range": 45.0, "speed": 4.8, "morale": 50.0, "formations": ["line", "skirmish"]},
-	"knights": {"id": "knights", "name": "Knights", "role": "shock", "model": "knight", "hp": 160.0, "attack": 20.0, "defense": 16.0, "range": 2.5, "speed": 8.0, "morale": 85.0, "formations": ["wedge", "line"]},
+	"levy_spear": {"id": "levy_spear", "name": "Levy Spearmen", "role": "infantry", "model": "mrpg_levy", "hp": 80.0, "attack": 8.0, "defense": 7.0, "range": 2.2, "speed": 4.5, "morale": 45.0, "formations": ["shield_wall", "line"]},
+	"men_at_arms": {"id": "men_at_arms", "name": "Men-at-Arms", "role": "infantry", "model": "mrpg_man_at_arms", "hp": 120.0, "attack": 14.0, "defense": 14.0, "range": 2.0, "speed": 4.0, "morale": 70.0, "formations": ["shield_wall", "line", "wedge"]},
+	"archers": {"id": "archers", "name": "Archers", "role": "ranged", "model": "mrpg_archer", "hp": 70.0, "attack": 10.0, "defense": 5.0, "range": 45.0, "speed": 4.8, "morale": 50.0, "formations": ["line", "skirmish"]},
+	"knights": {"id": "knights", "name": "Knights", "role": "shock", "model": "mrpg_knight", "hp": 160.0, "attack": 20.0, "defense": 16.0, "range": 2.5, "speed": 8.0, "morale": 85.0, "formations": ["wedge", "line"]},
 }
 
 const DOCTRINES: Dictionary = {
@@ -68,9 +68,23 @@ static func test_setup(player_doctrine: String = "ridge_holder", enemy_doctrine:
 				{"troop_id": "archers", "count": 12},
 				{"troop_id": "knights", "count": 12},
 			],
-			"troop_models": {"levy_spear": "barbarian", "men_at_arms": "barbarian", "archers": "rogue", "knights": "knight"},
+			"troop_models": {"levy_spear": "mrpg_rival_levy", "men_at_arms": "mrpg_rival_man_at_arms",
+				"archers": "mrpg_rival_archer", "knights": "mrpg_rival_knight"},
 		},
 		"kind": "province",
 		"modifiers": [],
 		"traitor_gates": false,
 	}
+
+## Seeded setups of three sizes (per side ~40 / ~80 / ~120) for pacing and
+## performance measurements (tests/test_battle_pacing.gd, dev_perf.gd).
+static func sized_setup(size: String, seed_value: int = 4242, p_doc: String = "ridge_holder", e_doc: String = "brawler") -> Dictionary:
+	var s: Dictionary = test_setup(p_doc, e_doc, seed_value)
+	var k: float = {"small": 0.67, "medium": 1.34, "large": 2.0}.get(size, 1.0)
+	for side: String in ["player", "enemy"]:
+		var army: Array = (s[side] as Dictionary)["army"] as Array
+		for e_v: Variant in army:
+			var e: Dictionary = e_v as Dictionary
+			e["count"] = maxi(2, int(round(float(e["count"]) * k)))
+	s["id"] = "battle_%s" % size
+	return s

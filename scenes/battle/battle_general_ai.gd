@@ -264,7 +264,7 @@ func _context(own: Array[BattleRegiment], enemies: Array[BattleRegiment]) -> Dic
 		"enemy_worn": enemy_worn,
 		"friend_wavering": friend_wav,
 		"ranged_adv": float(our_r - their_r) / float(maxi(1, our_r + their_r)),
-		"time_press": clampf((bf.time - 110.0) / 130.0, 0.0, 1.0),
+		"time_press": clampf((bf.time - 150.0) / 160.0, 0.0, 1.0),
 		"enemy_center": center,
 		"enemy_half": e_half,
 		"wings_out": wings_out,
@@ -550,7 +550,8 @@ func _think_general(g: BattleRegiment, own: Array[BattleRegiment], _ctx: Diction
 	center /= float(cn)
 	# Brawler generals lead from the front (and fall more often).
 	if w_agg >= 0.8 and lead != null:
-		var p: Vector3 = lead.anchor + lead.forward() * -2.0
+		# Close behind the leading regiment's rear rank, not inside its press.
+		var p: Vector3 = lead.anchor - lead.forward() * (lead.depth() + 3.0)
 		g.command(BattleRegiment.Order.GUARD, p, lead.facing, null, [], lead.running)
 		return
 	var wav: BattleRegiment = null

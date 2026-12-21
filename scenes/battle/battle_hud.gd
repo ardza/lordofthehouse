@@ -13,7 +13,9 @@ var _feed: VBoxContainer
 var _feed_items: Array[Dictionary] = []
 var _clock: Label
 var _focus_label: Label
-var _controls: Label
+var _controls: PanelContainer
+var _speed_prompt: ButtonPrompt
+var _mode_label: Label
 var _card: PanelContainer
 var _card_box: VBoxContainer
 var _paused_label: Label
@@ -51,14 +53,7 @@ func build(setup: Dictionary, doctrine_names: Array[String]) -> void:
 	_focus_label.position = Vector2(-600, -150)
 	_focus_label.size = Vector2(1200, 48)
 	root.add_child(_focus_label)
-	_controls = Label.new()
-	_controls.add_theme_font_size_override(&"font_size", 26)
-	_controls.add_theme_color_override(&"font_color", Color(0.85, 0.80, 0.70, 0.9))
-	_controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_controls.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_controls.position = Vector2(-900, -86)
-	_controls.size = Vector2(870, 60)
-	root.add_child(_controls)
+	_build_legend(root)
 	_paused_label = Label.new()
 	_paused_label.text = "PAUSED"
 	_paused_label.theme_type_variation = &"HeadingXL"
@@ -84,6 +79,50 @@ func build(setup: Dictionary, doctrine_names: Array[String]) -> void:
 	_card_box.add_theme_constant_override(&"separation", 14)
 	m.add_child(_card_box)
 	set_controls_text(1.0, "")
+
+## Orders legend, bottom right: big DualSense glyphs readable from the couch.
+func _build_legend(root: Control) -> void:
+	_controls = PanelContainer.new()
+	_controls.add_theme_stylebox_override(&"panel", _box(Color(0.05, 0.04, 0.04, 0.62), 10))
+	_controls.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_controls.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_controls.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_controls.offset_left = -36.0
+	_controls.offset_top = -36.0
+	_controls.offset_right = -36.0
+	_controls.offset_bottom = -36.0
+	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_controls)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 10)
+	_controls.add_child(col)
+	_mode_label = Label.new()
+	_mode_label.add_theme_font_size_override(&"font_size", 28)
+	_mode_label.add_theme_color_override(&"font_color", GOLD)
+	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	col.add_child(_mode_label)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override(&"h_separation", 34)
+	g.add_theme_constant_override(&"v_separation", 10)
+	col.add_child(g)
+	_speed_prompt = ButtonPrompt.new(&"cross", "Speed 1x", 46.0)
+	var items: Array = [
+		[&"l1+r1", "Regiments"], [&"triangle", "Follow General"],
+		[&"square", "Auto-cam"], [&"", ""],
+		[&"lstick", "Move"], [&"rstick", "Turn"],
+		[&"l2+r2", "Zoom"], [&"options", "Pause"],
+	]
+	for it: Array in items:
+		if StringName(it[0]) == &"":
+			g.add_child(_speed_prompt)
+		else:
+			g.add_child(ButtonPrompt.new(StringName(it[0]), String(it[1]), 46.0))
+	for c: Node in g.get_children():
+		var bp := c as ButtonPrompt
+		if bp != null:
+			bp.text_label.add_theme_font_size_override(&"font_size", 30)
+			bp.text_label.add_theme_color_override(&"font_color", INK)
 
 func _box(bg: Color, radius: int, edge: Color = Color(0.42, 0.32, 0.18)) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -174,7 +213,10 @@ func set_clock(t: float, speed: float) -> void:
 	_clock.text = "%d:%02d%s" % [int(t) / 60, int(t) % 60, "   2x" if speed > 1.5 else ""]
 
 func set_controls_text(speed: float, cam_mode: String) -> void:
-	_controls.text = "L1/R1 Regiments   △ General   □ Auto-cam   ✕ Speed %dx%s" % [int(speed), ("   [" + cam_mode + "]") if cam_mode != "" else ""]
+	if _speed_prompt == null:
+		return
+	_speed_prompt.set_text("Speed %dx" % int(speed))
+	_mode_label.text = "Camera: %s" % (cam_mode if cam_mode != "" else "Free")
 
 func set_focus_text(t: String) -> void:
 	_focus_label.text = t
@@ -225,12 +267,21 @@ func _card_label(text: String, variation: StringName, size: int = 0, color: Colo
 	_card_box.add_child(l)
 	return l
 
+func _card_prompt(glyph: StringName, text: String) -> void:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var bp := ButtonPrompt.new(glyph, text, 52.0)
+	bp.text_label.add_theme_font_size_override(&"font_size", 34)
+	bp.text_label.add_theme_color_override(&"font_color", GOLD)
+	row.add_child(bp)
+	_card_box.add_child(row)
+
 func show_intro(location: String, lines: Array[String]) -> void:
 	_clear_card()
 	_card_label(location, &"HeadingXL")
 	for ln: String in lines:
 		_card_label(ln, &"", 32)
-	_card_label("Press Cross to begin", &"", 28, GOLD)
+	_card_prompt(&"cross", "Begin the battle")
 	_card.visible = true
 
 func hide_card() -> void:
@@ -245,5 +296,5 @@ func show_result(victory: bool, lines: Array[String], losses: Array[String]) -> 
 	_card_box.add_child(sep)
 	for ln: String in losses:
 		_card_label(ln, &"", 28, Color(0.85, 0.80, 0.70))
-	_card_label("Press Cross to continue", &"", 28, GOLD)
+	_card_prompt(&"cross", "Continue")
 	_card.visible = true

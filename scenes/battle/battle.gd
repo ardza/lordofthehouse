@@ -16,9 +16,17 @@ signal resolved(result: Dictionary)
 enum Phase { INTRO, FIGHT, ENDED }
 
 const DT: float = 0.05
-const TIME_CAP: float = 360.0
+const TIME_CAP: float = 480.0
 const CELL: float = 3.0
 const INTRO_TIME: float = 9.0
+## Pacing (tuned so 40-120 a side fight for roughly 3-5 minutes at 1x).
+const SWING_MIN: float = 1.9
+const SWING_MAX: float = 3.1
+const ROUT_AT: float = 13.0
+const DMG_MUL: float = 1.1
+const LOSS_MORALE: float = 40.0
+## Bodies that stay on the field; older ones sink into the mud.
+const MAX_CORPSES: int = 150
 
 ## Tests set this false before adding to the tree: no meshes, no audio, no HUD.
 var visuals: bool = true
@@ -63,6 +71,11 @@ var _rings: MultiMesh
 var _own_pause: bool = false
 var _march_t: float = 0.0
 var _names: Array[String] = ["", ""]
+var _corpses: Array[BattleSoldier] = []
+## Last frame's cost of the fixed-step simulation / visual update (dev_perf.gd).
+var perf_step_us: int = 0
+var _step_n: int = 0
+var perf_vis_us: int = 0
 
 ## Resumes from our own fallback pause (when Overlays has no pause screen).
 class PauseWatch extends Node:
@@ -117,14 +130,14 @@ func _build() -> void:
 		for r: BattleRegiment in regs:
 			var n: int = r.alive_count()
 			for s: BattleSoldier in r.soldiers:
-				var p: Vector3 = r.slot_world(s.slot, n)
+				var p: Vector3 = slot_of(s, n)
 				p.y = terrain.height_at(p.x, p.z)
 				s.pos = p
 				s.prev_pos = p
-				s.yaw = r.facing
-				s.prev_yaw = r.facing
+				s.yaw = r.facing + s.yaw_jit
+				s.prev_yaw = s.yaw
 				s.position = p
-				s.rotation.y = r.facing
+				s.rotation.y = s.yaw
 	if not visuals:
 		return
 	for s: BattleSoldier in soldiers:
@@ -197,7 +210,6 @@ func _build_army(side: int) -> void:
 	var ai := BattleGeneralAI.new(side, self, doc_id, doc, skill, _names[side])
 	ais.append(ai)
 	var models: Dictionary = sd.get("troop_models", sd.get("models", {})) as Dictionary
-	var gen_model: StringName = &""
 	var army: Array = sd.get("army", []) as Array
 	for entry_v: Variant in army:
 		var entry: Dictionary = entry_v as Dictionary
@@ -209,10 +221,8 @@ func _build_army(side: int) -> void:
 		var count: int = int(entry.get("count", 0))
 		if count <= 0:
 			continue
-		var model: StringName = StringName(String(models.get(tid, entry.get("model", troop.get("model", "knight")))))
 		var role: String = String(troop.get("role", "infantry"))
-		if role == "shock" or gen_model == &"":
-			gen_model = model
+		var model: StringName = BattleLook.resolve_model(String(models.get(tid, entry.get("model", troop.get("model", "")))), tid, role, side)
 		var nregs: int = maxi(1, int(ceil(float(count) / 16.0)))
 		if role == "shock" and ai.w_flank > 0.6 and count >= 10:
 			nregs = maxi(2, nregs)
@@ -225,9 +235,10 @@ func _build_army(side: int) -> void:
 			var r: BattleRegiment = _new_regiment(side, tid, troop, role, model, c, ai, skill)
 			r.display_name = String(troop.get("name", tid.capitalize()))
 	# The General himself, with a bigger banner.
-	var gtroop: Dictionary = {"id": "general", "role": "general", "hp": 340.0, "attack": 20.0, "defense": 18.0,
+	var gtroop: Dictionary = {"id": "general", "role": "general", "hp": 420.0, "attack": 20.0, "defense": 20.0,
 		"speed": 1.8, "morale": 100.0, "formations": ["line"], "name": "General"}
-	var gr: BattleRegiment = _new_regiment(side, "general", gtroop, "general", gen_model if gen_model != &"" else &"knight", 1, ai, skill)
+	var gen_model: StringName = BattleLook.resolve_model(String(models.get("general", "mrpg_general")), "general", "general", side)
+	var gr: BattleRegiment = _new_regiment(side, "general", gtroop, "general", gen_model, 1, ai, skill)
 	gr.display_name = _names[side]
 	gr.wing = "general"
 	generals[side] = gr.soldiers[0]
@@ -243,9 +254,14 @@ func _new_regiment(side: int, tid: String, troop: Dictionary, role: String, mode
 	r.role = role
 	for f: Variant in (troop.get("formations", ["line"]) as Array):
 		r.allowed_formations.append(String(f))
-	r.base_morale = float(troop.get("morale", 60.0)) * (0.85 + 0.3 * skill)
+	# morale_mod (an earned name steadies or shakes the men) and rout_mod
+	# (fraction added to the rout threshold) come from the campaign.
+	var sd: Dictionary = _side_dict(side)
+	var mmod: float = clampf(float(sd.get("morale_mod", 0.0)), -0.5, 0.5)
+	var rmod: float = clampf(float(sd.get("rout_mod", 0.0)), -0.5, 0.5)
+	r.base_morale = float(troop.get("morale", 60.0)) * (0.85 + 0.3 * skill) * (1.0 + mmod)
 	r.morale = r.base_morale
-	r.rout_at = 16.0 + 30.0 * clampf(ai.w_rout, -0.3, 0.3)
+	r.rout_at = (ROUT_AT + 30.0 * clampf(ai.w_rout, -0.3, 0.3)) * (1.0 + rmod)
 	r.waver_at = r.rout_at + 18.0
 	r.ammo = 18 if role == "ranged" else 0
 	r.start_count = count
@@ -274,56 +290,20 @@ func _army_center(side: int) -> Vector3:
 		n += 1
 	return c / float(maxi(1, n))
 
-## All lighting / sky / post in one place (overcast late afternoon, haze).
+## Shared look (scenes/shared/atmosphere.gd): HDR sky, aerial-perspective
+## haze and a low warm sun; the battle preset is the moodiest of the set.
 func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.name = "Environment"
-	var env := Environment.new()
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.33, 0.40, 0.50)
-	sm.sky_horizon_color = Color(0.70, 0.66, 0.60)
-	sm.ground_bottom_color = Color(0.16, 0.15, 0.13)
-	sm.ground_horizon_color = Color(0.66, 0.62, 0.56)
-	sm.sky_curve = 0.12
-	sm.sun_angle_max = 18.0
-	sm.sun_curve = 0.2
-	sky.sky_material = sm
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.55
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
-	env.ssao_enabled = true
-	env.ssao_radius = 1.4
-	env.ssao_intensity = 1.8
-	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.1
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.58, 0.60, 0.60)
-	env.fog_density = 0.0016
-	env.fog_sun_scatter = 0.18
-	env.fog_aerial_perspective = 0.35
-	env.fog_sky_affect = 0.35
-	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = 0.8
+	var env: Environment = Atmosphere.make_environment(&"battle")
+	# A field of men needs to read at 100 m: a touch less haze than the
+	# preset, and a slightly lifted ambient so shadowed ranks aren't black.
+	env.fog_density *= 0.55
+	env.ambient_light_energy = maxf(env.ambient_light_energy, 0.6)
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-27.0, -128.0, 0.0)
-	sun.light_color = Color(1.0, 0.87, 0.70)
-	sun.light_energy = 1.55
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
-	sun.directional_shadow_max_distance = 230.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	var sun: DirectionalLight3D = Atmosphere.make_sun(&"battle")
+	sun.directional_shadow_max_distance = 190.0
 	add_child(sun)
 
 # ------------------------------------------------------------------ banners
@@ -484,6 +464,10 @@ func short_name(side: int) -> String:
 func wing_phrase(target_side: int, wing: String, _viewer: int) -> String:
 	return "%s %s flank" % [side_word(target_side, false), wing]
 
+## "Our left wing breaks" but "Our levy spearmen break".
+func _singular(r: BattleRegiment) -> bool:
+	return r.wing == "left" or r.wing == "right"
+
 func reg_phrase(r: BattleRegiment, cap: bool) -> String:
 	var w: String = side_word(r.side, cap)
 	if r.wing == "left" or r.wing == "right":
@@ -547,10 +531,13 @@ func _process(delta: float) -> void:
 		Phase.FIGHT, Phase.ENDED:
 			_acc += delta * sim_speed
 			var steps: int = 0
+			var t0: int = Time.get_ticks_usec()
 			while _acc >= DT and steps < 8:
 				_acc -= DT
 				_step(DT)
 				steps += 1
+			if steps > 0:
+				perf_step_us = Time.get_ticks_usec() - t0
 			if steps >= 8:
 				_acc = 0.0
 	if phase == Phase.ENDED and not _result_shown:
@@ -558,7 +545,9 @@ func _process(delta: float) -> void:
 		if _end_t > 3.5:
 			_show_result()
 	if visuals:
+		var t1: int = Time.get_ticks_usec()
 		_update_visuals(delta)
+		perf_vis_us = Time.get_ticks_usec() - t1
 
 func start_fight() -> void:
 	if phase != Phase.INTRO:
@@ -589,6 +578,7 @@ func _step(dt: float) -> void:
 		_after_step(dt)
 		return
 	time += dt
+	_step_n += 1
 	for s: BattleSoldier in soldiers:
 		s.prev_pos = s.pos
 		s.prev_yaw = s.yaw
@@ -611,6 +601,7 @@ func _step(dt: float) -> void:
 	_hot_w = maxf(0.0, _hot_w - dt * 0.15)
 	_check_end()
 
+
 ## After the end: winners stand and cheer; the beaten keep running.
 func _after_step(dt: float) -> void:
 	_rebuild_hash()
@@ -624,7 +615,15 @@ func _after_step(dt: float) -> void:
 		elif s.state == BattleSoldier.State.DEAD:
 			s.death_t += dt
 		elif s.alive():
-			s.vel = Vector3.ZERO
+			s.vel = s.vel.lerp(Vector3.ZERO, clampf(dt * 5.0, 0.0, 1.0))
+			s.pos += s.vel * dt
+			s.pos.y = terrain.height_at(s.pos.x, s.pos.z)
+			# Winners cheer in ragged bursts while the enemy runs.
+			s.cheer_cd -= dt
+			if s.cheer_cd <= 0.0 and s.lock <= 0.0:
+				s.cheer_cd = rng.randf_range(2.5, 7.0)
+				if rng.randf() < 0.75:
+					s.cheer()
 			s.anim(&"idle")
 	arrows.step(dt)
 
@@ -681,7 +680,7 @@ func _separation(s: BattleSoldier) -> Vector3:
 				var dx: float = s.pos.x - o.pos.x
 				var dz: float = s.pos.z - o.pos.z
 				var d2: float = dx * dx + dz * dz
-				var min_d: float = 0.95 if o.side != s.side else 0.8
+				var min_d: float = 1.1 if o.side != s.side else 0.8
 				if d2 < min_d * min_d and d2 > 0.000001:
 					var d: float = sqrt(d2)
 					push += Vector3(dx / d, 0.0, dz / d) * (min_d - d) * 5.0
@@ -689,33 +688,42 @@ func _separation(s: BattleSoldier) -> Vector3:
 
 ## Hard constraint: no two living men share the same ground.
 func _resolve_overlaps() -> void:
-	for k: int in _hash.keys():
-		var cell: Array = _hash[k] as Array
-		var cx: int = k / 1000
-		var cz: int = k % 1000
-		for a_v: Variant in cell:
-			var a: BattleSoldier = a_v as BattleSoldier
+	# Each pair once: same cell (b after a), then the 4 "forward" neighbours.
+	for k: int in _hash:
+		var cell: Array = _hash[k]
+		var n: int = cell.size()
+		for ia: int in n:
+			var a: BattleSoldier = cell[ia]
 			if a.gone():
 				continue
-			for i: int in range(cx - 1, cx + 2):
-				for j: int in range(cz - 1, cz + 2):
-					var k2: int = i * 1000 + j
-					if not _hash.has(k2):
-						continue
+			for ib: int in range(ia + 1, n):
+				_push_apart(a, cell[ib] as BattleSoldier)
+			for off: int in HALF_NEIGH:
+				var k2: int = k + off
+				if _hash.has(k2):
 					for b_v: Variant in (_hash[k2] as Array):
-						var b: BattleSoldier = b_v as BattleSoldier
-						if b.uid <= a.uid or b.gone():
-							continue
-						var dx: float = b.pos.x - a.pos.x
-						var dz: float = b.pos.z - a.pos.z
-						var d2: float = dx * dx + dz * dz
-						var md: float = 1.0 if a.side != b.side else 0.82
-						if d2 < md * md:
-							var d: float = sqrt(d2)
-							var n := Vector3(dx / d, 0.0, dz / d) if d > 0.0001 else Vector3(1.0, 0.0, 0.0)
-							var push: float = (md - maxf(d, 0.0001)) * 0.5
-							a.pos -= n * push
-							b.pos += n * push
+						_push_apart(a, b_v as BattleSoldier)
+
+## Cell-key offsets (x * 1000 + z) of half the 8-neighbourhood.
+const HALF_NEIGH: Array[int] = [1000, 1001, 1, -999]
+
+func _push_apart(a: BattleSoldier, b: BattleSoldier) -> void:
+	if b.gone():
+		return
+	var dx: float = b.pos.x - a.pos.x
+	var dz: float = b.pos.z - a.pos.z
+	var d2: float = dx * dx + dz * dz
+	var md: float = 1.05 if a.side != b.side else 0.8
+	if d2 >= md * md:
+		return
+	var d: float = sqrt(d2)
+	var nx: float = dx / d if d > 0.0001 else 1.0
+	var nz: float = dz / d if d > 0.0001 else 0.0
+	var push: float = (md - maxf(d, 0.0001)) * 0.5
+	a.pos.x -= nx * push
+	a.pos.z -= nz * push
+	b.pos.x += nx * push
+	b.pos.z += nz * push
 
 # ------------------------------------------------------------------ regiments
 
@@ -757,10 +765,17 @@ func _update_regiment(r: BattleRegiment, dt: float) -> void:
 			_on_first_contact(r, foe)
 	else:
 		r.contact_t = 0.0
-	# Live targets: chase what we were sent at.
-	if r.order_target != null and r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE, BattleRegiment.Order.REINFORCE]:
-		if r.order_target.present_count() > 0:
-			r.goal = r.order_target.c_step
+	# Live targets: chase what we were sent at. Formed enemies are met front
+	# to front at the part of their line ahead of us (lines, not a scrum);
+	# only routers are run through.
+	if r.order_target != null and r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE,
+			BattleRegiment.Order.REINFORCE, BattleRegiment.Order.ADVANCE]:
+		var ot: BattleRegiment = r.order_target
+		if ot.present_count() > 0:
+			if r.order == BattleRegiment.Order.PURSUE or ot.status == BattleRegiment.Status.ROUTING:
+				r.goal = ot.c_step
+			elif r.order != BattleRegiment.Order.ADVANCE or r.stop_dist <= 0.0:
+				r.goal = front_point(r, ot, 1.6)
 	var target_p: Vector3 = r.waypoints[0] if not r.waypoints.is_empty() else r.goal
 	var to: Vector3 = BattleGeneralAI._flat(target_p - r.anchor)
 	var dist: float = to.length()
@@ -777,9 +792,9 @@ func _update_regiment(r: BattleRegiment, dt: float) -> void:
 				gap += BattleGeneralAI._flat(s.target.pos - s.pos).length()
 				gn += 1
 		gap /= float(maxi(1, gn))
-		if gap > 1.7:
-			var fdir: Vector3 = BattleGeneralAI._flat(foe.c_step - r.anchor)
-			if fdir.length() > 0.5:
+		if gap > 1.9:
+			var fdir: Vector3 = BattleGeneralAI._flat(front_point(r, foe, 1.2) - r.anchor)
+			if fdir.length() > 0.3:
 				r.anchor += fdir.normalized() * minf(0.6 * dt, fdir.length())
 	elif not halted and dist > 0.6:
 		var walk: float = BattleSoldier.walk_of(r.troop)
@@ -801,6 +816,23 @@ func _update_regiment(r: BattleRegiment, dt: float) -> void:
 	r.anchor.z = clampf(r.anchor.z, -BattleTerrain.HALF + 4.0, BattleTerrain.HALF - 4.0)
 	r.anchor.y = terrain.height_at(r.anchor.x, r.anchor.z)
 
+## Where our front rank should stand to meet `ot`: just off its front, at
+## the stretch of its line that lies ahead of us.
+func front_point(r: BattleRegiment, ot: BattleRegiment, gap: float) -> Vector3:
+	var cdir: Vector3 = BattleGeneralAI._flat(ot.c_step - r.anchor)
+	if cdir.length() < 0.5:
+		return r.anchor
+	cdir = cdir.normalized()
+	# Frontal approach: keep our place along the battle line. Flank and rear
+	# attacks go straight for the body of the enemy.
+	var fwd: Vector3 = ais[r.side].fwd()
+	if cdir.dot(fwd) < 0.6:
+		return ot.c_step - cdir * (ot.d_step * 0.5 + gap)
+	var side_v: Vector3 = fwd.cross(Vector3.UP)
+	var lim: float = ot.w_step * 0.5 + r.w_step * 0.5 + 1.0
+	var lat: float = clampf((r.anchor - ot.c_step).dot(side_v), -lim, lim)
+	return ot.c_step + side_v * lat - fwd * (ot.d_step * 0.5 + gap)
+
 func _on_first_contact(r: BattleRegiment, foe: BattleRegiment) -> void:
 	var p: Vector3 = r.centroid().lerp(foe.centroid(), 0.5)
 	if not _first_clash:
@@ -815,11 +847,26 @@ func _on_first_contact(r: BattleRegiment, foe: BattleRegiment) -> void:
 
 # ------------------------------------------------------------------ soldiers
 
+## Formation slot plus this man's own small offset (men, not a grid).
+func slot_of(s: BattleSoldier, n: int) -> Vector3:
+	var r: BattleRegiment = s.regiment
+	var p: Vector3 = r.slot_world(s.slot, n)
+	if r.formation == BattleRegiment.Formation.SHIELD_WALL:
+		return p + Basis(Vector3.UP, r.facing) * (s.jit * 0.4)
+	return p + Basis(Vector3.UP, r.facing) * s.jit
+
 func _update_soldier(s: BattleSoldier, dt: float) -> void:
 	if s.lock > 0.0:
 		s.lock -= dt
+	if s.aim_t > 0.0:
+		s.aim_t -= dt
 	if s.state == BattleSoldier.State.DEAD:
 		s.death_t += dt
+		if s.vel.length_squared() > 0.0001:
+			# Falling bodies keep a little of the blow's momentum.
+			s.pos += s.vel * dt
+			s.vel *= maxf(0.0, 1.0 - dt * 6.0)
+			s.pos.y = terrain.height_at(s.pos.x, s.pos.z)
 		return
 	if s.state == BattleSoldier.State.FLED:
 		return
@@ -832,31 +879,35 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 		if s.strike_t < 0.0:
 			var st: BattleSoldier = s.strike_target
 			s.strike_target = null
-			if st != null and not st.gone() and BattleGeneralAI._flat(st.pos - s.pos).length() <= 2.3:
+			if st != null and not st.gone() and BattleGeneralAI._flat(st.pos - s.pos).length() <= s.reach() + 0.7:
 				_strike(s, st)
 	var n: int = maxi(1, r.n_step)
-	var slot_p: Vector3 = r.slot_world(s.slot, n)
+	var slot_p: Vector3 = slot_of(s, n)
 	var melee_ok: bool = s.role != "ranged" or r.ammo <= 0
-	if s.state == BattleSoldier.State.FORMED and r.near_enemy_d < r.w_step + r.d_step + 8.0:
-		var radius: float = 2.4
-		if r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE, BattleRegiment.Order.REINFORCE] or r.engaged:
+	# Waiting men look for a foe every few steps (staggered), not every step.
+	if s.state == BattleSoldier.State.FORMED and r.near_enemy_d < r.w_step + r.d_step + 8.0 \
+			and (s.uid + _step_n) % (2 if (r.engaged or r.chasing()) else 3) == 0:
+		var radius: float = 2.6
+		if r.chasing() or r.order == BattleRegiment.Order.REINFORCE or r.engaged:
 			radius = 4.5
 		if s.is_general:
-			radius = 3.0
+			radius = 2.4
 		if not melee_ok:
-			radius = 1.7
+			radius = 1.9
 		var e: BattleSoldier = _nearest_enemy(s.pos, radius, s.side)
 		if e != null:
 			s.target = e
 			s.state = BattleSoldier.State.FIGHTING
-			s.swing_cd = rng.randf_range(0.1, 0.6)
+			s.swing_cd = rng.randf_range(0.3, 1.2)
 	elif s.state == BattleSoldier.State.FIGHTING:
 		var t: BattleSoldier = s.target
 		if t == null or t.gone() or BattleGeneralAI._flat(t.pos - s.pos).length() > 5.5:
 			s.target = _nearest_enemy(s.pos, 3.5, s.side)
 			if s.target == null:
 				s.state = BattleSoldier.State.FORMED
-		var leash: float = 14.0 if r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE] else 8.0
+			else:
+				s.swing_cd = maxf(s.swing_cd, rng.randf_range(0.3, 0.8))
+		var leash: float = 14.0 if r.chasing() else 8.0
 		if s.state == BattleSoldier.State.FIGHTING and s.strike_t < 0.0 and BattleGeneralAI._flat(s.pos - slot_p).length() > leash:
 			s.state = BattleSoldier.State.FORMED
 			s.target = null
@@ -864,19 +915,22 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 	var max_v: float = s.walk_speed * 1.3
 	var tdist: float = 99.0
 	var fighting: bool = s.state == BattleSoldier.State.FIGHTING and s.target != null
+	var reach: float = s.reach()
 	if fighting:
 		var t2: BattleSoldier = s.target
 		var away: Vector3 = BattleGeneralAI._flat(s.pos - t2.pos)
 		tdist = away.length()
-		desired = t2.pos + (away / maxf(0.01, tdist)) * 1.15
+		# Stand off at weapon's length: spears keep the enemy at the point,
+		# swords close to arm's reach. Nobody stands inside his foe.
+		desired = t2.pos + (away / maxf(0.01, tdist)) * (reach - 0.35)
 		# Hold the line: don't let duels drag men far out of their rank,
 		# unless charging, pursuing or cutting down routers.
-		var loose: bool = r.order in [BattleRegiment.Order.CHARGE, BattleRegiment.Order.PURSUE] or t2.state == BattleSoldier.State.ROUTING or s.is_general
+		var loose: bool = r.chasing() or t2.state == BattleSoldier.State.ROUTING or s.is_general
 		var off: Vector3 = BattleGeneralAI._flat(desired - slot_p)
 		var lim: float = 5.0 if loose else 2.4
 		if off.length() > lim:
 			desired = slot_p + off.normalized() * lim
-		max_v = s.run_speed if tdist > 3.0 else s.walk_speed
+		max_v = s.run_speed if tdist > 3.5 else s.walk_speed * 0.8
 		t2.regiment.pressure += 1
 	else:
 		var err: float = BattleGeneralAI._flat(slot_p - s.pos).length()
@@ -885,62 +939,79 @@ func _update_soldier(s: BattleSoldier, dt: float) -> void:
 	var to: Vector3 = BattleGeneralAI._flat(desired - s.pos)
 	var d: float = to.length()
 	var want := Vector3.ZERO
-	if d > 0.05:
+	# Busy men (mid-swing, reeling) only shuffle.
+	var busy: float = 0.35 if s.lock > 0.0 else 1.0
+	if d > 0.12:
 		var sf: float = terrain.speed_factor(s.pos, to)
-		want = to / d * minf(max_v * sf, d * 1.8)
-	s.vel = s.vel.lerp(want, clampf(dt * 7.0, 0.0, 1.0))
+		want = to / d * minf(max_v * sf * busy, d * 1.6)
+	s.vel = s.vel.lerp(want, clampf(dt * 6.0, 0.0, 1.0))
 	s.pos += s.vel * dt
 	s.pos.x = clampf(s.pos.x, -BattleTerrain.HALF - 10.0, BattleTerrain.HALF + 10.0)
 	s.pos.z = clampf(s.pos.z, -BattleTerrain.HALF - 10.0, BattleTerrain.HALF + 10.0)
 	s.pos.y = terrain.height_at(s.pos.x, s.pos.z)
 	var speed: float = Vector2(s.vel.x, s.vel.z).length()
-	var want_yaw: float = r.facing
+	var want_yaw: float = r.facing + s.yaw_jit
+	var turn: float = 6.0
 	if fighting:
 		want_yaw = BattleSoldier.yaw_of(BattleGeneralAI._flat(s.target.pos - s.pos))
-	elif speed > 0.45:
+		turn = 9.0
+	elif s.aim_t > 0.0:
+		want_yaw = BattleSoldier.yaw_of(BattleGeneralAI._flat(s.aim_at - s.pos))
+	elif speed > 0.6:
 		want_yaw = BattleSoldier.yaw_of(s.vel)
-	s.yaw = rotate_toward(s.yaw, want_yaw, dt * 6.0)
+	s.yaw = rotate_toward(s.yaw, want_yaw, dt * turn)
 	if r.order == BattleRegiment.Order.CHARGE and r.running and speed > s.walk_speed * 1.6:
 		s.charge_t = 0.6
 	else:
 		s.charge_t = maxf(0.0, s.charge_t - dt)
 	if fighting:
 		s.swing_cd -= dt
-		if tdist <= 1.75 and s.swing_cd <= 0.0 and s.strike_t < 0.0:
-			s.begin_attack(s.target)
-			s.swing_cd = rng.randf_range(1.05, 1.75) * (0.9 if s.role == "shock" else 1.0)
+		if tdist <= reach and s.swing_cd <= 0.0 and s.strike_t < 0.0 and s.lock <= 0.0:
+			s.begin_attack(s.target, tdist < 1.4)
+			s.swing_cd = rng.randf_range(SWING_MIN, SWING_MAX) * (0.85 if s.role == "shock" else 1.0)
 		if visuals and rng.randf() < dt * 0.25:
 			terrain.add_trample(s.pos, 0.06, 1.4)
-		if speed > 2.2:
-			s.anim(&"run")
-		elif speed > 0.35:
-			s.anim(&"walk")
+		if speed > 0.3:
+			s.move_anim(speed)
+		elif s.has_shield and r.role != "general" and (s.uid + int(time * 0.5)) % 3 != 0:
+			s.anim(&"block")          # shield up between blows
 		else:
-			s.anim(&"idle")
+			s.anim(&"ready_idle")
+	elif s.aim_t > 0.0:
+		pass                          # drawing / holding at full draw
+	elif speed > 0.25:
+		s.move_anim(speed)
+	elif r.formation == BattleRegiment.Formation.SHIELD_WALL and s.has_shield and r.near_enemy_d < 22.0:
+		s.anim(&"block")
+	elif r.near_enemy_d < 30.0 or r.engaged:
+		s.anim(&"ready_idle")
 	else:
-		if speed > 2.3:
-			s.anim(&"run")
-		elif speed > 0.25:
-			s.anim(&"walk")
-		elif r.formation == BattleRegiment.Formation.SHIELD_WALL and r.role == "infantry" and r.near_enemy_d < 22.0:
-			s.anim(&"block")
-		elif r.role == "ranged" and r.order == BattleRegiment.Order.VOLLEY and r.ammo > 0:
-			s.anim(s.pick_first(BattleSoldier.DRAW))
-		else:
-			s.anim(&"idle")
+		s.anim(&"idle")
 
 func _update_router(s: BattleSoldier, dt: float) -> void:
+	if s.lock > 0.0:
+		return
 	var to: Vector3 = BattleGeneralAI._flat(s.flee_target - s.pos)
 	var d: float = to.length()
 	var want := Vector3.ZERO
-	if d > 0.1:
+	# A beat of hesitation, turning away, before the run.
+	if s.flee_delay > 0.0:
+		s.flee_delay -= dt
+		s.yaw = rotate_toward(s.yaw, BattleSoldier.yaw_of(to), dt * 3.5)
+		if d > 0.1:
+			want = to / d * s.walk_speed * 0.6
+	elif d > 0.1:
 		want = to / d * s.run_speed * 0.92 * terrain.speed_factor(s.pos, to)
-	s.vel = s.vel.lerp(want, clampf(dt * 5.0, 0.0, 1.0))
+	s.vel = s.vel.lerp(want, clampf(dt * 4.0, 0.0, 1.0))
 	s.pos += s.vel * dt
 	s.pos.y = terrain.height_at(s.pos.x, s.pos.z)
 	if s.vel.length_squared() > 0.1:
 		s.yaw = rotate_toward(s.yaw, BattleSoldier.yaw_of(s.vel), dt * 6.0)
-	s.anim(s.pick_first(BattleSoldier.ROUT_RUN))
+	var sp: float = Vector2(s.vel.x, s.vel.z).length()
+	if sp > 0.2:
+		s.move_anim(sp, true)
+	else:
+		s.anim(&"idle")
 	if absf(s.pos.z) > BattleTerrain.HALF - 1.0 or absf(s.pos.x) > BattleTerrain.HALF - 1.0:
 		s.state = BattleSoldier.State.FLED
 		s.visible = false
@@ -968,7 +1039,7 @@ func _strike(a: BattleSoldier, d: BattleSoldier) -> void:
 	var contact: Vector3 = a.pos.lerp(d.pos, 0.6) + Vector3(0, 1.15, 0)
 	var charging: bool = a.charge_t > 0.0
 	if rng.randf() < chance:
-		var dmg: float = a.attack * rng.randf_range(0.75, 1.25) * 1.7 * 10.0 / (10.0 + d.defense * 0.7)
+		var dmg: float = a.attack * rng.randf_range(0.75, 1.25) * DMG_MUL * 10.0 / (10.0 + d.defense * 0.7)
 		dmg *= ASPECT_DMG[aspect]
 		dmg *= 1.0 + elev * 0.15
 		if a.strike_heavy:
@@ -1028,6 +1099,10 @@ func _kill(d: BattleSoldier, from_side: int, by: BattleRegiment) -> void:
 	var reg: BattleRegiment = d.regiment
 	d.killed_by_side = from_side
 	d.die()
+	if visuals:
+		_corpses.append(d)
+		if _corpses.size() > MAX_CORPSES:
+			_corpses.pop_front().start_sink()
 	if by != null:
 		by.kills += 1
 		by.morale += 0.4
@@ -1040,7 +1115,7 @@ func _kill(d: BattleSoldier, from_side: int, by: BattleRegiment) -> void:
 		_general_fell(d.side)
 		return
 	var disc: float = ais[reg.side].w_disc
-	reg.morale -= 52.0 / float(maxi(1, reg.start_count)) * (1.0 - 0.35 * disc)
+	reg.morale -= LOSS_MORALE / float(maxi(1, reg.start_count)) * (1.0 - 0.35 * disc)
 	for f: BattleRegiment in regiments:
 		if f != reg and f.side == reg.side and f.is_fighting_force() and f.anchor.distance_to(d.pos) < 25.0:
 			f.morale -= 0.3
@@ -1078,7 +1153,7 @@ func _update_ranged(r: BattleRegiment) -> void:
 		return
 	var shots: int = 0
 	for s: BattleSoldier in r.soldiers:
-		if s.state != BattleSoldier.State.FORMED:
+		if s.state != BattleSoldier.State.FORMED or s.lock > 0.0:
 			continue
 		var tg: BattleSoldier = targets[rng.randi() % targets.size()]
 		var dist: float = BattleGeneralAI._flat(tg.pos - s.pos).length()
@@ -1086,7 +1161,10 @@ func _update_ranged(r: BattleRegiment) -> void:
 		var sigma: float = 0.6 + dist * 0.022
 		var aim: Vector3 = tg.pos + tg.vel * flight + Vector3(rng.randfn(0.0, sigma), 0.0, rng.randfn(0.0, sigma))
 		aim.y = terrain.height_at(aim.x, aim.z)
-		arrows.launch(s, aim, s.attack * 2.0, vis, rng.randf_range(0.9, 1.6))
+		# Nock, draw, hold, loose: the arrow leaves on the release frame.
+		var hold: float = rng.randf_range(1.15, 2.0)
+		s.begin_draw(aim, hold)
+		arrows.launch(s, aim, s.attack * 2.0, vis, hold)
 		shots += 1
 	if shots == 0:
 		return
@@ -1178,7 +1256,7 @@ func _morale(dt: float) -> void:
 			r.status = BattleRegiment.Status.WAVERING
 			if not r.wavered_once:
 				r.wavered_once = true
-				dispatch("%s wavers!" % reg_phrase(r, true), 1 - r.side)
+				dispatch("%s %s!" % [reg_phrase(r, true), "wavers" if _singular(r) else "waver"], 1 - r.side)
 		elif r.morale > r.waver_at + 8.0 and r.status == BattleRegiment.Status.WAVERING:
 			r.status = BattleRegiment.Status.STEADY
 		if r.banner != null and r.bannerman != null:
@@ -1206,12 +1284,14 @@ func _rout(r: BattleRegiment) -> void:
 			s.target = null
 			s.charge_t = 0.0
 			s.flee_target = Vector3(clampf(s.pos.x * 1.15 + rng.randf_range(-15.0, 15.0), -110.0, 110.0), 0.0, hs * (BattleTerrain.HALF + 8.0))
+			s.flee_delay = rng.randf_range(0.15, 1.1)
+			s.aim_t = 0.0
 	if r.banner != null and r.bannerman != null:
 		r.banner.rotation.x = 0.9
 	if r.role == "general":
 		return
 	var where: String = place_phrase(c)
-	dispatch("%s breaks and flees %s!" % [reg_phrase(r, true), where], 1 - r.side)
+	dispatch("%s %s %s!" % [reg_phrase(r, true), "breaks and flees" if _singular(r) else "break and flee", where], 1 - r.side)
 	_event("rout", r.side, 2.0, "%s broke %s." % [reg_phrase(r, true), where], c)
 	for f: BattleRegiment in regiments:
 		if f == r or not f.is_fighting_force() or f.centroid().distance_to(c) > 35.0:
@@ -1290,7 +1370,8 @@ func _finish(winner: int) -> void:
 		for s: BattleSoldier in soldiers:
 			if s.side == winner and s.alive():
 				s.lock = 0.0
-				s.one_shot(&"cheer", 2.5 + rng.randf_range(0.0, 1.0))
+				s.aim_t = 0.0
+				s.cheer_cd = rng.randf_range(0.0, 1.2)
 	resolved.emit(result)
 
 func _losses(side: int) -> Dictionary:
@@ -1358,7 +1439,7 @@ func _summary(winner: int) -> Array[String]:
 	return lines
 
 func _build_result(winner: int) -> Dictionary:
-	return {
+	var out: Dictionary = {
 		"battle_id": String(setup.get("id", "battle")),
 		"province_id": setup.get("province_id", ""),
 		"winner": "player" if winner == 0 else "enemy",
@@ -1367,7 +1448,24 @@ func _build_result(winner: int) -> Dictionary:
 		"player_general_fell": general_fell[0],
 		"enemy_general_fell": general_fell[1],
 		"summary_lines": _summary(winner),
+		# Men who ran and got away ({troop_id: n}); Game counts deserters from these.
+		"player_fled": _fled(0),
+		"enemy_fled": _fled(1),
 	}
+	# Campaign bookkeeping ids (field armies, fiefs): echoed back unchanged.
+	for k: String in ["army_id", "enemy_army_id", "fief_id", "kind"]:
+		if setup.has(k):
+			out[k] = setup[k]
+	return out
+
+func _fled(side: int) -> Dictionary:
+	var out: Dictionary = {}
+	for e_v: Variant in (_side_dict(side).get("army", []) as Array):
+		out[String((e_v as Dictionary).get("troop_id", ""))] = 0
+	for s: BattleSoldier in soldiers:
+		if s.side == side and not s.is_general and (s.state == BattleSoldier.State.FLED or s.state == BattleSoldier.State.ROUTING):
+			out[s.troop_id] = int(out.get(s.troop_id, 0)) + 1
+	return out
 
 func _loss_line(side: int) -> String:
 	var l: Dictionary = result.get("player_losses" if side == 0 else "enemy_losses", {}) as Dictionary
@@ -1579,12 +1677,15 @@ const RING_SHADER: String = """
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled;
 varying vec4 col;
-void vertex() { col = COLOR; }
+varying vec3 wv;
+void vertex() { col = COLOR; wv = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float r = length(UV - vec2(0.5)) * 2.0;
 	float a = smoothstep(0.62, 0.74, r) * (1.0 - smoothstep(0.86, 1.0, r));
+	// Team rings help at overview range only; up close the uniforms speak.
+	float d = length(wv - CAMERA_POSITION_WORLD);
 	ALBEDO = col.rgb;
-	ALPHA = a * 0.55;
+	ALPHA = a * 0.55 * smoothstep(28.0, 55.0, d);
 }
 """
 

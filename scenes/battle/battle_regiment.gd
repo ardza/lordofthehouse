@@ -100,6 +100,10 @@ func dead_count() -> int:
 			n += 1
 	return n
 
+## Charging or pursuing (men may leave their files to close).
+func chasing() -> bool:
+	return order == Order.CHARGE or order == Order.PURSUE
+
 func is_fighting_force() -> bool:
 	return (status == Status.STEADY or status == Status.WAVERING) and alive_count() > 0
 
@@ -169,10 +173,24 @@ var d_step: float = 1.0
 
 ## Caches count / centroid / size once per sim step (hot loops use these).
 func cache_step() -> void:
-	n_step = alive_count()
-	c_step = centroid()
-	w_step = width()
-	d_step = depth()
+	var n: int = 0
+	var c := Vector3.ZERO
+	var present: int = 0
+	for s: BattleSoldier in soldiers:
+		if s.state == BattleSoldier.State.FORMED or s.state == BattleSoldier.State.FIGHTING:
+			n += 1
+		if s.state != BattleSoldier.State.DEAD and s.state != BattleSoldier.State.FLED:
+			c += s.pos
+			present += 1
+	n_step = n
+	c_step = c / float(present) if present > 0 else anchor
+	var d: Vector3 = _dims(maxi(1, n))
+	if formation == Formation.WEDGE:
+		w_step = sqrt(float(maxi(1, n)) * 2.0) * d.x
+		d_step = sqrt(float(maxi(1, n)) * 2.0) * d.y
+	else:
+		w_step = ceilf(float(maxi(1, n)) / maxf(1.0, d.z)) * d.x
+		d_step = d.z * d.y
 
 func width() -> float:
 	var n: int = maxi(1, alive_count())
