@@ -18,6 +18,7 @@ const T_NAMES: int = 5
 const STANCE_NAMES: Dictionary = {
 	"self": "Your House", "ally": "Ally", "friendly": "Friendly", "neutral": "Neutral",
 	"wary": "Wary", "hostile": "Hostile", "at_war": "At War",
+	"vassal": "Your Vassal", "restless": "Restless Vassal", "rebel": "In Revolt", "liege": "Liege",
 }
 const UNKNOWN_TEXT: String = "Unknown — your spies know nothing of this"
 
@@ -255,8 +256,14 @@ static func stance_color(stance: String) -> Color:
 	match stance:
 		"self":
 			return UiStyle.GOLD
-		"ally":
+		"ally", "vassal":
 			return UiStyle.GOOD
+		"liege":
+			return UiStyle.GOLD
+		"restless":
+			return Color(0.95, 0.70, 0.30)
+		"rebel":
+			return UiStyle.BAD
 		"friendly":
 			return Color(0.36, 0.80, 0.74)
 		"wary":
@@ -589,6 +596,8 @@ func _detail_house(h: Dictionary) -> void:
 		_detail.add_child(UiStyle.para(UiStyle.s(h, "strength_text"), UiStyle.INK, 30))
 	elif _hidden(h) and stance != "self":
 		_detail.add_child(InkSmudge.new(UNKNOWN_TEXT, "Strength"))
+	if UiStyle.s(h, "kind") == "vassal" and UiStyle.s(h, "fief_id") != "":
+		_fief_section(UiStyle.s(h, "fief_id"))
 	# Head of house and members
 	var head: String = UiStyle.s(h, "head_id")
 	var members: Array = UiStyle.arr(h, "people")
@@ -836,11 +845,111 @@ func _detail_province(pr: Dictionary) -> void:
 	if UiStyle.s(pr, "specialty_text") != "":
 		_section("Known For")
 		_detail.add_child(UiStyle.para(UiStyle.s(pr, "specialty_text"), UiStyle.INK, 30))
+	_province_fiefs(UiStyle.s(pr, "id"))
 	_section("Warden")
 	if UiStyle.s(pr, "warden_name") != "":
 		_detail.add_child(UiStyle.bold(UiStyle.s(pr, "warden_name"), UiStyle.INK, 30))
 	else:
 		_detail.add_child(UiStyle.para("No warden holds it for you.", UiStyle.INK_DIM, 28))
+
+# ------------------------------------------------------------- fiefs
+## The land a vassal holds: castle, terms, mood, and the crown's levers.
+func _fief_section(fid: String) -> void:
+	var f: Dictionary = LandApi.fief(fid)
+	if f.is_empty():
+		return
+	var cs: Dictionary = UiStyle.dict(f, "castle")
+	_section("The Fief of " + UiStyle.s(f, "name"))
+	_detail.add_child(UiStyle.para("%d parcels  ·  %s souls  ·  a month: %s" % [UiStyle.arr(f, "parcels").size(),
+		UiStyle.fmt_num(UiStyle.f(f, "population")), LandApi.yields_text(UiStyle.dict(f, "yields"))], UiStyle.INK_DIM, 28))
+	_section("Castle")
+	var ct := UiStyle.bold(LandApi.castle_title(cs, UiStyle.s(f, "name")), UiStyle.GOLD_BRIGHT, 32)
+	ct.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail.add_child(ct)
+	_detail.add_child(LandApi.stage_row(cs))
+	if int(UiStyle.f(cs, "garrison")) > 0:
+		_detail.add_child(UiStyle.para("%d men hold the walls." % int(UiStyle.f(cs, "garrison")), UiStyle.INK_DIM, 28))
+	_section("Terms of Fealty")
+	var con: Dictionary = UiStyle.dict(f, "contract")
+	_detail.add_child(UiStyle.para("Tax %d%%  ·  Levy %d%%" % [roundi(UiStyle.f(con, "tax_share") * 100.0), roundi(UiStyle.f(con, "levy_share") * 100.0)], UiStyle.INK, 30))
+	_detail.add_child(UiStyle.para("Pays %s gold and sends %s men a month." % [UiStyle.fmt_num(UiStyle.f(f, "tax")), str(snappedf(UiStyle.f(f, "levy"), 0.1))], UiStyle.INK_DIM, 28))
+	_detail.add_child(UiBar.row("Loyalty", UiStyle.f(f, "loyalty"), UiStyle.GOLD, true, 200.0))
+	_detail.add_child(UiBar.row("Ambition", UiStyle.f(f, "ambition"), UiStyle.BAD.lerp(UiStyle.GOLD, 0.4), false, 200.0))
+	_detail.add_child(UiBar.row("Unrest", UiStyle.f(f, "unrest"), UiStyle.BAD, false, 200.0))
+	if bool(f.get("rebel", false)):
+		_detail.add_child(UiStyle.chip("In open revolt", UiStyle.BAD))
+	_section("The Crown's Hand")
+	if UiStyle.s(f, "lord_id") != "" and not bool(f.get("rebel", false)):
+		_jump_button("Change the terms", "Tax and levy shares. Harder terms, harder hearts.", _open_grant.bind({"fief_id": fid}))
+	if LandApi.stage_index(UiStyle.s(cs, "stage")) >= 2:
+		_jump_button("Name the castle" if UiStyle.s(cs, "name") == "" else "Rename the castle", "The crown's name, carved over the gate.",
+			_name_castle.bind(fid, UiStyle.s(cs, "name")))
+	if UiStyle.s(f, "lord_id") != "":
+		var rb := _jump_button("Revoke the fief", "Take the land back. Every lord in the realm will hear of it.", _revoke.bind(fid, f))
+		rb.set_accent(UiStyle.BAD)
+
+func _name_castle(fid: String, current: String) -> void:
+	AudioDirector.ui(&"confirm")
+	Overlays.open(&"name_entry", {"title": "Name the Castle", "prefix": "", "text": current, "confirm_label": "Carve it",
+		"on_confirm": func(nm: String) -> void: _land_result(LandApi._call(&"name_castle", [fid, nm]))})
+
+func _revoke(fid: String, f: Dictionary) -> void:
+	var walls: String = UiStyle.s(UiStyle.dict(f, "castle"), "stage")
+	var warn: String = "Revoke %s from %s?\nHe loses the land and his loyalty with it. Every other lord will wonder if he is next." % [
+		UiStyle.s(f, "name"), UiStyle.s(f, "lord_name", "his lord")]
+	if walls in ["keep", "castle"]:
+		warn += "\nHe holds a %s. If he refuses, it means rebellion." % walls
+	confirm(warn, func() -> void: _land_result(LandApi._call(&"revoke_fief", [fid])), "Revoke the fief", true)
+
+func _after_fief(_fid: String) -> void:
+	_land_result({})
+
+func _land_result(r: Dictionary) -> void:
+	if not r.is_empty():
+		var ok: bool = bool(r.get("ok", false))
+		AudioDirector.ui(&"decree" if ok else &"error")
+		if ok:
+			Haptics.pulse(&"decree")
+		var msg: String = UiStyle.s(r, "message", "It is done." if ok else "That cannot be done now.")
+		if bool(r.get("rebellion", false)):
+			msg += "\nHe refuses. His banners are raised against you."
+		_result_panel.visible = true
+		result_lines(_result, msg, UiStyle.arr(r, "reactions"))
+	var keep: String = _selected
+	_load_codex()
+	_selected = keep
+	_rebuild()
+	focus_default()
+
+## Fiefs carved from a province, and the crown land still free to give.
+func _province_fiefs(pid: String) -> void:
+	if not LandApi.has_land():
+		return
+	var fs: Array[Dictionary] = LandApi.fiefs_in(pid)
+	var free: int = 0
+	for p: Dictionary in LandApi.free_crown_parcels():
+		if UiStyle.s(p, "province_id") == pid:
+			free += 1
+	if fs.is_empty() and free == 0:
+		return
+	_section("Fiefs")
+	for f: Dictionary in fs:
+		var cs: Dictionary = UiStyle.dict(f, "castle")
+		var sub: String = "%s  ·  %s" % [UiStyle.s(f, "lord_name", "No lord"), str(LandApi.STAGE_NAMES.get(UiStyle.s(cs, "stage", "none"), ""))]
+		if UiStyle.s(cs, "name") != "":
+			sub += " of " + UiStyle.s(cs, "name")
+		var fid: String = UiStyle.s(f, "id")
+		var cb: Callable = _jump_house.bind("vassal:" + fid) if UiStyle.s(f, "lord_id") != "" else _open_grant.bind({"fief_id": fid})
+		var chip: Control = UiStyle.chip("Loyalty %d" % roundi(UiStyle.f(f, "loyalty")), LandApi.loyalty_color(UiStyle.f(f, "loyalty"))) if UiStyle.s(f, "lord_id") != "" else UiStyle.chip("Unheld", UiStyle.INK_DIM)
+		_jump_button(UiStyle.s(f, "name"), sub, cb, chip)
+	if free > 0:
+		_jump_button("Grant a fief here", "%d parcels of crown land are free to give." % free, _open_grant.bind({"province_id": pid}))
+
+func _open_grant(a: Dictionary) -> void:
+	var a2: Dictionary = a.duplicate()
+	a2["on_done"] = _after_fief
+	AudioDirector.ui(&"confirm")
+	Overlays.open(&"grant_fief", a2)
 
 func _loyalty_row(caption: String, v: float, color: Color) -> void:
 	if v < 0.0:

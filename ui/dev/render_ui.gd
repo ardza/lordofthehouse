@@ -63,6 +63,44 @@ func _set_scene(n: Node) -> void:
 	n.set_meta(&"shot_scene", true)
 	root.add_child(n)
 
+## Pick up to 3 free crown parcels that touch each other.
+func _contiguous(gm: Node, free: Array) -> Array:
+	if free.is_empty():
+		return []
+	var by_id: Dictionary = {}
+	for p: Variant in gm.call("get_parcels", ""):
+		by_id[str((p as Dictionary)["id"])] = p
+	var out: Array = [free[0]]
+	for pid: Variant in free:
+		if out.size() >= 3:
+			break
+		if out.has(pid):
+			continue
+		for o: Variant in out:
+			var nb: Array = (by_id.get(str(o), {}) as Dictionary).get("neighbors", [])
+			if nb.has(pid):
+				out.append(pid)
+				break
+	return out
+
+## A granted fief to look at (creates one in real mode).
+func _ensure_fief(gm: Node) -> String:
+	var fs: Array = gm.call("get_fiefs")
+	for f: Variant in fs:
+		if str((f as Dictionary).get("lord_id", "")) != "":
+			return str((f as Dictionary)["id"])
+	var free: Array = []
+	for p: Variant in gm.call("get_parcels", ""):
+		var pd: Dictionary = p
+		if bool(pd.get("crown", false)) and str(pd.get("fief_id", "")) == "" and not bool(pd.get("seat", false)):
+			free.append(str(pd["id"]))
+	var r: Dictionary = gm.call("create_fief", _contiguous(gm, free))
+	var fid: String = str(r.get("fief_id", ""))
+	var cands: Array = gm.call("get_lord_candidates", fid)
+	if fid != "" and not cands.is_empty():
+		gm.call("grant_fief", fid, str((cands[0] as Dictionary)["char_id"]), {"tax_share": 0.25, "levy_share": 0.25})
+	return fid
+
 func _wait(t: float = 0.6) -> void:
 	await create_timer(t).timeout
 	await process_frame
@@ -158,6 +196,49 @@ func _shot(s: String) -> void:
 							h.call("_choose", 0)
 							await _wait(1.0)
 					await _wait(0.8)
+				"grant_fief", "grant_fief_ceremony":
+					var gm2: Node = root.get_node("Game")
+					var free: Array = []
+					for p: Variant in gm2.call("get_parcels", ""):
+						var pd: Dictionary = p
+						if bool(pd.get("crown", false)) and str(pd.get("fief_id", "")) == "" and not bool(pd.get("seat", false)):
+							free.append(str(pd["id"]))
+					var g: Node = _ov().call("open", &"grant_fief", {"parcel_ids": _contiguous(gm2, free)})
+					await _wait(0.4)
+					var cands: Array = gm2.call("get_lord_candidates", "")
+					if not cands.is_empty():
+						g.call("_on_lord", cands[0])
+					await _wait(0.4)
+					if s == "grant_fief_ceremony":
+						g.call("_seal")
+						await _wait(1.6)
+				"codex_vassal", "hall_castle":
+					var gm3: Node = root.get_node("Game")
+					var fid: String = _ensure_fief(gm3)
+					if s == "codex_vassal":
+						_ov().call("open", &"codex", {"tab": "houses", "house_id": "vassal:" + fid})
+						await _wait(0.6)
+					else:
+						var sim_c: Object = gm3.call("sim")
+						var sd: Dictionary = sim_c.get("s")
+						var cs: Dictionary = (((sd["land"] as Dictionary)["fiefs"] as Dictionary)[fid] as Dictionary)["castle"]
+						cs["stage"] = "palisade"
+						(load("res://sim/sim_land.gd") as Script).call("_propose_name", sim_c, fid)
+						var lid: String = ""
+						for l: Variant in gm3.call("get_docket"):
+							if str((l as Dictionary).get("petition_id", "")) == "castle_name":
+								lid = str((l as Dictionary)["id"])
+						var h2: Node = _ov().call("open", &"hall", {"letter_id": lid})
+						await _wait(1.2)
+						h2.call("on_triangle")
+						await _wait(1.0)
+				"army_orders":
+					var gm4: Node = root.get_node("Game")
+					var provs4: Array = gm4.call("get_provinces")
+					if not provs4.is_empty():
+						gm4.call("dispatch_army", "", {"levy_spear": 20}, str((provs4[0] as Dictionary)["id"]))
+					_ov().call("open", &"army_orders")
+					await _wait(0.5)
 				"epithet", "epithet_shame":
 					var info: Dictionary = {"name": "the Unbowed", "styled": "Lord Lambert Varn the Unbowed", "reason": "You held the Greywood against three-to-one odds.",
 						"flavor": "Your walls held when all hope said otherwise.", "date_text": "Autumn, Year 2 — Day 14", "effects": ["Army morale +10%", "Nobles +5"], "tone": "glory"}

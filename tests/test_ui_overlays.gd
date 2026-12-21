@@ -2,7 +2,7 @@ extends RefCounted
 ## Every overlay opens through Overlays.open, owns the focus, lets the d-pad
 ## reach every focusable control, closes, and gives focus back.
 
-const KEYS: Array[StringName] = [&"council", &"docket", &"hall", &"epithet", &"throne_room", &"edicts", &"province", &"pause",
+const KEYS: Array[StringName] = [&"council", &"grant_fief", &"army_orders", &"name_entry", &"docket", &"hall", &"epithet", &"throne_room", &"edicts", &"province", &"pause",
 	&"settings", &"save_load", &"game_over", &"army", &"crisis", &"victory", &"codex", &"confirm", &"picker"]
 
 func run(tree: SceneTree) -> Array[String]:
