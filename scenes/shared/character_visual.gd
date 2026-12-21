@@ -593,11 +593,16 @@ class _HandRig extends SkeletonModifier3D:
 		var lb := Basis(-up_v, -left, -fwd)
 		var lw: Vector3 = chest + fwd * width * (0.9 + guard_reach) - left * width * 0.05
 		_solve(sk, ik_chain, lw - lb * ik_palm, lb, guard_weight, left * 0.6 - up_v)
-		# Right: fist beside the head, blade up and back.
-		var blade: Vector3 = (up_v + -fwd * 0.45 - left * 0.15).normalized()
-		var kn: Vector3 = (fwd - blade * fwd.dot(blade)).normalized()
+		# Right: fist high over the sword shoulder, blade raked back at ~45
+		# degrees and angled slightly outward so it clears the helmet.
+		# Uses world up and the level facing so a forward lean in the block
+		# animation doesn't tip the blade over the head.
+		var fwd_h: Vector3 = Vector3(fwd.x, 0.0, fwd.z).normalized()
+		var left_h: Vector3 = Vector3.UP.cross(fwd_h)
+		var blade: Vector3 = (Vector3.UP * 0.7 - fwd_h * 0.7 - left_h * 0.22).normalized()
+		var kn: Vector3 = (fwd_h - blade * fwd_h.dot(blade)).normalized()
 		var rb := Basis(blade, kn, blade.cross(kn))
-		var rw: Vector3 = sh_r - left * width * 0.35 + up_v * width * 0.25 - fwd * width * 0.1
+		var rw: Vector3 = sh_r - left_h * width * 0.3 + Vector3.UP * width * 0.3 - fwd_h * width * 0.15
 		_solve(sk, ik_chain_r, rw, rb, guard_weight, -left - up_v * 0.5 - fwd * 0.5)
 
 	func _solve(sk: Skeleton3D, chain: PackedInt32Array, target: Vector3, hand_basis: Basis,
