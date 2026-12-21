@@ -3,3 +3,4 @@
 /export/
 /builds/
 *.translation
+.claude/worktrees/
