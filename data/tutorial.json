@@ -5,7 +5,7 @@
   "council": {"title": "The Royal Council", "lines": ["Four seats: Marshal, Coin, Spymaster, Steward.", "Skill helps. Loyalty matters more.", "Every judgement you pass is watched by the factions."]},
   "province_loyalty": {"title": "Loyalty and Absorption", "lines": ["Loyal provinces pay tariffs and send men.", "At 75 loyalty you may absorb one: full taxes, but upkeep.", "Morcant notices every province you take."]},
   "dispatch_general": {"title": "Your Generals", "lines": ["Each general fights in his own style.", "Choose one whose doctrine suits the ground.", "A general's death is a hole in your court."]},
-  "throne_room": {"title": "The Throne Room", "lines": ["Petitioners bring problems, large and absurd.", "Every choice pleases someone and angers someone else."]},
+  "throne_room": {"title": "The Docket & The Hall", "lines": ["Sealed letters wait on the Docket. Cross hears one in the Hall, Square hands it to a councillor, Triangle sets it aside.", "In the Hall, listen to your council's whispers and watch the crowd. Spend Royal Wit on a gambit if no verdict suits you.", "Letters left too long will rot, and their senders remember."]},
   "edicts": {"title": "Edicts", "lines": ["Edicts shape the realm every month.", "Each has a price. Read it before you seal it."]},
   "battle_camera": {"title": "Watch the Field", "lines": ["Your General commands. You watch, and pray. Cross changes the pace.", "Sticks move and turn the view; R2 and L2 zoom. L1 and R1 cycle regiments.", "Triangle follows your General. Square hands the camera to fate."]}
 }

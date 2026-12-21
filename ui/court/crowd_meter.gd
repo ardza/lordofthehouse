@@ -13,7 +13,7 @@ var _entries: Array[Dictionary] = []   # {faction, name, color, pos, target, lea
 var _caption: String = ""
 
 func _init() -> void:
-	custom_minimum_size = Vector2(1000, 172)
+	custom_minimum_size = Vector2(1000, 196)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -80,6 +80,8 @@ func _draw() -> void:
 	if _caption != "":
 		draw_string(font, Vector2(left, 36), _caption, HORIZONTAL_ALIGNMENT_CENTER, right - left, 28, UiStyle.GOLD_BRIGHT)
 	var placed: Array[float] = []
+	var spans: Array[Vector2] = []   # (x, row) of each name label
+	var span_w: Array[float] = []
 	for e: Dictionary in _entries:
 		var x: float = lerpf(left + 30.0, right - 30.0, (float(e["pos"]) + 1.0) * 0.5)
 		var dir: float = 1.0 if x < right - 60.0 else -1.0
@@ -91,11 +93,21 @@ func _draw() -> void:
 			if not clash:
 				break
 			x += 56.0 * dir
-		var row: int = 0
-		for px2: float in placed:
-			if absf(px2 - x) < 170.0:
-				row += 1
 		placed.append(x)
+		# Name labels: first of three rows where this one doesn't touch another.
+		var nw: float = font.get_string_size(str(e["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 16.0
+		var row: int = 0
+		for rr: int in 3:
+			var free: bool = true
+			for si: int in spans.size():
+				if int(spans[si].y) == rr and absf(spans[si].x - x) < (nw + span_w[si]) * 0.5:
+					free = false
+			if free:
+				row = rr
+				break
+			row = rr
+		spans.append(Vector2(x, row))
+		span_w.append(nw)
 		var y: float = track_y
 		var c: Color = e["color"]
 		var alpha: float = 0.45 if bool(e["silent"]) else 1.0
@@ -106,5 +118,5 @@ func _draw() -> void:
 		var ini: String = str(e["name"]).substr(0, 1).to_upper()
 		var tw: float = UiStyle.FONT_HEAD.get_string_size(ini, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 		draw_string(UiStyle.FONT_HEAD, Vector2(x - tw * 0.5, y + 10), ini, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color(1, 1, 1, alpha))
-		var ny: float = y + r + 30.0 + float(row % 2) * 28.0
+		var ny: float = y + r + 30.0 + float(row) * 26.0
 		draw_string(font, Vector2(x - 100, ny), str(e["name"]), HORIZONTAL_ALIGNMENT_CENTER, 200, 26, Color(c.lerp(Color.WHITE, 0.35), alpha))

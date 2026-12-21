@@ -55,6 +55,8 @@ func build() -> void:
 	_pbody = UiStyle.vbox(12)
 	_panel.add_child(_pbody)
 	_hearing = CourtApi.hearing(str(args.get("letter_id", "")))
+	if not _hearing.is_empty():
+		CourtApi.hear(UiStyle.s(_hearing, "id"))
 	_stage.set_cast(_hearing, CourtApi.people_models())
 	_refresh_header()
 	if _hearing.is_empty():
@@ -312,6 +314,8 @@ func _show_decide() -> void:
 			var cost: int = int(UiStyle.f(gd, "cost", 1.0))
 			if cost > 0:
 				gh.add_child(WitPips.new(cost, cost, 24.0))
+			elif UiStyle.s(gd, "cost_text") != "":
+				gh.add_child(UiStyle.label(UiStyle.s(gd, "cost_text"), &"", UiStyle.INK_DIM, 26))
 			gb.disabled = not bool(gd.get("enabled", true)) or (_hearing.has("wit") and wit < cost)
 			gb.pressed.connect(_gambit.bind(gd))
 			gb.focus_entered.connect(_preview_gambit.bind(gd))
@@ -356,19 +360,10 @@ func _apply(r: Dictionary) -> void:
 	if r.is_empty():
 		AudioDirector.ui(&"error")
 		return
-	if bool(r.get("continue", false)):
-		# A gambit that changes the hearing without ending it.
-		var nh: Dictionary = UiStyle.dict(r, "hearing")
-		if not nh.is_empty():
-			_hearing = nh
-		_note = UiStyle.s(r, "message")
-		_refresh_header()
-		AudioDirector.ui(&"decree" if bool(r.get("ok", true)) else &"error")
-		_show_decide()
-		return
-	if not bool(r.get("ok", true)) and UiStyle.arr(r, "lines").is_empty():
+	if not bool(r.get("ok", true)):
 		AudioDirector.ui(&"error")
-		_note = UiStyle.s(r, "message", "That cannot be done.")
+		var why: Array = UiStyle.arr(r, "lines")
+		_note = str(why[0]) if not why.is_empty() else "That cannot be done."
 		_show_decide()
 		return
 	_pending_result = r
@@ -424,11 +419,10 @@ func _show_result(r: Dictionary) -> void:
 			parts.append(str(l))
 	var res := UiStyle.vbox(8)
 	_pbody.add_child(res)
-	result_lines(res, "\n".join(parts), reactions)
-	if UiStyle.s(r, "effects_text") != "":
-		_pbody.add_child(UiStyle.chip(UiStyle.s(r, "effects_text"), UiStyle.INFO))
-	if UiStyle.s(r, "chronicle_text") != "":
-		_pbody.add_child(UiStyle.italic_label("The chronicler writes: " + UiStyle.s(r, "chronicle_text"), UiStyle.GOLD_BRIGHT, 28))
+	result_lines(res, "\n".join(parts), [])
+	var fx: Array = UiStyle.arr(r, "effects")
+	if not fx.is_empty():
+		_pbody.add_child(CourtApi.effect_flow(fx))
 	_continue_row("Return to the docket", close)
 	set_footer([[&"cross", "Return to the docket"]])
 	FocusUtil.focus_deferred(default_focus())

@@ -26,7 +26,7 @@ func build() -> void:
 	var info: Dictionary = UiStyle.dict(args, "epithet")
 	if info.is_empty():
 		info = CourtApi.epithet_info()
-	_shame = UiStyle.s(info, "tone") == "shame" or bool(info.get("forced", false)) and UiStyle.s(info, "tone") != "glory"
+	_shame = UiStyle.s(info, "tone") == "shame"
 	var col := UiStyle.vbox(14)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -75,6 +75,11 @@ func build() -> void:
 		rs.max_lines_visible = 2
 		col.add_child(rs)
 		_after.append(rs)
+	if UiStyle.s(info, "flavor") != "":
+		var fl := UiStyle.italic_label(UiStyle.s(info, "flavor"), Color(0.85, 0.55, 0.50) if _shame else UiStyle.GOLD_BRIGHT, 30)
+		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(fl)
+		_after.append(fl)
 	var when: String = UiStyle.s(info, "date_text")
 	if when != "":
 		var wl := UiStyle.label("Named on " + when, &"", UiStyle.INK_DIM, 28)

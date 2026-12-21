@@ -2,7 +2,7 @@ extends OverlayBase
 ## The Docket: sealed letters laid out on the King's table.
 ##   Cross     Hear it in the Hall (opens &"hall")
 ##   Square    Delegate to a councillor (each says how they would likely rule)
-##   Triangle  Let it rot (the sender will remember)
+##   Triangle  Set it aside (it rots if left; the sender will remember)
 ## Also opened by the old &"throne_room" key.
 
 var _grid: GridContainer
@@ -60,10 +60,9 @@ func _refresh() -> void:
 	_cards.clear()
 	_letters = CourtApi.docket()
 	UiStyle.clear(_wit_holder)
-	var res: Dictionary = Game.get_resources()
-	if res.has("wit"):
+	if CourtApi.has_sim():
 		_wit_holder.add_child(UiStyle.label("Royal Wit", &"", UiStyle.INK_DIM, 28))
-		_wit_holder.add_child(WitPips.new(int(UiStyle.f(res, "wit")), int(UiStyle.f(res, "wit_max", 3.0))))
+		_wit_holder.add_child(WitPips.new(int(CourtApi.wit()), CourtApi.WIT_MAX))
 	for l: Dictionary in _letters:
 		var card := LetterCard.new(l)
 		card.pressed.connect(_hear.bind(l))
@@ -79,7 +78,7 @@ func _refresh() -> void:
 		set_footer([[&"circle", "Back"]])
 	else:
 		_grid.columns = 2 if _cards.size() > 1 else 1
-		set_footer([[&"cross", "Hear in the Hall"], [&"square", "Delegate"], [&"triangle", "Let it rot"], [&"circle", "Back"]])
+		set_footer([[&"cross", "Hear in the Hall"], [&"square", "Delegate"], [&"triangle", "Set aside"], [&"circle", "Back"]])
 	FocusUtil.wire_grid(_cards, _grid.columns, false)
 
 func _focused_letter() -> Dictionary:
@@ -113,10 +112,14 @@ func on_triangle() -> bool:
 	var l: Dictionary = _focused_letter()
 	if l.is_empty():
 		return false
+	if UiStyle.s(l, "status") == "ignored":
+		AudioDirector.ui(&"error")
+		Overlays.toast("That letter is already set aside.", &"bad")
+		return true
 	var lid: String = UiStyle.s(l, "id")
 	var who: String = UiStyle.s(l, "sender", "The sender")
-	confirm("Let this letter rot unanswered? %s will remember the silence." % who,
-		func() -> void: _show_result(CourtApi.let_rot(lid)), "Let it rot", true)
+	confirm("Set this letter aside unanswered? If it rots, %s will remember the silence." % who,
+		func() -> void: _show_result(CourtApi.ignore(lid)), "Set aside", true)
 	return true
 
 func _show_result(r: Dictionary) -> void:
@@ -131,8 +134,11 @@ func _show_result(r: Dictionary) -> void:
 		for i: int in mini(lines.size(), 2):
 			parts.append(str(lines[i]))
 		msg = "\n".join(parts)
-	_result_panel.visible = msg != "" or not UiStyle.arr(r, "reactions").is_empty()
-	result_lines(_result, msg, UiStyle.arr(r, "reactions"))
+	var fx: Array = UiStyle.arr(r, "effects")
+	_result_panel.visible = msg != "" or not fx.is_empty()
+	result_lines(_result, msg, [])
+	if not fx.is_empty():
+		_result.add_child(CourtApi.effect_flow(fx))
 	_refresh()
 	focus_default()
 
