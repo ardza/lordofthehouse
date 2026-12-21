@@ -19,10 +19,10 @@ extends Node3D
 
 const KK: String = "res://assets/kaykit/medieval/"
 const TEX_DIR: String = "res://assets/textures/terrain/"
-const MAP_SCALE: float = 0.62
-const HALF: float = 46.0
-const STEP: float = 0.4
-const SEA_FLOOR: float = -1.8
+const MAP_SCALE: float = 2.0
+const HALF: float = 112.0
+const STEP: float = 0.8
+const SEA_FLOOR: float = -4.0
 const SEED: int = 1187
 const MAX_PROVINCES: int = 8
 const MAX_FIEFS: int = 16
@@ -77,17 +77,17 @@ func _init() -> void:
 	prop_material.set_shader_parameter(&"region_tint", PackedColorArray(tints))
 	_hills = FastNoiseLite.new()
 	_hills.seed = SEED
-	_hills.frequency = 0.05
+	_hills.frequency = 0.016
 	_hills.fractal_octaves = 4
 	_ridge = FastNoiseLite.new()
 	_ridge.seed = SEED + 11
-	_ridge.frequency = 0.045
+	_ridge.frequency = 0.016
 	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_ridge.fractal_octaves = 5
 	_ridge.fractal_gain = 0.52
 	_detail = FastNoiseLite.new()
 	_detail.seed = SEED + 23
-	_detail.frequency = 0.25
+	_detail.frequency = 0.08
 
 func _load_textures() -> void:
 	## Optional textures from the Assets engineer; any missing -> procedural.
@@ -125,7 +125,7 @@ func world_to_map(w: Vector2) -> Vector2:
 	return w / MAP_SCALE + Vector2(50, 50)
 
 func extent() -> Vector2:
-	return Vector2(100, 100) * MAP_SCALE + Vector2(8, 8)
+	return Vector2(100, 100) * MAP_SCALE + Vector2(16, 16)
 
 ## Land test in map space (used for parcel generation before build()).
 func is_land_map(m: Vector2) -> bool:
@@ -290,13 +290,16 @@ func _heights() -> void:
 	for s: Dictionary in seats:
 		if s["terrain"] == &"mountain":
 			mtn_seat = map_to_world(s["map_pos"])
+	var seat_w: Array[Vector2] = []
+	for s: Dictionary in seats:
+		seat_w.append(map_to_world(s["map_pos"] as Vector2))
 	for iz: int in _n:
 		for ix: int in _n:
 			var x: float = -HALF + float(ix) * STEP
 			var z: float = -HALF + float(iz) * STEP
 			var m: Vector2 = world_to_map(Vector2(x, z))
 			var land: float = _land_value(m)
-			var h: float = lerpf(SEA_FLOOR, 0.45, smoothstep(0.0, 1.0, land))
+			var h: float = lerpf(SEA_FLOOR, 1.0, smoothstep(0.0, 1.0, land))
 			var mask: Color = Color(0, 0, 0, 0)
 			if land > 0.0:
 				var ws: PackedFloat32Array = _seat_weights(m)
@@ -310,23 +313,30 @@ func _heights() -> void:
 						&"mountain":
 							var r: float = (_ridge.get_noise_2d(x, z) + 1.0) * 0.5
 							r = pow(r, 1.6)
-							var valley: float = smoothstep(2.5, 9.0, Vector2(x, z).distance_to(mtn_seat))
-							lift += w * (0.6 + r * 9.0 * valley + hills * 0.8)
+							var valley: float = smoothstep(8.0, 30.0, Vector2(x, z).distance_to(mtn_seat))
+							lift += w * (1.5 + r * 26.0 * valley + hills * 2.5)
 							mask.r += w
 						&"forest":
-							lift += w * (0.5 + (hills + 0.4) * 1.1)
+							lift += w * (1.2 + (hills + 0.4) * 3.2)
 							mask.g += w * clampf(0.55 + _detail.get_noise_2d(x * 0.6, z * 0.6) * 1.2, 0.0, 1.0)
 						&"coast":
-							lift += w * (0.15 + hills * 0.35)
+							lift += w * (0.4 + hills * 0.9)
 							mask.a += w
 						&"plains":
-							lift += w * (0.25 + hills * 0.45)
-							mask.b += w * 0.55
+							lift += w * (0.7 + hills * 1.4)
+							mask.b += w * 0.75
+							mask.g += w * clampf(_detail.get_noise_2d(x * 0.35 - 70.0, z * 0.35) * 2.4 - 0.9, 0.0, 1.0) * 0.7
 						_:
-							lift += w * (0.35 + hills * 0.6)
+							lift += w * (0.9 + hills * 1.8)
 							mask.b += w
 							mask.g += w * clampf(_detail.get_noise_2d(x * 0.5 + 40.0, z * 0.5) * 2.0 - 0.5, 0.0, 1.0) * 0.8
-				h += land * lift + _detail.get_noise_2d(x * 2.0, z * 2.0) * 0.06 * land
+				h += land * lift + _detail.get_noise_2d(x * 2.0, z * 2.0) * 0.15 * land
+				# Farmland clusters around settlements and thins into meadow.
+				var dn: float = INF
+				for sw: Vector2 in seat_w:
+					dn = minf(dn, sw.distance_to(Vector2(x, z)))
+				var near: float = 1.0 - smoothstep(16.0, 46.0, dn + _hills.get_noise_2d(x * 1.7, z * 1.7) * 14.0)
+				mask.b *= near
 			_h[iz * _n + ix] = h
 			_mask[iz * _n + ix] = mask
 
@@ -342,10 +352,10 @@ func _grid_world(ix: int, iz: int) -> Vector2:
 func _flatten_seats() -> void:
 	for s: Dictionary in seats:
 		var w: Vector2 = map_to_world(s["map_pos"])
-		var base: float = maxf(height_at(w), 0.5)
-		var r: float = 3.2
+		var base: float = maxf(height_at(w), 1.0)
+		var r: float = 7.0
 		var g: Vector2i = _to_grid(w)
-		var cells: int = int(ceil((r + 1.5) / STEP))
+		var cells: int = int(ceil((r + 4.0) / STEP))
 		for dz: int in range(-cells, cells + 1):
 			for dx: int in range(-cells, cells + 1):
 				var ix: int = g.x + dx
@@ -354,7 +364,7 @@ func _flatten_seats() -> void:
 					continue
 				var p: Vector2 = _grid_world(ix, iz)
 				var d: float = p.distance_to(w)
-				var t: float = 1.0 - smoothstep(r * 0.55, r + 1.2, d)
+				var t: float = 1.0 - smoothstep(r * 0.55, r + 4.0, d)
 				var i: int = iz * _n + ix
 				_h[i] = lerpf(_h[i], base, t)
 				if d < r * 0.9:
@@ -411,7 +421,7 @@ func _build_mesh() -> void:
 	var floor_mi: MeshInstance3D = MeshInstance3D.new()
 	floor_mi.name = "SeaFloor"
 	var pm: PlaneMesh = PlaneMesh.new()
-	pm.size = Vector2(420, 420)
+	pm.size = Vector2(1400, 1400)
 	floor_mi.mesh = pm
 	var fm: StandardMaterial3D = StandardMaterial3D.new()
 	fm.albedo_color = Color(0.04, 0.07, 0.08)
@@ -425,7 +435,7 @@ func _build_water() -> void:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = "Sea"
 	var pm: PlaneMesh = PlaneMesh.new()
-	pm.size = Vector2(420, 420)
+	pm.size = Vector2(1400, 1400)
 	mi.mesh = pm
 	var wm: ShaderMaterial = ShaderMaterial.new()
 	wm.shader = preload("res://scenes/realm/shaders/realm_water.gdshader")
@@ -572,7 +582,7 @@ func _river() -> void:
 	var seat_ws: Array[Vector2] = []
 	for s: Dictionary in seats:
 		seat_ws.append(map_to_world(s["map_pos"]))
-	var to_fn: Callable = func(w: Vector2) -> bool: return height_at(w) < -0.2
+	var to_fn: Callable = func(w: Vector2) -> bool: return height_at(w) < -0.5
 	var cost_fn: Callable = func(a: int, b: int, len: float) -> float:
 		var hb: float = _h[b]
 		var up: float = maxf(0.0, hb - _h[a])
@@ -580,24 +590,24 @@ func _river() -> void:
 		var bw: Vector2 = _grid_world(b % _n, b / _n)
 		for sw: Vector2 in seat_ws:
 			var d: float = bw.distance_to(sw)
-			if d < 4.5:
-				c += (4.5 - d) * 4.0
+			if d < 12.0:
+				c += (12.0 - d) * 3.0
 		c += (_detail.get_noise_2d(bw.x * 0.7, bw.y * 0.7) + 1.0) * len * 0.8
 		return c
 	var path: PackedVector2Array = _grid_path(spring, to_fn, cost_fn, 3)
 	if path.size() < 4:
 		return
-	path = _resample(_chaikin(path, 3), 0.5)
+	path = _resample(_chaikin(path, 3), 1.0)
 	var surf: PackedFloat32Array = PackedFloat32Array()
 	surf.resize(path.size())
-	var running: float = height_at(path[0]) - 0.2
+	var running: float = height_at(path[0]) - 0.4
 	for i: int in path.size():
-		running = minf(running, height_at(path[i]) - 0.22)
-		surf[i] = maxf(running, 0.02)
+		running = minf(running, height_at(path[i]) - 0.4)
+		surf[i] = maxf(running, 0.04)
 	var widths: PackedFloat32Array = PackedFloat32Array()
 	widths.resize(path.size())
 	for i: int in path.size():
-		widths[i] = lerpf(0.25, 0.75, float(i) / float(path.size() - 1))
+		widths[i] = lerpf(0.6, 1.9, float(i) / float(path.size() - 1))
 	_carve(path, surf, widths)
 	river_path = PackedVector3Array()
 	for i: int in path.size():
@@ -605,7 +615,7 @@ func _river() -> void:
 	_river_mesh(path, surf, widths)
 
 func _carve(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFloat32Array) -> void:
-	var bank: float = 2.6
+	var bank: float = 6.5
 	for i: int in path.size():
 		var g: Vector2i = _to_grid(path[i])
 		var r: int = int(ceil((widths[i] + bank) / STEP))
@@ -620,10 +630,10 @@ func _carve(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFl
 					continue
 				var t: float = 1.0 - smoothstep(widths[i] * 0.7, widths[i] + bank, d)
 				var k: int = iz * _n + ix
-				var target: float = lerpf(_h[k], surf[i] - 0.28, t)
+				var target: float = lerpf(_h[k], surf[i] - 0.55, t)
 				if target < _h[k]:
 					_h[k] = target
-				if d < widths[i] + 0.6:
+				if d < widths[i] + 1.5:
 					_keep[k] = 1
 
 func _river_mesh(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFloat32Array) -> void:
@@ -637,13 +647,13 @@ func _river_mesh(path: PackedVector2Array, surf: PackedFloat32Array, widths: Pac
 		var a: Vector2 = path[maxi(i - 1, 0)]
 		var b: Vector2 = path[mini(i + 1, path.size() - 1)]
 		var dir: Vector2 = (b - a).normalized()
-		var nrm: Vector2 = Vector2(-dir.y, dir.x) * (widths[i] + 0.15)
+		var nrm: Vector2 = Vector2(-dir.y, dir.x) * (widths[i] + 0.35)
 		var y: float = surf[i]
 		var l: Vector3 = Vector3(path[i].x + nrm.x, y, path[i].y + nrm.y)
 		var r: Vector3 = Vector3(path[i].x - nrm.x, y, path[i].y - nrm.y)
 		if i > 0:
 			along += path[i].distance_to(path[i - 1])
-			var u: float = along / 3.0
+			var u: float = along / 6.0
 			for v: Array in [[prev_l, Vector2(prev_u, 0)], [prev_r, Vector2(prev_u, 1)], [r, Vector2(u, 1)],
 					[prev_l, Vector2(prev_u, 0)], [r, Vector2(u, 1)], [l, Vector2(u, 0)]]:
 				st.set_normal(Vector3.UP)
@@ -686,7 +696,7 @@ func set_roads(list: Array[Dictionary]) -> void:
 				continue
 			var mi: MeshInstance3D = MeshInstance3D.new()
 			mi.name = "Road_" + key.validate_node_name()
-			mi.mesh = _ribbon(pts, 0.42)
+			mi.mesh = _ribbon(pts, 0.9)
 			var mat: ShaderMaterial = ShaderMaterial.new()
 			mat.shader = _road_shader
 			mat.render_priority = -1
@@ -746,25 +756,46 @@ func road_between(a: Vector2, b: Vector2) -> PackedVector3Array:
 			return rev
 	return PackedVector3Array()
 
+## World polyline for a map-space path: follows a road where one links two
+## consecutive points, else a straight line draped over the ground.
+func world_path(map_pts: PackedVector2Array) -> PackedVector3Array:
+	var out: PackedVector3Array = PackedVector3Array()
+	for i: int in range(1, map_pts.size()):
+		var seg: PackedVector3Array = road_between(map_pts[i - 1], map_pts[i])
+		if seg.is_empty():
+			var a: Vector2 = map_to_world(map_pts[i - 1])
+			var b: Vector2 = map_to_world(map_pts[i])
+			var n: int = maxi(1, int(a.distance_to(b) / 1.5))
+			for k: int in n + 1:
+				var w: Vector2 = a.lerp(b, float(k) / float(n))
+				seg.append(Vector3(w.x, surface_at(w) + 0.08, w.y))
+		var start: int = 1 if not out.is_empty() else 0
+		for k: int in range(start, seg.size()):
+			out.append(seg[k])
+	if out.is_empty() and map_pts.size() == 1:
+		var w: Vector2 = map_to_world(map_pts[0])
+		out.append(Vector3(w.x, surface_at(w), w.y))
+	return out
+
 func _route_road(a_map: Vector2, b_map: Vector2) -> PackedVector3Array:
 	var from: Vector2 = map_to_world(a_map)
 	var to2: Vector2 = map_to_world(b_map)
-	var to_fn: Callable = func(w: Vector2) -> bool: return w.distance_to(to2) < 1.2
+	var to_fn: Callable = func(w: Vector2) -> bool: return w.distance_to(to2) < 2.5
 	var cost_fn: Callable = func(a: int, b: int, len: float) -> float:
 		var hb: float = _h[b]
-		if hb < 0.12:
+		if hb < 0.3:
 			return INF
 		var slope: float = absf(hb - _h[a]) / len
-		return len * (1.0 + slope * slope * 40.0 + slope * 4.0 + maxf(hb - 2.0, 0.0) * 0.4)
+		return len * (1.0 + slope * slope * 40.0 + slope * 4.0 + maxf(hb - 5.0, 0.0) * 0.15)
 	var path: PackedVector2Array = _grid_path(from, to_fn, cost_fn, 2)
 	if path.size() < 2:
 		return PackedVector3Array()
 	path[0] = from
 	path.append(to2)
-	path = _resample(_chaikin(path, 3), 0.3)
+	path = _resample(_chaikin(path, 3), 0.6)
 	var pts: PackedVector3Array = PackedVector3Array()
 	for p: Vector2 in path:
-		pts.append(Vector3(p.x, surface_at(p) + 0.05, p.y))
+		pts.append(Vector3(p.x, surface_at(p) + 0.08, p.y))
 	return pts
 
 func _ribbon(pts: PackedVector3Array, half_w: float) -> ArrayMesh:
@@ -784,7 +815,7 @@ func _ribbon(pts: PackedVector3Array, half_w: float) -> ArrayMesh:
 		var corners: Array[Vector3] = [a + n0, a - n0, b - n1, b + n1]
 		for ci: int in corners.size():
 			var c: Vector3 = corners[ci]
-			c.y = surface_at(Vector2(c.x, c.z)) + 0.05
+			c.y = surface_at(Vector2(c.x, c.z)) + 0.08
 			corners[ci] = c
 		var uvs: Array[Vector2] = [Vector2(u0, 0), Vector2(u0, 1), Vector2(u1, 1), Vector2(u1, 0)]
 		for k: int in [0, 1, 2, 0, 2, 3]:
@@ -811,7 +842,7 @@ func _parcel_adjacency() -> void:
 # ======================================================================= scatter
 
 func _scatter() -> void:
-	var spacing: float = 0.62
+	var spacing: float = 1.05
 	var count: int = int(HALF * 2.0 / spacing)
 	for gz: int in count:
 		for gx: int in count:
@@ -822,27 +853,27 @@ func _scatter() -> void:
 			if _keep[i] != 0:
 				continue
 			var h: float = height_at(p)
-			if h < 0.35:
+			if h < 0.8:
 				continue
 			var slope: float = 1.0 - _normals[i].y
 			var mk: Color = _mask[i]
 			var r: float = _rand(sv, 3)
 			var rot: float = _rand(sv, 4) * TAU
-			var pos: Vector3 = Vector3(p.x, h - 0.04, p.y)
+			var pos: Vector3 = Vector3(p.x, h - 0.08, p.y)
 			if (slope > 0.3 or mk.r > 0.5) and r < 0.07 + mk.r * 0.06 and slope < 0.75:
 				var rock: String = "decoration/nature/rock_single_%s" % ["A", "B", "C", "D", "E"][_hash(sv, 5) % 5]
-				_add(rock, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.35 + _rand(sv, 6) * 0.45)), pos))
+				_add(rock, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.8 + _rand(sv, 6) * 1.2)), pos))
 				continue
-			if slope > 0.38 or h > 5.6:
+			if slope > 0.38 or h > 15.0:
 				continue
-			var density: float = mk.g * 0.85 + mk.r * 0.22 * (1.0 - smoothstep(2.0, 5.0, h))
-			var copse: float = clampf((_detail.get_noise_2d(p.x * 0.8, p.y * 0.8) - 0.15) * 2.5, 0.0, 1.0)
+			var density: float = mk.g * 0.85 + mk.r * 0.22 * (1.0 - smoothstep(5.0, 13.0, h))
+			var copse: float = clampf((_detail.get_noise_2d(p.x * 2.0, p.y * 2.0) - 0.15) * 2.5, 0.0, 1.0)
 			density += mk.b * copse * 0.55 + mk.a * 0.04 + maxf(1.0 - mk.r - mk.g - mk.b - mk.a, 0.0) * 0.05
 			if r >= density:
 				continue
 			var pine: bool = mk.r > 0.3 or (mk.g > 0.4 and _rand(sv, 7) < 0.7) or _rand(sv, 7) < 0.3
 			var path: String = "decoration/nature/tree_single_B" if pine else "decoration/nature/tree_single_A"
-			_add(path, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.42 + _rand(sv, 8) * 0.3)), pos))
+			_add(path, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3.ONE * (0.85 + _rand(sv, 8) * 0.6)), pos))
 
 func _hash(c: Vector2i, salt: int) -> int:
 	var h: int = (c.x * 73856093) ^ (c.y * 19349663) ^ (salt * 83492791) ^ SEED
@@ -923,18 +954,18 @@ func build_seat_buildings(s: Dictionary) -> void:
 	var variant: String = String(s.get("variant", "yellow"))
 	var base: Vector3 = seat_world[key]
 	var main: String = _main_building(s)
-	place_prop(holder, "buildings/%s/building_%s_%s" % [variant, main, variant], base, 0.6, 1.0 if main == "castle" else 0.75)
+	place_prop(holder, "buildings/%s/building_%s_%s" % [variant, main, variant], base, 0.6, 1.9 if main == "castle" else 1.4)
 	var extras: Array[String] = _extra_buildings(s)
 	for i: int in extras.size():
 		var a: float = 0.9 + float(i) * TAU / float(extras.size())
-		var r: float = 1.45 + float(i % 2) * 0.35
+		var r: float = 2.9 + float(i % 2) * 0.8
 		var p: Vector3 = base + Vector3(cos(a) * r, 0, sin(a) * r)
 		p.y = surface_at(Vector2(p.x, p.z))
-		place_prop(holder, "buildings/%s/building_%s_%s" % [variant, extras[i], variant], p, -a + PI * 0.5, 0.55)
+		place_prop(holder, "buildings/%s/building_%s_%s" % [variant, extras[i], variant], p, -a + PI * 0.5, 1.05)
 
 func seat_smoke_points(key: String) -> Array[Vector3]:
 	var base: Vector3 = seat_world[key]
-	return [base + Vector3(-0.2, 1.4, 0.1), base + Vector3(1.3, 0.9, 0.6)]
+	return [base + Vector3(-0.4, 2.8, 0.2), base + Vector3(2.6, 1.8, 1.2)]
 
 func place_prop(holder: Node3D, path: String, pos: Vector3, rot: float, s: float) -> Node3D:
 	var ps: PackedScene = load(KK + path + ".gltf") as PackedScene

@@ -21,7 +21,7 @@ float wave(vec2 p, float t) {
 }
 
 void fragment() {
-	vec2 p = v_world.xz;
+	vec2 p = v_world.xz * 0.6;
 	if (flow > 0.0) {
 		p = vec2(UV.x * 6.0 - TIME * flow, UV.y * 2.0);
 	}

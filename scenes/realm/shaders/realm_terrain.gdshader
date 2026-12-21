@@ -7,7 +7,8 @@ shader_type spatial;
 // The Voronoi warp MUST match RealmParcels.warp().
 render_mode cull_back, depth_draw_opaque;
 
-uniform float map_scale = 0.62;
+uniform float map_scale = 2.0;
+uniform float line_scale = 1.0;   // widens lines when zoomed out
 uniform int parcel_count = 0;
 uniform vec4 parcel_data[64];      // x, y (map space), province index, fief index (-1)
 uniform float parcel_state[64];    // 0 none, 1 draft, 2 hover, 3 invalid, 4 hover+draft
@@ -84,9 +85,39 @@ void fragment() {
 	vec3 n = normalize(v_normal);
 	float slope = 1.0 - n.y;
 	vec2 xz = w.xz;
-	float big = fbm(xz * 0.07);
-	float mid = fbm(xz * 0.35);
-	float fine = vnoise(xz * 2.7);
+	float big = fbm(xz * 0.025);
+	float mid = fbm(xz * 0.14);
+	float fine = vnoise(xz * 1.4);
+
+	// --- nearest parcels (warped Voronoi, shared by fields + political layer) --
+	bool has_parcels = parcel_count > 0 && w.y > 0.08;
+	vec2 s1 = vec2(0.0);
+	vec2 s2 = vec2(1.0);
+	int i1 = 0;
+	int i2 = 0;
+	float edge = 1e3;
+	if (parcel_count > 0) {
+		vec2 m = xz / map_scale + vec2(50.0);
+		vec2 p = m + warp(m);
+		float d1 = 1e9;
+		float d2 = 1e9;
+		for (int i = 0; i < 64; i++) {
+			if (i >= parcel_count) {
+				break;
+			}
+			vec2 d = p - parcel_data[i].xy;
+			float dd = dot(d, d);
+			if (dd < d1) {
+				d2 = d1; i2 = i1;
+				d1 = dd; i1 = i;
+			} else if (dd < d2) {
+				d2 = dd; i2 = i;
+			}
+		}
+		s1 = parcel_data[i1].xy;
+		s2 = parcel_data[i2].xy;
+		edge = (d2 - d1) / (2.0 * max(length(s2 - s1), 0.001)) * map_scale;   // world units to the boundary
+	}
 
 	// --- ground palette -------------------------------------------------------
 	vec3 grass_a = vec3(0.235, 0.275, 0.125);
@@ -102,59 +133,41 @@ void fragment() {
 	sand = tex_or(tex_sand, xz * tex_scale, sand, 0.7);
 
 	// Patchwork farmland: rotated rectangular fields with furrows.
-	vec2 fr = mat2(vec2(0.86, 0.5), vec2(-0.5, 0.86)) * xz;
-	vec2 cell = floor(fr / vec2(2.6, 1.7));
-	float fh = hash12(cell);
-	vec3 field = fh < 0.33 ? vec3(0.42, 0.38, 0.20) : (fh < 0.66 ? vec3(0.30, 0.33, 0.16) : vec3(0.36, 0.30, 0.20));
-	float furrow = 0.9 + 0.1 * sin((fh > 0.5 ? fr.x : fr.y) * 14.0);
-	vec2 fe = abs(fract(fr / vec2(2.6, 1.7)) - 0.5);
+	// Each parcel ploughs its own way: field rotation and size per parcel.
+	float pa = hash12(vec2(float(i1) * 1.7, 3.1)) * 3.14159;
+	vec2 fsz = vec2(5.0, 3.0) * (0.75 + 0.6 * hash12(vec2(float(i1), 8.4)));
+	vec2 fr = mat2(vec2(cos(pa), sin(pa)), vec2(-sin(pa), cos(pa))) * (xz + warp(xz * 0.6) * 0.5);
+	vec2 cell = floor(fr / fsz);
+	float fh = hash12(cell + float(i1) * 13.0);
+	vec3 field = fh < 0.25 ? vec3(0.42, 0.38, 0.20) : (fh < 0.5 ? vec3(0.30, 0.33, 0.16) : (fh < 0.75 ? vec3(0.36, 0.30, 0.20) : grass * 1.05));
+	float furrow = 0.9 + 0.1 * sin((fh > 0.5 ? fr.x : fr.y) * 7.0);
+	vec2 fe = abs(fract(fr / fsz) - 0.5);
 	float hedge = smoothstep(0.47, 0.5, max(fe.x, fe.y));
 	field = mix(field * furrow, vec3(0.16, 0.19, 0.09), hedge);
 
 	vec3 col = grass;
-	float farm = clamp(v_mask.b * smoothstep(0.35, 0.6, vnoise(xz * 0.18)) * 1.4, 0.0, 1.0);
+	float farm = clamp(v_mask.b * smoothstep(0.3, 0.55, vnoise(xz * 0.05)) * 1.5, 0.0, 1.0);
+	farm *= smoothstep(0.0, 1.2, edge);   // fields stop short of parcel boundaries (hedgerows)
 	col = mix(col, field, farm * (1.0 - smoothstep(0.08, 0.2, slope)));
 	col = mix(col, forest_floor, clamp(v_mask.g * 1.2, 0.0, 1.0));
-	float rocky = clamp(smoothstep(0.18, 0.42, slope + (mid - 0.5) * 0.15) + v_mask.r * smoothstep(2.5, 5.0, w.y) * 0.7, 0.0, 1.0);
+	float rocky = clamp(smoothstep(0.18, 0.42, slope + (mid - 0.5) * 0.15) + v_mask.r * smoothstep(7.0, 14.0, w.y) * 0.7, 0.0, 1.0);
 	col = mix(col, rock, rocky);
-	float snow = smoothstep(6.0, 7.4, w.y + mid * 1.2) * (1.0 - smoothstep(0.35, 0.6, slope));
+	float snow = smoothstep(17.0, 21.0, w.y + mid * 3.0) * (1.0 - smoothstep(0.35, 0.6, slope));
 	col = mix(col, vec3(0.78, 0.78, 0.76), snow);
-	float beach = (1.0 - smoothstep(0.18, 0.55, w.y)) * clamp(v_mask.a * 1.5 + 0.35, 0.0, 1.0);
+	float beach = (1.0 - smoothstep(0.35, 1.2, w.y)) * clamp(v_mask.a * 1.5 + 0.35, 0.0, 1.0);
 	col = mix(col, sand, beach);
 	if (w.y < 0.02) {
-		float depth = clamp(-w.y / 1.8, 0.0, 1.0);
+		float depth = clamp(-w.y / 3.5, 0.0, 1.0);
 		col = mix(sand * 0.8, vec3(0.05, 0.10, 0.11), depth);
 	}
 
 	// --- cloud shade ---------------------------------------------------------------
-	float cl = texture(cloud_noise, xz * 0.012 + vec2(TIME * 0.004, TIME * 0.0015)).r;
+	float cl = texture(cloud_noise, xz * 0.0045 + vec2(TIME * 0.003, TIME * 0.001)).r;
 	col *= 1.0 - cloud_strength * smoothstep(0.45, 0.75, cl);
 
 	// --- political layer ---------------------------------------------------------
 	vec3 emis = vec3(0.0);
-	if (parcel_count > 0 && w.y > 0.03) {
-		vec2 m = xz / map_scale + vec2(50.0);
-		vec2 p = m + warp(m);
-		float d1 = 1e9;
-		float d2 = 1e9;
-		int i1 = 0;
-		int i2 = 0;
-		for (int i = 0; i < 64; i++) {
-			if (i >= parcel_count) {
-				break;
-			}
-			vec2 d = p - parcel_data[i].xy;
-			float dd = dot(d, d);
-			if (dd < d1) {
-				d2 = d1; i2 = i1;
-				d1 = dd; i1 = i;
-			} else if (dd < d2) {
-				d2 = dd; i2 = i;
-			}
-		}
-		vec2 s1 = parcel_data[i1].xy;
-		vec2 s2 = parcel_data[i2].xy;
-		float edge = (d2 - d1) / (2.0 * max(length(s2 - s1), 0.001)) * map_scale;   // world units to the boundary
+	if (has_parcels) {
 		int pr1 = int(parcel_data[i1].z);
 		int pr2 = int(parcel_data[i2].z);
 		int f1 = int(parcel_data[i1].w);
@@ -179,8 +192,8 @@ void fragment() {
 				col = mix(col, vec3(0.75, 0.10, 0.08), 0.55 * pulse);
 			} else {
 				if (st < 1.5 || st > 3.5) {
-					col = mix(col, col * (0.5 + draft_color.rgb * 1.2), 0.55);
-					emis += draft_color.rgb * 0.06 * pulse;
+					col = mix(col, draft_color.rgb * (0.45 + 0.35 * dot(col, vec3(1.2))), 0.6);
+					emis += draft_color.rgb * 0.10 * pulse;
 				}
 				if (st > 1.5) {
 					col *= 1.25;
@@ -196,24 +209,24 @@ void fragment() {
 		// Lines.
 		if (pr1 != pr2) {
 			vec3 lc = province_line[clamp(pr1, 0, 7)].rgb;
-			float core = 1.0 - smoothstep(0.05, 0.05 + aa, edge);
-			float glow = 1.0 - smoothstep(0.0, 0.55, edge);
+			float core = 1.0 - smoothstep(0.07 * line_scale, 0.07 * line_scale + aa, edge);
+			float glow = 1.0 - smoothstep(0.0, 0.7 * line_scale, edge);
 			float sel = pr1 == selected_province ? 1.0 : 0.0;
-			col = mix(col, lc, core * 0.9);
-			emis += lc * (core * (0.55 + sel * 0.9) + glow * glow * (0.10 + sel * 0.25));
+			col = mix(col, lc, core * 0.8);
+			emis += lc * (core * (0.25 + sel * 0.6) + glow * glow * (0.06 + sel * 0.18));
 		} else if (f1 != f2 && (f1 >= 0 || f2 >= 0)) {
 			int fi = f1 >= 0 ? f1 : f2;
 			vec3 lc = fief_color[clamp(fi, 0, 15)].rgb;
 			// dashes along the boundary direction
 			vec2 dir = normalize(s2 - s1);
 			float along = dot(xz, vec2(-dir.y, dir.x)) / map_scale;
-			float dash = step(0.45, fract(along * 0.9));
-			float core = (1.0 - smoothstep(0.035, 0.035 + aa, edge)) * dash;
+			float dash = step(0.45, fract(along * 0.9 / line_scale));
+			float core = (1.0 - smoothstep(0.05 * line_scale, 0.05 * line_scale + aa, edge)) * dash;
 			col = mix(col, lc, core * 0.85);
-			emis += lc * core * 0.35;
+			emis += lc * core * 0.25;
 		} else if (i1 != i2) {
 			float pl = max(parcel_lines, editor_on);
-			float core = (1.0 - smoothstep(0.02, 0.02 + aa, edge)) * pl;
+			float core = (1.0 - smoothstep(0.045 * line_scale, 0.045 * line_scale + aa, edge)) * pl;
 			col = mix(col, vec3(0.80, 0.74, 0.58), core * 0.45);
 		}
 	}
