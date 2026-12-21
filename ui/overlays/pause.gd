@@ -1,0 +1,58 @@
+extends OverlayBase
+## Pause menu: Resume, Save, Load, Settings, Tutorial tips, Quit to menu.
+
+var _buttons: Array[Control] = []
+var _tips: Button
+
+func build() -> void:
+	max_size = Vector2(760, 860)
+	var house: String = UiStyle.s(Game.get_player_house(), "name")
+	set_title("Paused")
+	if house != "":
+		var hl := UiStyle.label(UiStyle.house_title(house), &"", UiStyle.INK_DIM, 30)
+		hl.size_flags_vertical = Control.SIZE_SHRINK_END
+		header.add_child(hl)
+	var date: String = Game.get_date_text()
+	if date != "":
+		body.add_child(UiStyle.label(date, &"", UiStyle.INK_DIM, 28))
+	_add("Resume", close)
+	_add("Save Game", _open.bind(&"save_load", {"mode": "save"}))
+	_add("Load Game", _open.bind(&"save_load", {"mode": "load"}))
+	_add("Settings", _open.bind(&"settings", {}))
+	_tips = _add("", _toggle_tips)
+	_refresh_tips()
+	_add("Quit to Main Menu", _quit)
+	FocusUtil.wire_vertical(_buttons, true)
+	set_footer([[&"cross", "Select"], [&"circle", "Resume"]])
+
+func _add(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 76)
+	b.pressed.connect(cb)
+	body.add_child(b)
+	_buttons.append(b)
+	return b
+
+func default_focus() -> Control:
+	return _buttons[0]
+
+func _open(k: StringName, a: Dictionary) -> void:
+	AudioDirector.ui(&"confirm")
+	Overlays.open(k, a)
+
+func _refresh_tips() -> void:
+	_tips.text = "Tutorial Tips: %s" % ("On" if Settings.tutorials_enabled else "Off")
+
+func _toggle_tips() -> void:
+	Settings.tutorials_enabled = not Settings.tutorials_enabled
+	Settings.save_settings()
+	AudioDirector.ui(&"confirm")
+	_refresh_tips()
+
+func _quit() -> void:
+	confirm("Return to the main menu? Unsaved progress will be lost.", _do_quit, "Quit", true)
+
+func _do_quit() -> void:
+	SceneRouter.goto(&"main_menu")
+	Game.clear_campaign()
