@@ -13,6 +13,11 @@ extends SceneTree
 ##   * swings the upper arms ADDUCT degrees in toward the torso: KayKit's
 ##     chibi bodies are so wide that its arms are posed far out from the
 ##     body, which reads as an ape-like stance on human proportions,
+##   * levels the feet: KayKit's Foot bone rest runs along the shin-to-toe
+##     line, so its planted feet are keyed 46 degrees toe-down relative to
+##     rest; on the MRPG rig (sole-aligned foot rest) that put every soldier
+##     on tiptoe. Measured as a constant local rotation about the foot's +X
+##     (tools/render_probe_legs.gd), so foot' = foot * Rx(FOOT_PITCH),
 ##   * drops non-root position/scale tracks (bone lengths differ).
 ## Output: res://assets/candidates/anims/kk_mrpg.res (used by CharacterVisual).
 
@@ -21,6 +26,7 @@ const TARGET_RIG: String = "res://assets/candidates/mrpg/mrpg_knight.glb"
 const OUT: String = "res://assets/candidates/anims/kk_mrpg.res"
 const PRE: String = "%GeneralSkeleton:"
 const ADDUCT: float = 24.0
+const FOOT_PITCH: float = 46.1
 
 func _initialize() -> void:
 	var rig: Node = (load(TARGET_RIG) as PackedScene).instantiate()
@@ -64,6 +70,14 @@ func _initialize() -> void:
 			for k: int in a.track_get_key_count(tr):
 				var q: Quaternion = a.track_get_key_value(tr, k)
 				a.track_set_key_value(tr, k, (shoulder[side] as Quaternion) * add * q)
+		var level := Quaternion(Vector3.RIGHT, deg_to_rad(FOOT_PITCH))
+		for side: String in ["Left", "Right"]:
+			var ft: int = a.find_track(NodePath(PRE + side + "Foot"), Animation.TYPE_ROTATION_3D)
+			if ft < 0:
+				continue
+			for k: int in a.track_get_key_count(ft):
+				var q: Quaternion = a.track_get_key_value(ft, k)
+				a.track_set_key_value(ft, k, q * level)
 		for t: int in range(a.get_track_count() - 1, -1, -1):
 			var p: String = String(a.track_get_path(t))
 			var typ: Animation.TrackType = a.track_get_type(t)
