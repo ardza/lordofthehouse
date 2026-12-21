@@ -2,7 +2,7 @@ extends RefCounted
 ## Every overlay opens through Overlays.open, owns the focus, lets the d-pad
 ## reach every focusable control, closes, and gives focus back.
 
-const KEYS: Array[StringName] = [&"council", &"throne_room", &"edicts", &"province", &"pause",
+const KEYS: Array[StringName] = [&"council", &"docket", &"hall", &"epithet", &"throne_room", &"edicts", &"province", &"pause",
 	&"settings", &"save_load", &"game_over", &"army", &"crisis", &"victory", &"codex", &"confirm", &"picker"]
 
 func run(tree: SceneTree) -> Array[String]:
@@ -104,7 +104,7 @@ func run(tree: SceneTree) -> Array[String]:
 ## Codex: every tab keeps focus; Cross on a member jumps to that person and
 ## Circle comes back to the house (with focus on the control that jumped).
 func _codex_checks(tree: SceneTree, o: Control, f: Array[String]) -> void:
-	for d: int in [1, 1, 1, 1]:
+	for d: int in [1, 1, 1, 1, 1, 1]:
 		o.call("on_tab", d)
 		await tree.process_frame
 		await tree.process_frame
@@ -115,7 +115,7 @@ func _codex_checks(tree: SceneTree, o: Control, f: Array[String]) -> void:
 			f.append("codex: unreachable controls on tab %s" % str((o.call("current_entry") as Dictionary).get("tab")))
 	var entry: Dictionary = o.call("current_entry")
 	if str(entry.get("tab")) != "Houses":
-		f.append("codex: four tab steps should wrap back to Houses")
+		f.append("codex: six tab steps should wrap back to Houses")
 	var game: Node = tree.root.get_node("Game")
 	var settings: Node = tree.root.get_node("Settings")
 	var tips: bool = bool(settings.get("tutorials_enabled"))

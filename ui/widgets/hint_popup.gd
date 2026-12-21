@@ -11,7 +11,7 @@ const FALLBACK: Dictionary = {
 	"realm_intro": {"title": "Your Realm", "lines": ["Move the cursor with the left stick.", "Press Cross on a province to see what it offers.", "D-pad left and right change the speed of time."]},
 	"city_intro": {"title": "Your Capital", "lines": ["Choose a building, then place it with Cross.", "Square switches between grid snap and free placement.", "L1 and R1 rotate the building."]},
 	"council_intro": {"title": "The Royal Council", "lines": ["Four seats, four ambitions.", "Pick a councillor, then choose a King's Action.", "The court remembers every decision."]},
-	"throne_room_intro": {"title": "The Throne Room", "lines": ["Petitioners bring you their troubles.", "Every answer pleases someone and annoys someone else."]},
+	"throne_room_intro": {"title": "The Docket", "lines": ["Letters arrive sealed. Hear them in the Hall, hand them to a councillor, or let them rot.", "Every verdict pleases someone and annoys someone else."]},
 	"edicts_intro": {"title": "Edicts", "lines": ["Edicts are standing laws.", "Each one has a cost and a benefit. Toggle them with Cross."]},
 	"battle_intro": {"title": "To Battle", "lines": ["Your general leads; you give the orders.", "Hold the high ground and keep your lines together."]},
 }

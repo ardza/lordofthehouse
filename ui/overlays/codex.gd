@@ -4,14 +4,16 @@ extends OverlayBase
 ## blanked by the simulation and drawn here as smudged ink, never guessed.
 ## Cross on a member / relation jumps to that entry; Circle walks back.
 ##
-## args: {"tab": "houses"|"people"|"provinces"|"legends",
+## args: {"tab": "houses"|"people"|"provinces"|"legends"|"chronicle"|"names & deeds",
 ##        "house_id": String, "person_id": String, "province_id": String}
 
-const TABS: PackedStringArray = ["Houses", "People", "Provinces", "Legends"]
+const TABS: PackedStringArray = ["Houses", "People", "Provinces", "Legends", "Chronicle", "Names & Deeds"]
 const T_HOUSES: int = 0
 const T_PEOPLE: int = 1
 const T_PROVS: int = 2
 const T_LEGENDS: int = 3
+const T_CHRON: int = 4
+const T_NAMES: int = 5
 
 const STANCE_NAMES: Dictionary = {
 	"self": "Your House", "ally": "Ally", "friendly": "Friendly", "neutral": "Neutral",
@@ -87,6 +89,8 @@ func build() -> void:
 func _apply_args() -> void:
 	var t: String = str(args.get("tab", "")).to_lower()
 	var idx: int = Array(TABS).map(func(x: String) -> String: return x.to_lower()).find(t)
+	if t == "names":
+		idx = T_NAMES
 	if idx >= 0:
 		_tab = idx
 	if str(args.get("person_id", "")) != "":
@@ -315,6 +319,25 @@ func _rebuild() -> void:
 				if lg is Dictionary:
 					_add_legend_card(lg as Dictionary)
 			set_footer([[&"dpad", "Choose"], [&"l1+r1", "Tabs"], [&"circle", "Back"]])
+		T_CHRON:
+			var styled: String = CourtApi.styled_ruler_name()
+			if styled != "":
+				_filter_row.visible = true
+				_filter_row.add_child(UiStyle.label("Your people call you", &"", UiStyle.INK_DIM, 28))
+				var sl := UiStyle.label(styled, &"", UiStyle.GOLD_BRIGHT, 30)
+				sl.add_theme_font_override(&"font", UiStyle.FONT_HEAD)
+				_filter_row.add_child(sl)
+			var chron: Array[Dictionary] = CourtApi.chronicle()
+			for i: int in chron.size():
+				_add_chronicle_card(chron[chron.size() - 1 - i], chron.size() - 1 - i)
+			set_footer([[&"dpad", "Choose"], [&"l1+r1", "Tabs"], [&"circle", "Back"]])
+		T_NAMES:
+			_add_name_card()
+			if CourtApi.epithet_info().is_empty():
+				var ws: Array[Dictionary] = CourtApi.epithet_whispers()
+				for wi: int in mini(ws.size(), 3):
+					_add_whisper_card(ws[wi], wi)
+			set_footer([[&"dpad", "Choose"], [&"l1+r1", "Tabs"], [&"circle", "Back"]])
 	if _cards.is_empty():
 		var e := empty_card(_empty_text())
 		_list.add_child(e)
@@ -336,6 +359,8 @@ func _empty_text() -> String:
 			return "No provinces are charted yet."
 		T_LEGENDS:
 			return "No legends have reached your ears."
+		T_CHRON:
+			return "No verdict of yours has yet been worth remembering."
 	return "No great houses are known to you yet."
 
 func _card_shell(sel_id: String, parchment: bool = false) -> CardButton:
@@ -377,6 +402,14 @@ func _add_house_card(h: Dictionary) -> void:
 		if ic != null:
 			chips.add_child(ic)
 
+## "Hagen Morcant" + epithet "the Hound" -> "Hagen Morcant the Hound".
+func _pname(p: Dictionary) -> String:
+	var n: String = UiStyle.s(p, "name", "A stranger")
+	var ep: String = UiStyle.s(p, "epithet")
+	if ep != "" and not n.contains(ep):
+		n += " " + ep
+	return n
+
 func _person_badge(p: Dictionary, px: float) -> PortraitBadge:
 	var pb := PortraitBadge.new(UiStyle.s(p, "name", "?"), px, PortraitBadge.role_color(UiStyle.s(p, "role")))
 	if UiStyle.s(p, "name") == "":
@@ -394,7 +427,7 @@ func _add_person_card(p: Dictionary) -> void:
 	var v := UiStyle.vbox(0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(v)
-	var nm := UiStyle.bold(UiStyle.s(p, "name", "A stranger"), UiStyle.INK, 32)
+	var nm := UiStyle.bold(_pname(p), UiStyle.INK, 32)
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	v.add_child(nm)
 	var sub: String = UiStyle.s(p, "title")
@@ -470,6 +503,10 @@ func _select(sel_id: String, card: Control) -> void:
 				_detail_province(UiStyle.dict(_provs, sel_id))
 			T_LEGENDS:
 				_detail_legend(sel_id)
+			T_CHRON:
+				_detail_chronicle(sel_id)
+			T_NAMES:
+				_detail_names(sel_id)
 	_wire_actions()
 
 func _section(text: String) -> void:
@@ -660,7 +697,7 @@ func _detail_person(p: Dictionary) -> void:
 	var nv := UiStyle.vbox(6)
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nv)
-	var nm := UiStyle.label(UiStyle.s(p, "name", "A stranger"), &"Heading")
+	var nm := UiStyle.label(_pname(p), &"Heading")
 	nm.add_theme_font_size_override(&"font_size", 40)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nv.add_child(nm)
@@ -811,6 +848,13 @@ func _loyalty_row(caption: String, v: float, color: Color) -> void:
 	else:
 		_detail.add_child(UiBar.row(caption, v, color, false, 200.0))
 
+## Ink on parchment: no glow, no outline.
+static func _ink(l: Label) -> Label:
+	l.add_theme_color_override(&"font_shadow_color", Color(0, 0, 0, 0))
+	l.add_theme_constant_override(&"outline_size", 0)
+	l.add_theme_constant_override(&"shadow_outline_size", 0)
+	return l
+
 func _detail_legend(lid: String) -> void:
 	var lg: Dictionary = {}
 	for x: Variant in UiStyle.arr(_codex, "lore"):
@@ -823,18 +867,124 @@ func _detail_legend(lid: String) -> void:
 	var v := UiStyle.vbox(12)
 	pc.add_child(v)
 	if not known:
-		v.add_child(UiStyle.bold("???", UiStyle.PARCH_INK, 40))
-		v.add_child(UiStyle.italic_label("This tale has not yet been heard at your court. Listen to petitioners, and send envoys abroad.", Color(UiStyle.PARCH_INK, 0.7), 30))
+		v.add_child(_ink(UiStyle.bold("???", UiStyle.PARCH_INK, 40)))
+		v.add_child(_ink(UiStyle.italic_label("This tale has not yet been heard at your court. Listen to petitioners, and send envoys abroad.", Color(UiStyle.PARCH_INK, 0.7), 30)))
 		return
-	var t := UiStyle.label(UiStyle.s(lg, "title", "A legend"), &"Heading", UiStyle.PARCH_RED, 38)
+	var t := _ink(UiStyle.label(UiStyle.s(lg, "title", "A legend"), &"Heading", UiStyle.PARCH_RED, 38))
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(t)
 	var n: int = 0
 	for line: Variant in UiStyle.arr(lg, "lines"):
 		if n >= 3:
 			break
-		v.add_child(UiStyle.para(str(line), UiStyle.PARCH_INK, 30))
+		v.add_child(_ink(UiStyle.para(str(line), UiStyle.PARCH_INK, 30)))
 		n += 1
+
+# ------------------------------------------------------------- chronicle & names
+func _chron_entry(cid: String) -> Dictionary:
+	var chron: Array[Dictionary] = CourtApi.chronicle()
+	for i: int in chron.size():
+		if UiStyle.s(chron[i], "id", "chron:%d" % i) == cid:
+			return chron[i]
+	return {}
+
+func _add_chronicle_card(e: Dictionary, i: int) -> void:
+	var card := _card_shell(UiStyle.s(e, "id", "chron:%d" % i), true)
+	var t := UiStyle.bold(UiStyle.s(e, "title", "A judgement"), UiStyle.PARCH_INK, 30)
+	t.add_theme_color_override(&"font_shadow_color", Color(0, 0, 0, 0))
+	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	card.content.add_child(t)
+	if UiStyle.s(e, "date_text") != "":
+		var d := UiStyle.label(UiStyle.s(e, "date_text"), &"", Color(0.40, 0.29, 0.18), 28)
+		d.add_theme_color_override(&"font_shadow_color", Color(0, 0, 0, 0))
+		card.content.add_child(d)
+
+func _detail_chronicle(cid: String) -> void:
+	var e: Dictionary = _chron_entry(cid)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override(&"panel", UiStyle.parchment_style())
+	_detail.add_child(pc)
+	var v := UiStyle.vbox(12)
+	pc.add_child(v)
+	var t := _ink(UiStyle.label(UiStyle.s(e, "title", "A judgement"), &"Heading", UiStyle.PARCH_RED, 38))
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(t)
+	if UiStyle.s(e, "date_text") != "":
+		v.add_child(_ink(UiStyle.label(UiStyle.s(e, "date_text"), &"", Color(0.40, 0.29, 0.18), 28)))
+	var lines: Array = UiStyle.arr(e, "lines")
+	if lines.is_empty() and UiStyle.s(e, "text") != "":
+		lines = [UiStyle.s(e, "text")]
+	for i: int in mini(lines.size(), 3):
+		v.add_child(_ink(UiStyle.para(str(lines[i]), UiStyle.PARCH_INK, 30)))
+
+func _add_name_card() -> void:
+	var info: Dictionary = CourtApi.epithet_info()
+	var card := _card_shell("name")
+	card.content.add_child(UiStyle.label("Your Name", &"", UiStyle.INK_DIM, 28))
+	if info.is_empty():
+		card.content.add_child(UiStyle.italic_label("Not yet named", UiStyle.INK, 32))
+	else:
+		var n := UiStyle.label(UiStyle.s(info, "styled"), &"", UiStyle.GOLD_BRIGHT if UiStyle.s(info, "tone") != "shame" else Color(0.85, 0.42, 0.36), 32)
+		n.add_theme_font_override(&"font", UiStyle.FONT_HEAD)
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.content.add_child(n)
+
+func _add_whisper_card(w: Dictionary, i: int) -> void:
+	var card := _card_shell("w:%d" % i)
+	card.content.add_child(UiStyle.label("A whisper", &"", UiStyle.INK_FAINT, 28))
+	card.content.add_child(UiStyle.italic_label("…%s?" % UiStyle.s(w, "name"), UiStyle.INK_DIM, 32))
+
+func _detail_names(sel: String) -> void:
+	var info: Dictionary = CourtApi.epithet_info()
+	if sel.begins_with("w:"):
+		var ws: Array[Dictionary] = CourtApi.epithet_whispers()
+		var wi: int = int(sel.substr(2))
+		var w: Dictionary = ws[wi] if wi < ws.size() else {}
+		_detail.add_child(UiStyle.italic_label("Some have begun to call you…", UiStyle.INK_DIM, 30))
+		var n := UiStyle.label(UiStyle.s(w, "name", "?") + "?", &"", Color(0.82, 0.74, 0.58), 56)
+		n.add_theme_font_override(&"font", UiStyle.FONT_HEAD)
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_detail.add_child(n)
+		var txt: String = UiStyle.s(w, "text", UiStyle.s(w, "hint"))
+		if txt != "":
+			_detail.add_child(UiStyle.para(txt, UiStyle.INK, 30))
+		_detail.add_child(InkSmudge.new("Nothing is certain. Tavern talk changes with the wind."))
+		return
+	if info.is_empty():
+		var h := UiStyle.label("The realm has not yet named you", &"Heading")
+		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_detail.add_child(h)
+		_detail.add_child(UiStyle.para("Rule a while longer. Your deeds will decide what they call you.", UiStyle.INK, 30))
+		_detail.add_child(UiStyle.para("Once it is given, the name is yours for the rest of your reign.", UiStyle.INK_DIM, 28))
+		var ws2: Array[Dictionary] = CourtApi.epithet_whispers()
+		_section("Whispers")
+		if ws2.is_empty():
+			_detail.add_child(InkSmudge.new("No one has a name for you yet."))
+		for i: int in mini(ws2.size(), 3):
+			_detail.add_child(UiStyle.italic_label("…%s?" % UiStyle.s(ws2[i], "name"), Color(0.82, 0.74, 0.58), 32))
+		return
+	var shame: bool = UiStyle.s(info, "tone") == "shame"
+	_detail.add_child(UiStyle.label("Your people call you", &"", UiStyle.INK_DIM, 30))
+	var big := UiStyle.label(UiStyle.s(info, "styled"), &"", Color(0.85, 0.42, 0.36) if shame else UiStyle.GOLD_BRIGHT, 52)
+	big.add_theme_font_override(&"font", UiStyle.FONT_HEAD)
+	big.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail.add_child(big)
+	if UiStyle.s(info, "reason") != "":
+		_section("Earned For")
+		_detail.add_child(UiStyle.para(UiStyle.s(info, "reason"), UiStyle.INK, 30))
+	if UiStyle.s(info, "date_text") != "":
+		_detail.add_child(UiStyle.label("Named on " + UiStyle.s(info, "date_text"), &"", UiStyle.INK_DIM, 28))
+	var fx: Array = UiStyle.arr(info, "effects")
+	if not fx.is_empty():
+		_section("What It Means")
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override(&"h_separation", 10)
+		flow.add_theme_constant_override(&"v_separation", 8)
+		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_detail.add_child(flow)
+		for e: Variant in fx:
+			flow.add_child(CourtApi.effect_chip(e))
+	_detail.add_child(UiStyle.italic_label("The name is yours until the end of your reign.", UiStyle.INK_FAINT, 28))
 
 # ------------------------------------------------------------- navigation
 func _wire_actions() -> void:

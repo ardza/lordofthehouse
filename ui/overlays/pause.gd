@@ -7,9 +7,10 @@ var _tips: Button
 func build() -> void:
 	max_size = Vector2(760, 860)
 	var house: String = UiStyle.s(Game.get_player_house(), "name")
+	var styled: String = CourtApi.styled_ruler_name()
 	set_title("Paused")
-	if house != "":
-		var hl := UiStyle.label(UiStyle.house_title(house), &"", UiStyle.INK_DIM, 30)
+	if house != "" or styled != "":
+		var hl := UiStyle.label(styled if styled != "" else UiStyle.house_title(house), &"", UiStyle.GOLD_BRIGHT if styled != "" else UiStyle.INK_DIM, 30)
 		hl.size_flags_vertical = Control.SIZE_SHRINK_END
 		header.add_child(hl)
 	var date: String = Game.get_date_text()

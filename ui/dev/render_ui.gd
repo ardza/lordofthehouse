@@ -129,11 +129,52 @@ func _shot(s: String) -> void:
 					_ov().call("open", &"council", {"tab": 3})
 				"council_factions":
 					_ov().call("open", &"council", {"tab": 4})
-				"throne", "throne_result":
-					var o: Node = _ov().call("open", &"throne_room")
-					if s == "throne_result":
-						await _wait(0.3)
-						o.call("_choose", 0)
+				"docket":
+					_ov().call("open", &"docket")
+				"hall_speak", "hall_whisper", "hall_decide", "hall_result", "hall_duel":
+					var gm: Node = root.get_node("Game")
+					var lid: String = ""
+					if gm.has_method("get_docket"):
+						var letters: Array = gm.call("get_docket")
+						lid = str((letters[0] as Dictionary).get("id", "")) if not letters.is_empty() else ""
+					elif bool(gm.call("has_pending_petition")):
+						lid = str((gm.call("get_pending_petition") as Dictionary).get("id", ""))
+					var h: Node = _ov().call("open", &"hall", {"letter_id": lid})
+					await _wait(2.0)
+					if s != "hall_speak":
+						h.call("_after_speak")
+						h.call("_after_speak")
+						await _wait(1.2)
+					if s == "hall_whisper":
+						h.call("_on_whisper_next")
+						await _wait(1.2)
+					if s in ["hall_decide", "hall_result", "hall_duel"]:
+						h.call("on_triangle")
+						await _wait(0.4)
+						if s == "hall_duel":
+							h.call("_gambit", {"id": "trial_by_combat"})
+							await _wait(2.4)
+						elif s == "hall_result":
+							h.call("_choose", 0)
+							await _wait(1.0)
+					await _wait(0.8)
+				"epithet", "epithet_shame":
+					var info: Dictionary = {"name": "the Unbowed", "styled": "Lord Lambert Varn the Unbowed", "reason": "You held the Greywood against three-to-one odds.",
+						"date_text": "Autumn, Year 2 — Day 14", "effects": ["Army morale +10%", "Nobles +5"], "tone": "glory"}
+					if s == "epithet_shame":
+						info = {"name": "the Craven", "styled": "Lord Lambert Varn the Craven", "reason": "You fled Blackmere while your men still held the walls.",
+							"effects": ["Army morale -10%", "Rival aggression +10"], "tone": "shame", "forced": true}
+					var eo: Node = _ov().call("open", &"epithet", {"epithet": info})
+					await _wait(0.3)
+					eo.call("_finish_reveal")
+					await _wait(1.6)
+				"codex_names":
+					_ov().call("open", &"codex", {"tab": "names"})
+				"codex_names_earned":
+					root.get_node("Game").set("fake_epithet", true)
+					_ov().call("open", &"codex", {"tab": "names"})
+				"codex_chronicle":
+					_ov().call("open", &"codex", {"tab": "chronicle"})
 				"edicts":
 					_ov().call("open", &"edicts")
 				"province":
