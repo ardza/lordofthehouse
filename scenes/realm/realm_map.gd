@@ -846,9 +846,8 @@ func _update_card() -> void:
 			"owner_color": _colors("player")["primary"], "loyalty": -1.0,
 			"specialty": ("Marching · %d days to go" % int(a.get("eta_days", 0))) if marching else "Camped and awaiting orders.",
 			"action_glyph": &"cross", "action_text": "March"}
-		if ResourceLoader.exists("res://ui/overlays/army_orders.tscn"):
-			info["action2_glyph"] = &"square"
-			info["action2_text"] = "Orders"
+		info["action2_glyph"] = &"square"
+		info["action2_text"] = "Orders"
 		hud.show_card(info)
 		return
 	var s: Dictionary = _seat(selected_key)
@@ -927,7 +926,7 @@ func _normal_input(event: InputEvent) -> bool:
 	elif event.is_action_pressed(&"confirm"):
 		activate_selected()
 	elif event.is_action_pressed(&"action_square"):
-		if selected_key.begins_with(ARMY_PREFIX) and ResourceLoader.exists("res://ui/overlays/army_orders.tscn"):
+		if selected_key.begins_with(ARMY_PREFIX):
 			AudioDirector.ui(&"confirm")
 			Overlays.open(&"army_orders", {"army_id": selected_key.trim_prefix(ARMY_PREFIX)})
 		elif is_crown(selected_key):
@@ -1117,6 +1116,13 @@ func grant_lordship() -> String:
 	var ids: Array[String] = []
 	for i: int in draft:
 		ids.append(String(terrain.parcels[i]["id"]))
+	# In a campaign the Grant a Fief overlay carves and invests new land itself.
+	if fiefs.live() and edit_fief_id == "":
+		Haptics.pulse(&"decree")
+		AudioDirector.ui(&"decree")
+		_update_divide_banner("Choose a lord and the terms.")
+		Overlays.open(&"grant_fief", {"parcel_ids": ids, "on_done": _on_fief_granted})
+		return "grant_fief"
 	var res: Dictionary
 	var id: String = edit_fief_id
 	if id == "":
@@ -1132,11 +1138,21 @@ func grant_lordship() -> String:
 	edit_fief_id = id
 	_refresh_fiefs(true)
 	_update_divide_banner("Borders sealed. Choose a lord.")
-	if ResourceLoader.exists("res://ui/overlays/grant_fief.tscn"):
-		Overlays.open(&"grant_fief", {"fief_id": id})
+	if fiefs.live():
+		Overlays.open(&"grant_fief", {"fief_id": id, "on_done": _on_fief_granted})
 	else:
-		Overlays.toast("The lands are marked out. A lord may be named once the grant ceremony exists.", &"info")
+		Overlays.toast("The lands are marked out.", &"info")
 	return id
+
+func _on_fief_granted(fief_id: String) -> void:
+	edit_fief_id = fief_id
+	_refresh_fiefs(true)
+	if mode == Mode.DIVIDE:
+		draft.clear()
+		if fief_index.has(fief_id):
+			draft = _parcel_indices(fief_list[int(fief_index[fief_id])].get("parcel_ids", []) as Array)
+		_editor_dirty = true
+		_update_divide_banner("Lordship granted.")
 
 func _update_editor_visuals(delta: float) -> void:
 	for k: Variant in _flash.keys():
@@ -1245,6 +1261,13 @@ func confirm_march() -> bool:
 		AudioDirector.ui(&"error")
 		Haptics.pulse(&"bad")
 		return false
+	if fiefs.live():
+		# Army Orders confirms troops / general and sends the host.
+		var dest: String = march_dest_id
+		var aid: String = march_army_id
+		exit_mode()
+		Overlays.open(&"army_orders", {"army_id": aid, "dest_id": dest})
+		return true
 	var res: Dictionary = fiefs.dispatch(march_army_id, march_dest_id, to)
 	if not bool(res.get("ok", false)):
 		AudioDirector.ui(&"error")

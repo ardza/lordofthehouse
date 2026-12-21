@@ -60,7 +60,7 @@ func _run() -> void:
 			realm.set("pitch", 58.0)
 		"march":
 			var aid: String = "home"
-			for a: Dictionary in ((realm.get("fiefs") as RealmFiefs).armies()):
+			for a: Dictionary in ((realm.get("fiefs") as Object).call("armies") as Array[Dictionary]):
 				if String(a.get("owner", "")) == "player" and int(a.get("size", 0)) > 0:
 					aid = String(a["id"])
 					break
