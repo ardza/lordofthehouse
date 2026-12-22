@@ -21,6 +21,13 @@ func run(tree: SceneTree) -> Array[String]:
 	var before: int = int(city.call(&"building_count"))
 	if before < 1:
 		f.append("sandbox should start with the keep")
+	var animals: CityAnimals = city.get(&"animals") as CityAnimals
+	if animals == null:
+		f.append("the city should keep farm animals")
+	elif animals.count() > CityAnimals.BUDGET:
+		f.append("animal budget exceeded: %d" % animals.count())
+	elif animals.count_of(&"dog") < 1:
+		f.append("a town with people should have at least one dog")
 	var walkers: int = (city.get(&"citizens") as CityCitizens).count()
 	if walkers < CityCitizens.MIN_WALKERS:
 		f.append("expected at least %d walkers, got %d" % [CityCitizens.MIN_WALKERS, walkers])

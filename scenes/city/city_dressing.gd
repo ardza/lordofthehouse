@@ -44,6 +44,50 @@ static func put(out: Array[Dictionary], id: StringName, p: Vector2, yaw: float, 
 	for pc: Dictionary in prop_pieces(id):
 		out.append({"mesh": pc["mesh"], "xform": xf * (pc["xform"] as Transform3D)})
 
+# ------------------------------------------------------------------ farm pens
+## The stock pen beside a farm (the side away from the cart), or {} when the
+## ground there is taken: {c, size, rot}.
+static func farm_pen(c: Vector2, fp: Vector2, rot: float, roads: CityRoads, terrain: CityTerrain) -> Dictionary:
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	# Beside the farmhouse (either side), else behind it.
+	var options: Array[Array] = []
+	for side: float in [1.0, -1.0]:
+		var size: Vector2 = Vector2(7.0, maxf(fp.y * 0.85, 7.0))
+		options.append([c + ax * side * (fp.x * 0.5 + 1.0 + size.x * 0.5) - az * 0.5, size])
+	var back: Vector2 = Vector2(maxf(fp.x * 0.8, 8.0), 6.5)
+	options.append([c - az * (fp.y * 0.5 + 1.2 + back.y * 0.5), back])
+	for o: Array in options:
+		var pc: Vector2 = o[0]
+		var size: Vector2 = o[1]
+		var ok: bool = true
+		for k: Vector2 in CityBuilder.corners(pc, size, rot) + [pc]:
+			if not roads.is_clear(k, 0.0) or terrain.is_water(k.x, k.y):
+				ok = false
+				break
+		if ok and absf(terrain.height_at(pc.x, pc.y) - terrain.pad_height(pc, size, rot)) < 0.8:
+			return {"c": pc, "size": size, "rot": rot}
+	return {}
+
+## Fence panels round an oriented rectangle, a gate gap in the middle of side
+## `gate` (0 back, 1 right, 2 front, 3 left).
+static func fence_rect(out: Array[Dictionary], c: Vector2, size: Vector2, rot: float, terrain: CityTerrain, rng: RandomNumberGenerator, gate: int = 2) -> void:
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	var hs: Vector2 = size * 0.5
+	var corners: Array[Vector2] = [c - ax * hs.x - az * hs.y, c + ax * hs.x - az * hs.y, c + ax * hs.x + az * hs.y, c - ax * hs.x + az * hs.y]
+	for si: int in 4:
+		var p0: Vector2 = corners[si]
+		var p1: Vector2 = corners[(si + 1) % 4]
+		var l: float = p0.distance_to(p1)
+		var n: int = maxi(int(round(l / 2.06)), 1)
+		var d: Vector2 = (p1 - p0) / float(n)
+		var yaw: float = atan2(d.x, d.y) + PI * 0.5
+		for k: int in n:
+			if si == gate and k == n / 2:
+				continue
+			put(out, &"fence", p0 + d * (float(k) + 0.5), yaw + rng.randf_range(-0.04, 0.04), terrain, l / float(n) / 2.06)
+
 # ------------------------------------------------------------------ yards
 ## Yard dressing for one building. `free_at(p, pad)` -> bool tells whether a
 ## spot is clear (roads grid + other plots).
@@ -67,7 +111,7 @@ static func yard(def_id: String, uid: int, c: Vector2, fp: Vector2, rot: float, 
 	for t: float in [-0.9, 0.0, 0.9]:
 		if not ok.call(to_w.call(hx * t, back - depth * 0.5), 0.2):
 			fence_ok = false
-	if fence_ok and (home or rng.randf() < 0.6):
+	if fence_ok and def_id != "farm" and (home or rng.randf() < 0.6):
 		# Fence: along the back and down both sides, 2 m panels, the odd gap.
 		var panels: Array[Array] = []
 		var nx: int = maxi(1, int(round(fp.x / 2.05)))
@@ -125,6 +169,11 @@ static func yard(def_id: String, uid: int, c: Vector2, fp: Vector2, rot: float, 
 				if def_id == "farm":
 					id = &"hay"
 				put(out, id, p, rng.randf() * TAU, terrain)
+		if def_id == "farm":
+			var pen: Dictionary = farm_pen(c, fp, rot, roads, terrain)
+			if not pen.is_empty():
+				fence_rect(out, pen["c"] as Vector2, pen["size"] as Vector2, rot, terrain, rng, 3)
+				put(out, &"hay", (pen["c"] as Vector2) + az * ((pen["size"] as Vector2).y * 0.5 - 1.0), rng.randf() * TAU, terrain)
 		if def_id == "smithy" or def_id == "lumber_mill" or def_id == "farm":
 			var wp: Vector2 = to_w.call(-hx - 2.0, 0.0)
 			if ok.call(wp, 1.4):

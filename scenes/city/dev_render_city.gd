@@ -5,7 +5,7 @@ extends SceneTree
 ##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1920x1080 -s res://scenes/city/dev_render_city.gd
 
-const SHOTS: Array[String] = ["overview", "street", "build", "market"]
+const SHOTS: Array[String] = ["overview", "street", "build", "market", "farm"]
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -76,7 +76,7 @@ func _shot(city: Node3D, cam: Node3D, shot: String) -> void:
 			await process_frame
 			cam.call(&"frame", Vector3(44, 0, -6), 42.0, deg_to_rad(90.0), deg_to_rad(52.0))
 			city.call(&"enter_build_mode", "house")
-		"street", "market":
+		"street", "market", "farm":
 			cam.set_process(false)
 	if shot == "overview":
 		# Higher and further back than the play camera's 90 m cap, to take in
@@ -101,6 +101,25 @@ func _shot(city: Node3D, cam: Node3D, shot: String) -> void:
 		at.y = float(terrain.call(&"height_at", at.x, at.z)) + 1.2
 		cam3d.global_position = eye
 		cam3d.look_at(at, Vector3.UP)
+	elif shot == "farm":
+		# Close on the first farm's stock pen and yard.
+		for f: Dictionary in city.call(&"footprints") as Array[Dictionary]:
+			if String(f["def_id"]) != "farm":
+				continue
+			var c: Vector2 = f["c"]
+			var rot: float = float(f["rot"])
+			var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+			var az: Vector2 = Vector2(sin(rot), cos(rot))
+			# Loaded at run time: a class reference here would compile the
+			# builder (and its autoload deps) before the autoloads exist.
+			var dressing: GDScript = load("res://scenes/city/city_dressing.gd") as GDScript
+			var pen: Dictionary = dressing.call(&"farm_pen", c, f["fp"], rot, city.get(&"roads"), terrain) as Dictionary
+			var focus: Vector2 = (pen["c"] as Vector2) if not pen.is_empty() else c
+			var eye3: Vector2 = focus + az * 10.0 + ax * 7.0
+			var e3: Vector3 = Vector3(eye3.x, float(terrain.call(&"height_at", eye3.x, eye3.y)) + 5.5, eye3.y)
+			cam3d.global_position = e3
+			cam3d.look_at(Vector3(focus.x, float(terrain.call(&"height_at", focus.x, focus.y)) + 0.4, focus.y), Vector3.UP)
+			break
 	elif shot == "market":
 		var pr: Rect2 = CityRoads.PLAZA
 		var eye2: Vector3 = Vector3(pr.end.x - 1.0, 0.0, pr.end.y - 1.0)

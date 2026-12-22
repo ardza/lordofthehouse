@@ -309,6 +309,15 @@ Map space is in **leagues** (0..100). Travel takes days: capital→Blackmere ~9 
 
 **Townsfolk.** `CityCitizens` pools 12–80 walkers (`mrpg_peasant`, `mrpg_peasant_f`, `mrpg_smith`), a third of the population up to the cap. Each wears a dyed homespun palette (cloth surfaces are multiplied by one of 8 earthy dyes, leathers by one of 3; the materials are shared). They walk the road graph between home, work and market, and play work or idle animations at buildings. A spatial-hash separation keeps them at least 0.85 m apart, and they stand at free spots near doors and stalls. Animation is advanced manually: every frame under 28 m, every 2nd under 55 m, every 4th beyond. Only walkers within 45 m cast shadows, and walkers are hidden beyond 135 m.
 
+**Animals.** `CityAnimals` keeps at most 60 farm animals, pooled per kind; the models are found through `AnimalLibrary`, so moving the files means changing its `DIR`.
+- Cows, sheep and pigs live in the stock pen beside each farm (`CityDressing.farm_pen`, fenced by the farm's yard dressing) and in the outskirt paddocks (`CityNature.paddocks`).
+- They graze and wander; sheep and pigs have no walk clip, so they shuffle slowly and hop now and then.
+- Chickens and geese peck round farmyards and the back yards of homes, about one flock per four homes.
+- Dogs, about one per 45 people and at most 6, either follow a townsman or doze by a door.
+- One or two market-day drovers drive a goose (now and then a pig) ahead of a townsman heading for the square.
+- Herds are re-planned 1.5 s after the town changes.
+- Animation is advanced manually: every frame under 25 m, every 2nd under 45 m, every 4th up to 70 m, then frozen. Animals hide beyond 115 m, and only those within 35 m cast shadows.
+
 **Look and nature.** The environment uses the `Atmosphere` city preset with volumetric fog off, saturation 0.84 and a warm-neutral sun. `CityTerrain` is a chunked `TerrainMaterial` mesh with a CPU paint mask in vertex colour. `CityNature` provides Foliage trees in 64 m chunks (Foliage lod 2 near, lod 0 beyond; the cone lod 1 is never used), grass tufts and rocks. A belt just outside the buildable land holds kitchen gardens, orchards, fenced paddocks and byres (`CityNature.fringe`, drawn in the prop batch and removed when the town grows over them). Beyond it, two rings of strip fields with hedgerows sit on the flattest ground in each sector.
 
 **Sandbox and dev.** Without a campaign the scene seeds a town with `CityPlanner.seed_town(city, sandbox_plan)`: EARLY is a hamlet, MID about 75 buildings with `sandbox_radius` 78. The renders come from `scenes/city/dev_render_city.gd` and are written to `docs/screenshots/city_r2_*.png`.

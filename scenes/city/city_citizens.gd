@@ -79,6 +79,14 @@ func sync_population(total: int) -> void:
 		var w: Walker = _walkers.pop_back()
 		w.vis.queue_free()
 
+## Read-only view of one walker for companions (dogs, herded geese):
+## {pos: Vector2, face: float, walking: bool, visible: bool, market: bool}.
+func walker_info(i: int) -> Dictionary:
+	if i < 0 or i >= _walkers.size():
+		return {}
+	var w: Walker = _walkers[i]
+	return {"pos": w.pos, "face": w.face, "walking": w.state == S.WALK, "visible": w.state != S.INSIDE, "market": w.dest_uid == -2 and w.state == S.WALK}
+
 func count() -> int:
 	return _walkers.size()
 
