@@ -58,6 +58,15 @@ static func status_text(c: SimCampaign, pid: String) -> String:
 		return "Leaning toward Morcant."
 	return "Undecided."
 
+## The player's land and seat, chosen at setup. Saves from before the land
+## had its own name get a stable generated one (never "<House>hold").
+static func land_name(c: SimCampaign) -> String:
+	var house: Dictionary = c.s.get("house", {})
+	var n: String = String(house.get("land", "")).strip_edges()
+	if n == "":
+		n = PlaceNames.for_seed(int(c.s.get("seed", 0)))
+	return n
+
 static func capitals(c: SimCampaign) -> Dictionary:
 	var caps: Dictionary = c.defs.doc_ref("provinces").get("capitals", {})
 	var pc: Dictionary = caps.get("player", {"map_pos": [30, 60]})
@@ -65,7 +74,7 @@ static func capitals(c: SimCampaign) -> Dictionary:
 	var pm: Array = pc.get("map_pos", [30, 60])
 	var rm: Array = rc.get("map_pos", [75, 30])
 	return {
-		"player": {"id": "capital", "name": String((c.s["house"] as Dictionary)["name"]).trim_prefix("House ") + "hold", "map_pos": Vector2(float(pm[0]), float(pm[1]))},
+		"player": {"id": "capital", "name": land_name(c), "map_pos": Vector2(float(pm[0]), float(pm[1]))},
 		"rival": {"id": "rival_capital", "name": String(c.rival()["seat"]), "map_pos": Vector2(float(rm[0]), float(rm[1])), "defeated": bool(c.rival()["defeated"])},
 	}
 

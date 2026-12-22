@@ -58,11 +58,12 @@ func _flush() -> void:
 			EventBus.callv("emit_signal", call_args)
 
 # ---------------------------------------------------------------- campaign
-func new_campaign(house_name: String, sigil: Dictionary, boon_id: String, seed_value: int = 0) -> void:
+func new_campaign(house_name: String, sigil: Dictionary, boon_id: String, seed_value: int = 0, land_name: String = "") -> void:
 	## sigil = {"emblem": String (emblem id from data/sigils.json),
 	##          "primary": Color, "secondary": Color}
+	## land_name = the player's land and seat ("Wexbury"); "" = generated.
 	last_battle_setup = {}
-	SimSetup.new_campaign(_campaign(), house_name, sigil, boon_id, seed_value)
+	SimSetup.new_campaign(_campaign(), house_name, sigil, boon_id, seed_value, land_name)
 	_flush()
 
 func has_campaign() -> bool:
@@ -71,14 +72,14 @@ func has_campaign() -> bool:
 func is_game_over() -> bool:
 	return _campaign().active() and _campaign().is_over()
 
-## {"name": String, "sigil": {...}, "boon_id": String, "ruler_id": String, "heir_id": String}
+## {"name": String, "land": String, "sigil": {...}, "boon_id": String, "ruler_id": String, "heir_id": String}
 func get_player_house() -> Dictionary:
 	var c: SimCampaign = _campaign()
 	if not c.active():
 		return {}
 	var h: Dictionary = c.s["house"]
 	var sig: Dictionary = h["sigil"]
-	return {"name": String(h["name"]),
+	return {"name": String(h["name"]), "land": SimRealm.land_name(c),
 		"sigil": {"emblem": String(sig["emblem"]), "primary": Color(String(sig["primary"])), "secondary": Color(String(sig["secondary"]))},
 		"boon_id": String(h["boon_id"]), "ruler_id": String(h["ruler_id"]), "heir_id": String(h.get("heir_id", "")),
 		"ruler_name": String(c.ch(String(h["ruler_id"])).get("name", "")), "epithet": SimEpithets.display_name(c),

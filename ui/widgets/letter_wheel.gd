@@ -2,7 +2,7 @@ class_name LetterWheel
 extends VBoxContainer
 ## Controller name entry: an on-screen letter grid.
 ##   D-pad / stick  move          Cross     add letter / press key
-##   Circle         backspace     Triangle  random noble house name
+##   Circle         backspace     Triangle  random name (from random_pool)
 ##   L1 / R1        jump rows     Options   done
 ## Max 20 chars, words auto-capitalised. Emits name_confirmed(text).
 ## Emits back_requested when Circle is pressed on an empty name.
@@ -34,6 +34,14 @@ const FALLBACK_NAMES: Array[String] = [
 var text: String = ""
 ## Show a "House" prefix in the display.
 var prefix: String = "House"
+## Names for Triangle / Randomize: Callable returning Array[String].
+## Empty = noble house names (name_pool()).
+var random_pool: Callable = Callable()
+## Toast when Done is pressed on an empty name.
+var empty_message: String = "Your house needs a name."
+## Show a focusable "Randomize" key beside the name (set before adding).
+var show_randomize: bool = false
+var randomize_button: Button
 
 var _display: Label
 var _count: Label
@@ -62,6 +70,15 @@ func _ready() -> void:
 	_count = UiStyle.label("", &"", UiStyle.INK_FAINT, 28)
 	_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_count)
+	if show_randomize:
+		randomize_button = Button.new()
+		randomize_button.text = "Randomize"
+		randomize_button.focus_mode = Control.FOCUS_ALL
+		randomize_button.custom_minimum_size = Vector2(240, 72)
+		randomize_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		randomize_button.add_theme_font_size_override(&"font_size", 32)
+		randomize_button.pressed.connect(randomize_name)
+		row.add_child(randomize_button)
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override(&"h_separation", GAP)
@@ -153,7 +170,7 @@ func backspace() -> void:
 	_refresh()
 
 func randomize_name() -> void:
-	var pool: Array[String] = LetterWheel.name_pool()
+	var pool: Array[String] = _random_names()
 	var pick: String = pool[_rng.randi_range(0, pool.size() - 1)]
 	if pick == text and pool.size() > 1:
 		pick = pool[(pool.find(pick) + 1) % pool.size()]
@@ -167,12 +184,24 @@ func confirm_name() -> void:
 		t = t.substr(0, t.length() - 1)
 	if t == "":
 		AudioDirector.ui(&"error")
-		Overlays.toast("Your house needs a name.", &"bad")
+		Overlays.toast(empty_message, &"bad")
 		return
 	text = t
 	_refresh()
 	AudioDirector.ui(&"confirm")
 	name_confirmed.emit(text)
+
+func _random_names() -> Array[String]:
+	if not random_pool.is_valid():
+		return LetterWheel.name_pool()
+	var out: Array[String] = []
+	var got: Variant = random_pool.call()
+	if got is Array:
+		for n: Variant in got:
+			var t: String = str(n).strip_edges()
+			if t != "" and t.length() <= MAX_LEN:
+				out.append(t)
+	return out if not out.is_empty() else LetterWheel.name_pool()
 
 ## Noble house names from Data.doc("names") if present, else a built-in list.
 static func name_pool() -> Array[String]:
@@ -293,6 +322,13 @@ func _wire() -> void:
 		var down_row: int = wrapi(c.x + 1, 0, rows)
 		FocusUtil.link(_keys[i], SIDE_TOP, _at(up_row, c.y))
 		FocusUtil.link(_keys[i], SIDE_BOTTOM, _at(down_row, c.y))
+	if randomize_button != null:
+		for k: Control in _row_keys(0):
+			FocusUtil.link(k, SIDE_TOP, randomize_button)
+		FocusUtil.link(randomize_button, SIDE_BOTTOM, _keys[0])
+		FocusUtil.link(randomize_button, SIDE_TOP, _keys[_keys.size() - 1])
+		FocusUtil.link(randomize_button, SIDE_LEFT, randomize_button)
+		FocusUtil.link(randomize_button, SIDE_RIGHT, randomize_button)
 
 func _jump_row(d: int) -> void:
 	var fo: Control = get_viewport().gui_get_focus_owner()

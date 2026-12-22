@@ -1,10 +1,17 @@
 extends Control
 ## New campaign wizard, 100% controller:
-##   1 Name (LetterWheel)  2 Sigil (emblem + colours)  3 Boon  4 Seal
-## R1 / Options = next, L1 / Circle = previous (on step 1 the wheel owns
-## L1/R1/Circle; Circle on an empty name returns to the main menu).
+##   1 House name  2 Land name (both LetterWheel + Randomize)
+##   3 Sigil (emblem + colours)  4 Boon  5 Seal
+## R1 / Options = next, L1 / Circle = previous (on the name steps the wheel
+## owns L1/R1/Circle; Circle on an empty name goes back a step, or to the
+## main menu from the house name).
 
-const STEP_NAMES: PackedStringArray = ["Name", "Sigil", "Boon", "Seal"]
+const STEP_NAMES: PackedStringArray = ["House", "Land", "Sigil", "Boon", "Seal"]
+const STEP_HOUSE: int = 0
+const STEP_LAND: int = 1
+const STEP_SIGIL: int = 2
+const STEP_BOON: int = 3
+const STEP_SEAL: int = 4
 const TINCTURES: Array = [
 	["Crimson", Color(0.64, 0.09, 0.11)], ["Azure", Color(0.11, 0.27, 0.62)],
 	["Forest", Color(0.10, 0.38, 0.19)], ["Sable", Color(0.09, 0.09, 0.10)],
@@ -23,6 +30,8 @@ const BOON_FALLBACK: Dictionary = {
 
 var step: int = 0
 var house_name: String = ""
+## The player's land and seat (the capital), e.g. "Wexbury".
+var land_name: String = ""
 var emblem: String = "stag"
 var primary_idx: int = 0
 var secondary_idx: int = 8
@@ -33,6 +42,7 @@ var _pills: HBoxContainer
 var _footer: HBoxContainer
 var _preview_banner: SigilBadge
 var _preview_name: Label
+var _preview_land: Label
 var _preview_desc: Label
 var _preview_boon: Label
 var _wheel: LetterWheel
@@ -45,8 +55,10 @@ var _s_name: Label
 var _margin: MarginContainer
 var _preview_panel: Control
 var _compact: bool = false
+var _land_rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
+	_land_rng.randomize()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(MenuBackdrop.new())
@@ -119,6 +131,10 @@ func _build_preview() -> Control:
 	_preview_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_preview_name)
+	_preview_land = UiStyle.label("", &"", UiStyle.GOLD, 30)
+	_preview_land.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_land.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_preview_land)
 	_preview_desc = UiStyle.label("", &"", UiStyle.INK_DIM, 28)
 	_preview_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_preview_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -143,12 +159,13 @@ func _update_preview() -> void:
 	_preview_banner.primary = _primary()
 	_preview_banner.secondary = _secondary()
 	_preview_name.text = "House " + (house_name if house_name != "" else "…")
+	_preview_land.text = ("of " + land_name) if land_name != "" else ("of …" if step >= STEP_LAND else "")
 	_preview_desc.text = "%s, %s on %s" % [SigilBadge.emblem_name(emblem), _tname(secondary_idx), _tname(primary_idx)]
-	_preview_boon.text = boon_name(boon_id) if step >= 2 else ""
+	_preview_boon.text = boon_name(boon_id) if step >= STEP_BOON else ""
 
 # --------------------------------------------------------------- steps
 func _go(new_step: int) -> void:
-	step = clampi(new_step, 0, 3)
+	step = clampi(new_step, 0, STEP_NAMES.size() - 1)
 	UiStyle.clear(_stage)
 	_wheel = null
 	_carousel = null
@@ -156,13 +173,15 @@ func _go(new_step: int) -> void:
 	_s_swatches.clear()
 	_default = null
 	match step:
-		0:
+		STEP_HOUSE:
 			_build_name()
-		1:
+		STEP_LAND:
+			_build_land()
+		STEP_SIGIL:
 			_build_sigil()
-		2:
+		STEP_BOON:
 			_build_boon()
-		3:
+		STEP_SEAL:
 			_build_seal()
 	_refresh_pills()
 	_update_preview()
@@ -183,13 +202,13 @@ func _refresh_pills() -> void:
 	UiStyle.clear(_footer)
 	var items: Array = []
 	match step:
-		0:
-			items = [[&"cross", "Letter"], [&"circle", "Erase"], [&"triangle", "Random name"], [&"l1+r1", "Rows"], [&"options", "Done"]]
-		1:
+		STEP_HOUSE, STEP_LAND:
+			items = [[&"cross", "Letter"], [&"circle", "Erase"], [&"triangle", "Randomize"], [&"l1+r1", "Rows"], [&"options", "Done"]]
+		STEP_SIGIL:
 			items = [[&"dpad", "Choose"], [&"cross", "Select"], [&"r1", "Next"], [&"circle", "Back"]]
-		2:
+		STEP_BOON:
 			items = [[&"dpad", "Choose"], [&"cross", "Take this boon"], [&"circle", "Back"]]
-		3:
+		STEP_SEAL:
 			items = [[&"cross", "Seal"], [&"circle", "Back"]]
 	var f := ButtonPrompt.footer(items)
 	f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -201,18 +220,54 @@ func _step_title(t: String, sub: String) -> void:
 
 func _build_name() -> void:
 	_step_title("Name your House", "Your name will fly on every banner in the realm.")
-	_wheel = (load("res://ui/widgets/letter_wheel.tscn") as PackedScene).instantiate() as LetterWheel
-	_stage.add_child(_wheel)
-	_wheel.set_text(house_name)
-	_wheel.name_changed.connect(func(t: String) -> void:
-		house_name = t
-		_update_preview())
-	_wheel.name_confirmed.connect(func(t: String) -> void:
-		house_name = t
-		_go(1))
+	_add_wheel("House", house_name, Callable(), "Your house needs a name.")
+	_wheel.name_changed.connect(_on_house_changed)
+	_wheel.name_confirmed.connect(_on_house_confirmed)
 	_wheel.back_requested.connect(_back_to_menu)
+
+func _build_land() -> void:
+	_step_title("Name your Land", "Your seat and the country around it. Lords will swear by it.")
+	if land_name == "":
+		land_name = PlaceNames.generate(_land_rng, house_name)
+	_add_wheel("", land_name, _land_pool, "Your land needs a name.")
+	_wheel.name_changed.connect(_on_land_changed)
+	_wheel.name_confirmed.connect(_on_land_confirmed)
+	_wheel.back_requested.connect(_prev)
+
+func _add_wheel(prefix: String, start: String, pool: Callable, empty_msg: String) -> void:
+	_wheel = (load("res://ui/widgets/letter_wheel.tscn") as PackedScene).instantiate() as LetterWheel
+	_wheel.prefix = prefix
+	_wheel.random_pool = pool
+	_wheel.empty_message = empty_msg
+	_wheel.show_randomize = true
+	_stage.add_child(_wheel)
+	_wheel.set_text(start)
 	_default = _wheel._keys[0]
 	_wheel.set_compact(_compact)
+
+func _on_house_changed(t: String) -> void:
+	house_name = t
+	_update_preview()
+
+func _on_house_confirmed(t: String) -> void:
+	house_name = t
+	_go(STEP_LAND)
+
+func _on_land_changed(t: String) -> void:
+	land_name = t
+	_update_preview()
+
+func _on_land_confirmed(t: String) -> void:
+	land_name = t
+	_go(STEP_SIGIL)
+
+## Randomize on the land step: grounded place names, never the house name.
+func _land_pool() -> Array[String]:
+	var out: Array[String] = []
+	for n: String in PlaceNames.pool():
+		if n.to_lower() != house_name.to_lower():
+			out.append(n)
+	return out
 
 func _build_sigil() -> void:
 	_step_title("Choose your Sigil", "An emblem and two colours. Choose well; enemies will learn them.")
@@ -377,7 +432,7 @@ func _build_boon() -> void:
 		card.pressed.connect(func() -> void:
 			boon_id = id
 			AudioDirector.ui(&"confirm")
-			_go(3))
+			_go(STEP_SEAL))
 		grid.add_child(card)
 		cards.append(card)
 		if id == boon_id:
@@ -407,6 +462,7 @@ func _build_seal() -> void:
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(v)
 	v.add_child(UiStyle.label("House " + house_name, &"Heading"))
+	v.add_child(UiStyle.bold("Seat: " + land_name, UiStyle.GOLD, 32))
 	v.add_child(UiStyle.label("%s, %s on %s" % [SigilBadge.emblem_name(emblem), _tname(secondary_idx), _tname(primary_idx)], &"", UiStyle.INK, 30))
 	var bd: Dictionary = boon_def(boon_id)
 	v.add_child(UiStyle.bold("Boon: " + UiStyle.s(bd, "name", boon_id), UiStyle.GOLD_BRIGHT, 32))
@@ -434,16 +490,16 @@ func _build_seal() -> void:
 # --------------------------------------------------------------- nav
 func _next() -> void:
 	match step:
-		0:
+		STEP_HOUSE, STEP_LAND:
 			if _wheel != null:
 				_wheel.confirm_name()
 			return
-		1:
+		STEP_SIGIL:
 			if primary_idx == secondary_idx:
 				AudioDirector.ui(&"error")
 				Overlays.toast("Pick two different colours so your sigil can be seen.", &"bad")
 				return
-		3:
+		STEP_SEAL:
 			return
 	AudioDirector.ui(&"page")
 	_go(step + 1)
@@ -462,12 +518,15 @@ func _back_to_menu() -> void:
 
 func _seal() -> void:
 	if house_name.strip_edges() == "":
-		_go(0)
+		_go(STEP_HOUSE)
+		return
+	if land_name.strip_edges() == "":
+		_go(STEP_LAND)
 		return
 	Haptics.pulse(&"decree")
 	AudioDirector.ui(&"decree")
 	var sigil: Dictionary = {"emblem": emblem, "primary": _primary(), "secondary": _secondary()}
-	Game.new_campaign(UiStyle.house_title(house_name), sigil, boon_id, randi())
+	Game.new_campaign(UiStyle.house_title(house_name), sigil, boon_id, randi(), land_name.strip_edges())
 	var realm: String = str(SceneRouter.SCENES[&"realm"])
 	if ResourceLoader.exists(realm):
 		SceneRouter.goto(&"realm")
@@ -478,14 +537,14 @@ func _seal() -> void:
 		Overlays.toast("The realm map is not built yet.", &"bad")
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Overlays.is_open() or step == 0:
+	if Overlays.is_open() or step <= STEP_LAND:
 		return
 	if event.is_action_pressed(&"back", false, true) or event.is_action_pressed(&"tab_prev", false, true):
 		_prev()
 	elif event.is_action_pressed(&"tab_next", false, true) or event.is_action_pressed(&"menu", false, true):
-		if step == 2:
+		if step == STEP_BOON:
 			AudioDirector.ui(&"page")
-			_go(3)
+			_go(STEP_SEAL)
 		else:
 			_next()
 	else:
