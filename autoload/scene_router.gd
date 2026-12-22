@@ -53,6 +53,7 @@ func goto(key: StringName) -> void:
 	EventBus.scene_changed.emit(key)
 
 func enter_city() -> void:
+	Trace.mark("router: enter_city")
 	RealmClock.suspend()
 	_park_realm()
 	_load_into(&"city")

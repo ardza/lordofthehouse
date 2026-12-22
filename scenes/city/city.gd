@@ -77,6 +77,7 @@ var _base_ambient: float = 0.62
 var _base_fog: Color = Color(0.66, 0.66, 0.64)
 
 func _ready() -> void:
+	Trace.mark("city: _ready begin")
 	_load_defs()
 	sandbox = not Game.has_campaign() and Game.get_buildings().is_empty()
 	if sandbox:
@@ -85,12 +86,15 @@ func _ready() -> void:
 	terrain = CityTerrain.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
+	Trace.mark("city: add_child(terrain)")
 	terrain.build()
+	Trace.mark("city: terrain.build()")
 	# The keep's mound and the market square are levelled before anything else.
 	terrain.flatten_rect(Vector2.ZERO, Vector2(16, 16), 0.0, terrain.pad_height(Vector2.ZERO, Vector2(16, 16), 0.0), 1.2, 4.0)
 	terrain.flatten_rect(CityRoads.PLAZA.get_center(), CityRoads.PLAZA.size, 0.0, terrain.pad_height(CityRoads.PLAZA.get_center(), CityRoads.PLAZA.size, 0.0), 1.0, 5.0)
 	roads = CityRoads.new()
 	roads.generate(terrain)
+	Trace.mark("city: roads.generate(terrain)")
 	for i: int in roads.nodes.size():
 		for j: int in roads.adj[i]:
 			if j > i:
@@ -106,20 +110,26 @@ func _ready() -> void:
 	nature.roads = roads
 	nature.town_radius = buildable_radius()
 	add_child(nature)
+	Trace.mark("city: add_child(nature)")
 	nature.build()
+	Trace.mark("city: nature.build()")
 
 	road_mesh = CityRoadMesh.new()
 	road_mesh.name = "Roads"
 	add_child(road_mesh)
+	Trace.mark("city: add_child(road_mesh)")
 	road_mesh.setup(roads, terrain)
+	Trace.mark("city: road_mesh.setup(roads, terrain)")
 
 	batch = CityBatch.new()
 	batch.name = "BuildingBatch"
 	add_child(batch)
+	Trace.mark("city: add_child(batch)")
 	props = CityBatch.new()
 	props.name = "PropBatch"
 	props.visibility_end = 140.0
 	add_child(props)
+	Trace.mark("city: add_child(props)")
 	props.set_entry(&"market_square", CityDressing.market_square(terrain), Transform3D.IDENTITY)
 	for it: Dictionary in nature.fringe:
 		props.set_entry(StringName(String(it["key"])), it["pieces"] as Array[Dictionary], Transform3D.IDENTITY)
@@ -128,12 +138,14 @@ func _ready() -> void:
 	cam.name = "CameraRig"
 	cam.terrain = terrain
 	add_child(cam)
+	Trace.mark("city: add_child(cam)")
 	cam.bounds_radius = buildable_radius() + 30.0
 	cam.frame(Vector3(0, terrain.height_at(0, 14), 14.0), 60.0, deg_to_rad(20.0), deg_to_rad(42.0))
 
 	_buildings_root = Node3D.new()
 	_buildings_root.name = "Buildings"
 	add_child(_buildings_root)
+	Trace.mark("city: add_child(_buildings_root)")
 	_build_ring()
 	_build_hover()
 
@@ -145,6 +157,7 @@ func _ready() -> void:
 	builder.road_mesh = road_mesh
 	builder.cam = cam
 	add_child(builder)
+	Trace.mark("city: add_child(builder)")
 	builder.state_changed.connect(_on_builder_state)
 
 	shanties = CityShanties.new()
@@ -153,6 +166,7 @@ func _ready() -> void:
 	shanties.terrain = terrain
 	shanties.roads = roads
 	add_child(shanties)
+	Trace.mark("city: add_child(shanties)")
 
 	citizens = CityCitizens.new()
 	citizens.name = "Citizens"
@@ -160,6 +174,7 @@ func _ready() -> void:
 	citizens.terrain = terrain
 	citizens.roads = roads
 	add_child(citizens)
+	Trace.mark("city: add_child(citizens)")
 
 	animals = CityAnimals.new()
 	animals.name = "Animals"
@@ -169,10 +184,12 @@ func _ready() -> void:
 	animals.citizens = citizens
 	animals.nature = nature
 	add_child(animals)
+	Trace.mark("city: add_child(animals)")
 
 	hud = CityHud.new()
 	hud.name = "Hud"
 	add_child(hud)
+	Trace.mark("city: add_child(hud)")
 
 	if sandbox:
 		_sb_place("keep", Vector3.ZERO, 0.0, false)
@@ -188,7 +205,9 @@ func _ready() -> void:
 	_flush_world()
 	refresh_shanties()
 	citizens.sync_population(_population_total())
+	Trace.mark("city: citizens.sync_population(_population_total())")
 	animals.rebuild()
+	Trace.mark("city: animals.rebuild()")
 
 	EventBus.building_placed.connect(_on_building_placed)
 	EventBus.building_removed.connect(_on_building_removed)

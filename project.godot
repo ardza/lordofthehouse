@@ -12,6 +12,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 
 InputSetup="*res://autoload/input_setup.gd"
 EventBus="*res://autoload/event_bus.gd"
+Trace="*res://autoload/trace.gd"
 Settings="*res://autoload/settings.gd"
 Data="*res://autoload/data.gd"
 Game="*res://autoload/game.gd"
