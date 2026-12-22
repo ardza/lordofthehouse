@@ -62,6 +62,7 @@ func _ready() -> void:
 	_build_message()
 
 func _process(delta: float) -> void:
+	Trace.tick("hud proc")
 	if _message_t > 0.0:
 		_message_t -= delta
 		_message.modulate.a = clampf(_message_t / 0.4, 0.0, 1.0)

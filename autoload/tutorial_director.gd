@@ -256,6 +256,7 @@ func _begin_step(si: int) -> void:
 			return
 	_step_started_ms = Time.get_ticks_msec()
 	_show_step(st)
+	Trace.watch("tutorial step %s/%s" % [String(current_chapter().get("id", "")), String(st.get("id", str(si)))])
 	step_started.emit(String(current_chapter().get("id", "")), String(st.get("id", str(si))))
 	_poll_t = POLL_SECONDS   # check state-based conditions at once
 
@@ -596,6 +597,7 @@ static func _collect_rects(v: Variant, acc: Array[Rect2], depth: int) -> void:
 # ================================================================ loop
 
 func _process(delta: float) -> void:
+	Trace.tick("tut_dir proc")
 	if not active or chapter_index < 0 or step_index < 0 or _busy:
 		return
 	_update_target()

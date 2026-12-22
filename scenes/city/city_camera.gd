@@ -55,6 +55,7 @@ func target_focus() -> Vector3:
 	return _t_focus
 
 func _process(delta: float) -> void:
+	Trace.tick("camera proc")
 	if input_enabled:
 		_read_input(delta)
 	var k: float = 1.0 - exp(-delta * 9.0)

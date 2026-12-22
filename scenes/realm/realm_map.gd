@@ -959,7 +959,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_open(&"pause")
 		else:
 			return
-	get_viewport().set_input_as_handled()
+	if is_inside_tree():
+		get_viewport().set_input_as_handled()
 
 func _normal_input(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"dpad_right"):

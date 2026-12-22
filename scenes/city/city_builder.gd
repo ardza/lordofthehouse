@@ -120,6 +120,7 @@ func is_dragging() -> bool:
 
 # ------------------------------------------------------------------ frame
 func _process(delta: float) -> void:
+	Trace.tick("builder proc")
 	if not active:
 		return
 	if _hold_dir != 0 and not snap:

@@ -262,6 +262,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
+	Trace.tick("overlays proc")
 	# Victory has no signal: look once in a while (cheap).
 	_victory_check += delta
 	if _victory_check >= 0.5:

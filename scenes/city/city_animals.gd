@@ -249,6 +249,7 @@ func _release(a: Animal) -> void:
 
 # ------------------------------------------------------------------ behaviour
 func _process(delta: float) -> void:
+	Trace.tick("animals proc")
 	_frame += 1
 	if _dirty:
 		_dirty_t -= delta

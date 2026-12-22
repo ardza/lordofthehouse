@@ -460,6 +460,7 @@ func _setup_props(props: Array) -> void:
 		set_team_colors(_team[0] as Color, _team[1] as Color)
 
 func _process(delta: float) -> void:
+	Trace.tick("charvis proc")
 	if _slots.is_empty():
 		return
 	var k: float = clampf(delta / 0.18, 0.0, 1.0)

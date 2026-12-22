@@ -224,6 +224,7 @@ func set_target(rect: Rect2, round_spot: bool) -> void:
 	_dim_mat.set_shader_parameter(&"radius", 18.0 if not round_spot else hole.size.x * 0.5)
 
 func _process(delta: float) -> void:
+	Trace.tick("tut_panel proc")
 	if not visible:
 		return
 	var want: float = 0.55 if _want_dim else 0.0

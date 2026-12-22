@@ -293,6 +293,7 @@ func _choose_next(w: Walker, from_node: int) -> void:
 	w.vis.set_speed_scale(w.speed / WALK_SPEED)
 
 func _process(delta: float) -> void:
+	Trace.tick("citizens proc")
 	_frame += 1
 	if _cam == null or not is_instance_valid(_cam):
 		_cam = get_viewport().get_camera_3d()

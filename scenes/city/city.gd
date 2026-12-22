@@ -274,6 +274,7 @@ func _apply_daylight(t: float) -> void:
 			Overlays.toast("Evening falls. The tavern fills.", &"info")
 
 func _process(delta: float) -> void:
+	Trace.tick("city proc")
 	if day_cycle:
 		day_phase = fposmod(day_phase + delta / DAY_LENGTH, 1.0)
 		_apply_daylight(day_phase)

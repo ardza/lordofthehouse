@@ -68,6 +68,7 @@ func instance_count() -> int:
 	return n
 
 func _process(_delta: float) -> void:
+	Trace.tick("batch proc")
 	if not _dirty.is_empty():
 		flush()
 
