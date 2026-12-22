@@ -21,6 +21,7 @@ AudioDirector="*res://autoload/audio_director.gd"
 Haptics="*res://autoload/haptics.gd"
 Overlays="*res://autoload/overlays.gd"
 SceneRouter="*res://autoload/scene_router.gd"
+TutorialDirector="*res://autoload/tutorial_director.gd"
 
 [debug]
 

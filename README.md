@@ -64,6 +64,16 @@ Leaving the City or a Battle always restores the exact time speed you had set
 and **Frame rate** (Match TV, 60, 120, 144; VSync on). A 60 Hz TV shows at most 60 FPS;
 120 needs a 120 Hz TV over HDMI 2.1.
 
+## Tutorial
+
+**Play the Tutorial** on the main menu (you are also asked once, before your first new
+campaign). Your Steward and council walk you through eleven short chapters in a safe practice
+realm: the map, time, building your capital, edicts, the council, the Docket and the Hall,
+the Codex and spies, mustering a host, a guided battle, granting a fief, and how to win and
+lose. Each step tells you the button (and keyboard key) and waits for you to do it. Press
+**Options → Tutorial: Skip / Chapters / Leave** to skip a step, jump to a chapter or stop.
+Progress is kept, so you can resume a chapter later.
+
 ## Playtest checklist (Milestone 1)
 
 1. **New campaign:** name your house with the letter wheel (or Randomize), pick a sigil

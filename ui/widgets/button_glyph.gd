@@ -2,7 +2,8 @@ class_name ButtonGlyph
 extends Control
 ## Draws a DualSense button glyph in code (no images, no emoji).
 ## glyph: &"cross" &"circle" &"square" &"triangle" &"l1" &"r1" &"l2" &"r2"
-##        &"options" &"create" &"lstick" &"rstick" &"dpad" &"dpad_lr" &"dpad_ud"
+##        &"options" &"create" &"lstick" &"rstick" &"l3" &"r3" &"dpad" &"dpad_lr" &"dpad_ud"
+##        &"dpad_up" &"dpad_down" &"dpad_left" &"dpad_right"
 
 const C_CROSS := Color(0.55, 0.72, 1.0)
 const C_CIRCLE := Color(1.0, 0.45, 0.45)
@@ -93,15 +94,22 @@ func _draw() -> void:
 				for i: int in 3:
 					var x: float = c.x + (float(i) - 1.0) * h * 0.13
 					draw_line(Vector2(x, c.y - h * 0.18), Vector2(x - h * 0.06, c.y + h * 0.18), C_RIM, maxf(2.0, h * 0.06), true)
-		&"lstick", &"rstick":
+		&"lstick", &"rstick", &"l3", &"r3":
 			draw_circle(c, r, C_BODY)
 			draw_arc(c, r - 1.0, 0.0, TAU, 40, C_RIM, maxf(1.5, h * 0.05), true)
 			draw_arc(c, r * 0.62, 0.0, TAU, 32, Color(C_RIM, 0.6), maxf(1.5, h * 0.04), true)
-			_text("L" if glyph == &"lstick" else "R", c, h * 0.5, C_RIM)
-		&"dpad", &"dpad_lr", &"dpad_ud":
+			match glyph:
+				&"lstick":
+					_text("L", c, h * 0.5, C_RIM)
+				&"rstick":
+					_text("R", c, h * 0.5, C_RIM)
+				_:
+					# Pressed in: L3 / R3.
+					_text(String(glyph).to_upper(), c, h * 0.4, Color(1.0, 0.86, 0.5))
+		&"dpad", &"dpad_lr", &"dpad_ud", &"dpad_up", &"dpad_down", &"dpad_left", &"dpad_right":
 			var a: float = r * 0.36
-			var hot_lr: bool = glyph != &"dpad_ud"
-			var hot_ud: bool = glyph != &"dpad_lr"
+			var hot_lr: bool = glyph in [&"dpad", &"dpad_lr"]
+			var hot_ud: bool = glyph in [&"dpad", &"dpad_ud"]
 			var arm_v := Rect2(c + Vector2(-a, -r), Vector2(a * 2.0, r * 2.0))
 			var arm_h := Rect2(c + Vector2(-r, -a), Vector2(r * 2.0, a * 2.0))
 			draw_rect(arm_v.grow(1.5), C_RIM)
@@ -115,6 +123,10 @@ func _draw() -> void:
 			if hot_ud:
 				_tri(c + Vector2(0, -r * 0.72), Vector2(0, -1), a * 0.8, hot)
 				_tri(c + Vector2(0, r * 0.72), Vector2(0, 1), a * 0.8, hot)
+			var one: Dictionary = {&"dpad_up": Vector2(0, -1), &"dpad_down": Vector2(0, 1), &"dpad_left": Vector2(-1, 0), &"dpad_right": Vector2(1, 0)}
+			if one.has(glyph):
+				var d: Vector2 = one[glyph]
+				_tri(c + d * r * 0.72, d, a * 0.95, hot)
 
 func _tri(tip: Vector2, dir: Vector2, s: float, color: Color) -> void:
 	var side := Vector2(-dir.y, dir.x)

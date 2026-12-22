@@ -9,7 +9,7 @@ extends SceneTree
 ## Exit code 0 = pass, 1 = failures.
 
 const AUTOLOADS: Array[String] = ["InputSetup", "EventBus", "Settings", "Data", "Game",
-	"RealmClock", "SaveSystem", "AudioDirector", "Haptics", "Overlays", "SceneRouter"]
+	"RealmClock", "SaveSystem", "AudioDirector", "Haptics", "Overlays", "SceneRouter", "TutorialDirector"]
 
 var failures: Array[String] = []
 

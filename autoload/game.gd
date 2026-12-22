@@ -48,6 +48,7 @@ func _flush() -> void:
 			var args: Array = e["args"]
 			if sig == "battle_requested":
 				var setup: Dictionary = args[0]
+				SimTutorial.adjust_setup(c, setup)
 				last_battle_setup = setup.duplicate(true)
 				if not battle_requests_enabled:
 					if not bool(setup.get("player_attacking", true)):
@@ -328,6 +329,8 @@ func resolve_hearing(item_id: String, choice: Variant, gambit: String = "") -> D
 	var chron_n: int = (SimDocket.st(c)["chronicle"] as Array).size()
 	var was_named: bool = SimEpithets.is_named(c)
 	var r: Dictionary = SimDocket.resolve(c, item_id, ch)
+	if ch is String:
+		EventBus.player_action.emit(&"gambit", String(ch))
 	var ok: bool = iid != "" and (SimDocket.item(c, iid).is_empty() or bool(SimDocket.item(c, iid).get("deferred", false)))
 	var reactions: Array[Dictionary] = []
 	var total: float = 0.0
@@ -564,6 +567,41 @@ func quick_resolve_battle(setup: Dictionary) -> Dictionary:
 	if not _campaign().active():
 		return {}
 	return SimWar.quick_resolve(_campaign(), setup)
+
+# ---------------------------------------------------------------- tutorial
+## The guided tutorial's practice realm (fixed seed, Morcant asleep, easy
+## battles). See sim/sim_tutorial.gd.
+func new_tutorial_campaign() -> void:
+	last_battle_setup = {}
+	SimTutorial.new_campaign(_campaign())
+	_flush()
+
+func is_tutorial_campaign() -> bool:
+	return SimTutorial.active(_campaign())
+
+## Scripted tutorial beats: &"letter" (arg = petition id), &"raiders",
+## &"battle" (emits battle_requested now), &"stock". Practice realm only.
+func tutorial_event(event: StringName, arg: String = "") -> Dictionary:
+	var c: SimCampaign = _campaign()
+	if not SimTutorial.active(c):
+		return {"ok": false}
+	var out: Dictionary = {"ok": true}
+	match event:
+		&"letter":
+			out["id"] = SimTutorial.send_letter(c, arg)
+		&"raiders":
+			out["id"] = SimTutorial.send_raiders(c)
+		&"battle":
+			var setup: Dictionary = SimTutorial.battle_setup(c)
+			out["ok"] = not setup.is_empty()
+			if out["ok"]:
+				c.emit("battle_requested", [setup])
+		&"stock":
+			SimTutorial.stock(c)
+		_:
+			out["ok"] = false
+	_flush()
+	return out
 
 ## Ends the current campaign (back to main menu). Does not delete saves.
 func clear_campaign() -> void:

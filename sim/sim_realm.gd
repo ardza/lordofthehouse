@@ -371,7 +371,7 @@ static func tick_month(c: SimCampaign) -> void:
 # ------------------------------------------------------------------ rival AI
 static func _rival_tick(c: SimCampaign, backing: float) -> void:
 	var r: Dictionary = c.rival()
-	if bool(r["defeated"]):
+	if bool(r["defeated"]) or SimTutorial.active(c):
 		return
 	var held: int = 0
 	for pid: String in c.province_ids():
