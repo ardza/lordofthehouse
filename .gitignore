@@ -4,3 +4,6 @@
 /builds/
 *.translation
 .claude/worktrees/
+
+# Windows export output (never commit the exe)
+/build/

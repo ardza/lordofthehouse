@@ -8,7 +8,24 @@ and send your Generals into live 3D battles they fight by their own doctrine.
 
 > Status: **Milestone 1 (vertical slice) in development.** See `docs/ARCHITECTURE.md`.
 
-## Run it on Windows
+## Windows build (no Godot needed)
+
+**Playing it:** unzip `LordOfTheHouse-win64.zip` anywhere and double-click
+`LordOfTheHouse.exe`. The build is unsigned, so Windows SmartScreen will warn the first
+time: click **More info → Run anyway**. Pair the DualSense over Bluetooth *before*
+launching (see below).
+
+**Re-exporting** (on a machine with Godot 4.8 and its export templates installed):
+
+```
+godot --headless --path . --export-release "Windows Desktop" build/LordOfTheHouse.exe
+cd build && zip -9 LordOfTheHouse-win64.zip LordOfTheHouse.exe
+```
+
+The preset lives in `export_presets.cfg` (x86_64, PCK embedded in the exe, so it is one
+file). `tools/`, `tests/`, `docs/` and Markdown files are left out. `build/` is ignored by git.
+
+## Run it from source (Godot editor)
 
 1. Download **Godot 4.8 stable** (standard build, not .NET) from
    <https://godotengine.org/download/windows/> and unzip it anywhere.
