@@ -96,6 +96,19 @@ synthesizes itself.
 The town, battle, march, volley, rout and cheer files are original mixes of
 the CC0 sources above.
 
+## Studio intro (`assets/intro/`)
+
+| What | Author | Licence | In repo |
+|---|---|---|---|
+| Ardza Studios intro: original, made for this project | Ardza Studios | Original | `assets/intro/ardza_intro.ogv` |
+
+The boot intro (rocket launch, smoke, "ARDZA STUDIOS" logo, "dark and
+gritty" launch sound) was made for this project as a web animation with
+procedural WebAudio sound. The video is a frame-by-frame capture of it
+(1920x1080, 60 fps, Ogg Theora + Vorbis). The word "STUDIOS" is set in Oswald
+(Vernon Adams and contributors, SIL OFL 1.1), drawn into the video frames; no
+font file is bundled.
+
 ## Generated in this repository
 
 - `assets/buildings/generated/rock_mound.res`: the mine's rock hill, a

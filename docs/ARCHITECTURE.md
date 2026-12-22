@@ -77,11 +77,16 @@ control that opened it. No screen may ever leave the player with nothing focused
 ## 5. Scene flow
 
 ```
+studio_intro (boot, once per launch) ──► main_menu
 main_menu ──► campaign_start ──► realm ◄──► city (RealmClock.suspend/resume)
     ▲               (name, sigil,      │
     │                boon, funds)      └──► battle (autosave, suspend) ──► realm/city (resume)
     └── game_over overlay
 ```
+
+The game boots into `scenes/boot/studio_intro.tscn` (the Ardza Studios video,
+skippable with any button after 0.3 s, off via Settings > Studio intro), which
+hands over with `SceneRouter.goto(&"main_menu")`.
 
 `SceneRouter.goto(&"realm")`, `SceneRouter.enter_city()`, `SceneRouter.exit_city()`,
 `EventBus.battle_requested.emit(setup)` → battle; battle ends with
@@ -154,6 +159,7 @@ ui/              theme, widgets, overlays, HUD, menus             [ui]
   widgets/       BigButton, LetterWheel, ResourceBar, Toast, HintPopup...
   overlays/      council, throne_room, edicts, province, pause, settings, save_load, game_over
 scenes/
+  boot/          studio intro video (main scene)                  [ui]
   main_menu/     [ui]
   campaign_start/[ui]
   realm/         realm map 3D scene                                [realm]
