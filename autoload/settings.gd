@@ -14,7 +14,7 @@ var tutorials_enabled: bool = true
 var studio_intro_enabled: bool = true
 ## Frame-rate cap. 0 = no cap: VSync follows the display (60 Hz TV -> 60, 120 Hz TV -> 120).
 var frame_cap: int = 0
-const FRAME_CAPS: Array[int] = [0, 60, 120, 144]
+const FRAME_CAPS: Array[int] = [0, 60, 120, 144, 165, 240]
 var seen_hints: Dictionary = {}      # hint_id -> true
 
 signal changed

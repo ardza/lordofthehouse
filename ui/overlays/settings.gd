@@ -50,7 +50,7 @@ func build() -> void:
 	list.add_child(scale)
 	_items.append(scale)
 	var caps: Array = Array(Settings.FRAME_CAPS)
-	var fps := Stepper.new("Frame rate", caps, ["Match TV", "60", "120", "144"], maxi(caps.find(Settings.frame_cap), 0))
+	var fps := Stepper.new("Frame rate", caps, ["Match display", "60", "120", "144", "165", "240"], maxi(caps.find(Settings.frame_cap), 0))
 	fps.changed.connect(func(i: int) -> void:
 		Settings.frame_cap = int(caps[i])
 		Settings.apply())

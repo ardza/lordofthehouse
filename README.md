@@ -128,7 +128,7 @@ Leaving the City or a Battle always restores the exact time speed you had set
 ## Settings worth knowing
 
 *Options → Settings*: Master / Music / SFX volume, rumble on/off and strength, text size,
-and **Frame rate** (Match TV, 60, 120, 144; VSync on). A 60 Hz TV shows at most 60 FPS;
+and **Frame rate** (Match display, 60, 120, 144, 165, 240; VSync on). A 60 Hz TV shows at most 60 FPS;
 120 needs a 120 Hz TV over HDMI 2.1.
 
 ## Playtest checklist (Milestone 1)
