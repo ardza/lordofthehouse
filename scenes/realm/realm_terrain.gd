@@ -846,7 +846,7 @@ func _river_from(spring: Vector2, max_w: float) -> void:
 	var path: PackedVector2Array = _grid_path(spring, to_fn, cost_fn, 3)
 	if path.size() < 4:
 		return
-	path = _resample(_chaikin(path, 3), 1.0)
+	path = _meander(_resample(_chaikin(path, 3), 1.0))
 	var surf: PackedFloat32Array = PackedFloat32Array()
 	surf.resize(path.size())
 	var running: float = height_at(path[0]) - 0.4
@@ -865,6 +865,29 @@ func _river_from(spring: Vector2, max_w: float) -> void:
 	if river_path.is_empty():
 		river_path = p3
 	_river_mesh(path, surf, widths)
+
+## Rivers on low, flat ground swing in wide bends (the grid search alone
+## runs them dead straight across the fens).
+func _meander(path: PackedVector2Array) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	var along: float = 0.0
+	var n: int = path.size()
+	for i: int in n:
+		if i > 0:
+			along += path[i].distance_to(path[i - 1])
+		var a: Vector2 = path[maxi(i - 2, 0)]
+		var b: Vector2 = path[mini(i + 2, n - 1)]
+		var dir: Vector2 = (b - a).normalized()
+		var nrm: Vector2 = Vector2(-dir.y, dir.x)
+		var flat: float = 1.0 - smoothstep(1.2, 4.0, height_at(path[i]))
+		var taper: float = smoothstep(0.0, 10.0, along) * smoothstep(0.0, 8.0, float(n - 1 - i))
+		var off: float = (sin(along * 0.15 + float(world_seed % 17)) * 0.7 + _wet.get_noise_1d(along * 0.5) * 0.6) * 8.0
+		var p: Vector2 = path[i] + nrm * off * flat * taper
+		# never swing into the sea or a lake
+		if height_at(p) < -0.3 or _wet_cells[_idx(_to_grid(p).x, _to_grid(p).y)] == 2:
+			p = path[i]
+		out.append(p)
+	return _resample(_chaikin(out, 2), 1.0)
 
 ## Meres and lakes: a mere beside Blackmere, a tarn in the highlands and a
 ## few more on flat ground, seeded. Each gets a raised rim and its own water.
