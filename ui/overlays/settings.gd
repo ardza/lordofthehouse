@@ -1,5 +1,5 @@
 extends OverlayBase
-## Settings: volumes, rumble, UI scale, reset tips. Applies live, saves on close.
+## Settings: volumes, rumble, UI scale, studio intro, reset tips. Applies live, saves on close.
 
 const SCALES: Array = [0.85, 1.0, 1.15, 1.3]
 
@@ -49,6 +49,11 @@ func build() -> void:
 		Settings.apply())
 	list.add_child(fps)
 	_items.append(fps)
+	var intro := Stepper.new("Studio intro", [true, false], ["On", "Off"], 0 if Settings.studio_intro_enabled else 1)
+	intro.changed.connect(func(i: int) -> void:
+		Settings.studio_intro_enabled = i == 0)
+	list.add_child(intro)
+	_items.append(intro)
 	list.add_child(UiStyle.label("Tutorial", &"SubHeading"))
 	var reset := Button.new()
 	reset.text = "Show all tutorial tips again"

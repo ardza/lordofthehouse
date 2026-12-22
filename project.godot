@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Lord of the House"
 config/description="A medieval kingdom-ruling strategy game. Built for a PS5 DualSense on a living-room TV."
-run/main_scene="res://scenes/main_menu/main_menu.tscn"
+run/main_scene="res://scenes/boot/studio_intro.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
