@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2j3wfunpg6iw"
-path="res://.godot/imported/T_Trim_Furniture_ORM.png-763f8c7db5b3d3e2b414e0bb435694b2.ctex"
+path="res://.godot/imported/T_Trim_Furniture_ORM.png-e80cb5c8673399263e5a2a3bbc14cc72.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/candidates/props/T_Trim_Furniture_ORM.png"
-dest_files=["res://.godot/imported/T_Trim_Furniture_ORM.png-763f8c7db5b3d3e2b414e0bb435694b2.ctex"]
+source_file="res://assets/props/bench/T_Trim_Furniture_ORM.png"
+dest_files=["res://.godot/imported/T_Trim_Furniture_ORM.png-e80cb5c8673399263e5a2a3bbc14cc72.ctex"]
 
 [params]
 

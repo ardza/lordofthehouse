@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d1tseb483yqh3"
-path="res://.godot/imported/T_Trim_Metal_Normal.png-16efcd5d738331af9a8b27c82bdd0ede.ctex"
+uid="uid://btwpaacqco06s"
+path="res://.godot/imported/chicken_ChickenNorm.png-b4e62105c252a273364a1d58fe054a7c.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "5c09db3aa877bd645462ec1608077ae5"
 }
 
 [deps]
 
-source_file="res://assets/candidates/props/T_Trim_Metal_Normal.png"
-dest_files=["res://.godot/imported/T_Trim_Metal_Normal.png-16efcd5d738331af9a8b27c82bdd0ede.ctex"]
+source_file="res://assets/animals/chicken_ChickenNorm.png"
+dest_files=["res://.godot/imported/chicken_ChickenNorm.png-b4e62105c252a273364a1d58fe054a7c.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

@@ -7,7 +7,7 @@ extends RefCounted
 ## Shapes the screens read:
 ##   letter  {id, title, sender, seal:{primary, secondary, emblem}, seal_name,
 ##            urgency:"low"|"normal"|"pressing"|"urgent", days_left, summary, status, portrait}
-##   hearing {id, title, petitioner (name), petitioner_house, portrait, lines:[<=3],
+##   hearing {id, title, petitioner (name), petitioner_house, portrait, companions, seal, lines:[<=3],
 ##            verdicts:[{label, hint}],
 ##            council:[{char_id, name, seat, portrait, line, backs, motive}],
 ##            crowd:[{faction, name, leans:[-1..1 per verdict], silent}],
@@ -104,6 +104,13 @@ static func hearing(letter_id: String) -> Dictionary:
 			"portrait": UiStyle.s(ch, "portrait"), "line": clean_advice(UiStyle.s(wd, "advice"), verdicts), "backs": int(wd.get("backs_verdict", -1)),
 			"motive": UiStyle.s(wd, "motive_text")})
 	h["council"] = council
+	# Staging extras from the petition's own data: who else comes (animals)
+	# and its seal (clergy petitioners come robed).
+	var pdef: Dictionary = Data.get_def("petitions", UiStyle.s(h, "petition_id")) if UiStyle.s(h, "petition_id") != "" else {}
+	if not h.has("companions"):
+		h["companions"] = UiStyle.arr(pdef, "companions")
+	if not h.has("seal"):
+		h["seal"] = UiStyle.s(pdef, "seal")
 	if not (h.get("crowd") is Array):
 		# Older sims sent a {faction: lean} summary; newer ones send ready rows.
 		h["crowd"] = crowd_entries(UiStyle.dict(h, "crowd"), UiStyle.dict(h, "crowd_wants"), verdicts.size(),

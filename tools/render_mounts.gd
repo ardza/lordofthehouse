@@ -8,7 +8,7 @@ extends SceneTree
 ## feet flat) by a tool-side SkeletonModifier3D, so they can be reviewed
 ## before anything goes into CharacterVisual.
 
-const HORSE: String = "res://assets/candidates/animals/Horse.fbx"
+const HORSE: String = "res://assets/animals/Horse.fbx"
 const HORSE_LEN: float = 2.4        # nose to rump, metres (a ~15 hh riding horse)
 const WITHERS: float = 1.25         # Shoulders bone height; puts the withers at ~1.55 m (15 hh)
 
@@ -151,8 +151,8 @@ func _horses(world: Node3D) -> void:
 # ------------------------------------------------------------------ bench
 
 func _bench(world: Node3D) -> void:
-	var who: Array = [["mrpg_peasant", ""], ["mrpg_peasant", "res://assets/candidates/robe/robe_dark.glb"],
-		["mrpg_knight", ""], ["mrpg_peasant_f", "res://assets/candidates/robe/robe_brown.glb"]]
+	var who: Array = [["mrpg_peasant", ""], ["mrpg_peasant", "res://assets/outfits/robe_dark.glb"],
+		["mrpg_knight", ""], ["mrpg_peasant_f", "res://assets/outfits/robe_brown.glb"]]
 	var xs: Array[float] = [-1.1, -0.37, 0.37, 1.1]
 	var first: Skeleton3D = null
 	for i: int in who.size():

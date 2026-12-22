@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://d001oy8wldr5"
-path="res://.godot/imported/goose.glb-6ea6a343668f63b356afd236ac171de4.scn"
+uid="uid://drgqgkkip5rk1"
+path="res://.godot/imported/Pig.fbx-5458302235c730875687b10e5c2a55a8.scn"
 
 [deps]
 
-source_file="res://assets/candidates/animals/goose.glb"
-dest_files=["res://.godot/imported/goose.glb-6ea6a343668f63b356afd236ac171de4.scn"]
+source_file="res://assets/animals/Pig.fbx"
+dest_files=["res://.godot/imported/Pig.fbx-5458302235c730875687b10e5c2a55a8.scn"]
 
 [params]
 
@@ -33,7 +33,7 @@ meshes/force_disable_compression=false
 skins/use_named_skins=true
 animation/import=true
 animation/fps=30
-animation/trimming=false
+animation/trimming=true
 animation/remove_immutable_tracks=true
 animation/import_rest_as_RESET=false
 import_script/path=""
@@ -41,6 +41,7 @@ materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
 _subresources={}
-gltf/naming_version=2
-gltf/embedded_image_handling=1
-gltf/texture_map_mode=1
+fbx/importer=0
+fbx/allow_geometry_helper_nodes=false
+fbx/embedded_image_handling=1
+fbx/naming_version=2

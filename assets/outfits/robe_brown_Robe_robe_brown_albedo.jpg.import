@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bk7px5shqjhu4"
-path="res://.godot/imported/robe_brown_hessian_380_nor_gl.jpg-f052ca1b9d69e1df80a3491a0ca937d6.ctex"
+uid="uid://dwknccle07ar6"
+path="res://.godot/imported/robe_brown_Robe_robe_brown_albedo.jpg-0f3a72fb953d324fb9607058e81cb87f.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "2312019d8905a729dddd84eaac6edff0"
+"md5": "19cd7018e6e0a4a005f22c8483abcdaa"
 }
 
 [deps]
 
-source_file="res://assets/candidates/robe/robe_brown_hessian_380_nor_gl.jpg"
-dest_files=["res://.godot/imported/robe_brown_hessian_380_nor_gl.jpg-f052ca1b9d69e1df80a3491a0ca937d6.ctex"]
+source_file="res://assets/outfits/robe_brown_Robe_robe_brown_albedo.jpg"
+dest_files=["res://.godot/imported/robe_brown_Robe_robe_brown_albedo.jpg-0f3a72fb953d324fb9607058e81cb87f.ctex"]
 
 [params]
 

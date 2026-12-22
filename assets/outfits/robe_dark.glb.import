@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://b63ocf8abmtmq"
-path="res://.godot/imported/robe_dark.glb-f6e10d5cc29290b6edb80184c9100a5e.scn"
+path="res://.godot/imported/robe_dark.glb-7e0a723756789fb23d2d7a66c3a877e8.scn"
 
 [deps]
 
-source_file="res://assets/candidates/robe/robe_dark.glb"
-dest_files=["res://.godot/imported/robe_dark.glb-f6e10d5cc29290b6edb80184c9100a5e.scn"]
+source_file="res://assets/outfits/robe_dark.glb"
+dest_files=["res://.godot/imported/robe_dark.glb-7e0a723756789fb23d2d7a66c3a877e8.scn"]
 
 [params]
 

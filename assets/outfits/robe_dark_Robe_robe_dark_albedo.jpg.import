@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8uke2c3omjxn"
-path="res://.godot/imported/robe_dark_Robe_robe_dark_albedo.jpg-321a7029a363d043c7e49d4e4704ea0e.ctex"
+path="res://.godot/imported/robe_dark_Robe_robe_dark_albedo.jpg-eba2c4cd58fb27617643183e31cbc8ba.ctex"
 metadata={
 "vram_texture": false
 }
@@ -13,8 +13,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://assets/candidates/robe/robe_dark_Robe_robe_dark_albedo.jpg"
-dest_files=["res://.godot/imported/robe_dark_Robe_robe_dark_albedo.jpg-321a7029a363d043c7e49d4e4704ea0e.ctex"]
+source_file="res://assets/outfits/robe_dark_Robe_robe_dark_albedo.jpg"
+dest_files=["res://.godot/imported/robe_dark_Robe_robe_dark_albedo.jpg-eba2c4cd58fb27617643183e31cbc8ba.ctex"]
 
 [params]
 

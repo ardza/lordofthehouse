@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://p3y3ibo3dkne"
-path="res://.godot/imported/robe_dark_hessian_380_nor_gl.jpg-438f633f20d570df2861358bc91529da.ctex"
+uid="uid://d1tseb483yqh3"
+path="res://.godot/imported/T_Trim_Metal_Normal.png-262a58639148552b5f2ba73b41d86820.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "2312019d8905a729dddd84eaac6edff0"
 }
 
 [deps]
 
-source_file="res://assets/candidates/robe/robe_dark_hessian_380_nor_gl.jpg"
-dest_files=["res://.godot/imported/robe_dark_hessian_380_nor_gl.jpg-438f633f20d570df2861358bc91529da.ctex"]
+source_file="res://assets/props/bench/T_Trim_Metal_Normal.png"
+dest_files=["res://.godot/imported/T_Trim_Metal_Normal.png-262a58639148552b5f2ba73b41d86820.ctex"]
 
 [params]
 
@@ -27,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

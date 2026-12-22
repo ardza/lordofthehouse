@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://daa4twpdrpl23"
-path="res://.godot/imported/Bench.gltf-87ce0611364a62b8a84c3b7e55785ce2.scn"
+uid="uid://7ouwvtriyesh"
+path="res://.godot/imported/Horse.fbx-499a2aeef82d6d95420424a3b33a31d2.scn"
 
 [deps]
 
-source_file="res://assets/candidates/props/Bench.gltf"
-dest_files=["res://.godot/imported/Bench.gltf-87ce0611364a62b8a84c3b7e55785ce2.scn"]
+source_file="res://assets/animals/Horse.fbx"
+dest_files=["res://.godot/imported/Horse.fbx-499a2aeef82d6d95420424a3b33a31d2.scn"]
 
 [params]
 
@@ -33,7 +33,7 @@ meshes/force_disable_compression=false
 skins/use_named_skins=true
 animation/import=true
 animation/fps=30
-animation/trimming=false
+animation/trimming=true
 animation/remove_immutable_tracks=true
 animation/import_rest_as_RESET=false
 import_script/path=""
@@ -41,6 +41,7 @@ materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
 _subresources={}
-gltf/naming_version=2
-gltf/embedded_image_handling=1
-gltf/texture_map_mode=1
+fbx/importer=0
+fbx/allow_geometry_helper_nodes=false
+fbx/embedded_image_handling=1
+fbx/naming_version=2
