@@ -37,11 +37,11 @@ func _bounds(n: Node3D) -> AABB:
 
 ## Candidate outfit: skinned meshes from a glTF built on the same MRPG armature
 ## (same import bone map), bound to the character's own skeleton by bone name.
-## The hair is hidden under the hood.
+## The hair and the boots (fully inside the robe) are hidden.
 func _dress(cv: CharacterVisual, path: String) -> void:
 	var sk: Skeleton3D = cv.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	for m: Node in sk.find_children("*", "MeshInstance3D", true, false):
-		if String(m.name).contains("hair"):
+		if String(m.name).contains("hair") or String(m.name).contains("boots"):
 			(m as MeshInstance3D).visible = false
 	var src: Node = (load(path) as PackedScene).instantiate()
 	for m: Node in src.find_children("*", "MeshInstance3D", true, false):
