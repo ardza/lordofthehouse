@@ -1,11 +1,11 @@
 extends OverlayBase
-## Pause menu: Resume, Save, Load, Royal Codex, Settings, Tutorial tips, Quit to menu.
+## Pause menu: Resume, Save, Load, Royal Codex, Settings, Tutorial tips, Guided Tutorial, Quit to menu.
 
 var _buttons: Array[Control] = []
 var _tips: Button
 
 func build() -> void:
-	max_size = Vector2(760, 860)
+	max_size = Vector2(820, 960)
 	var house: String = UiStyle.s(Game.get_player_house(), "name")
 	var styled: String = CourtApi.styled_ruler_name()
 	set_title("Paused")
@@ -23,6 +23,8 @@ func build() -> void:
 	_add("Settings", _open.bind(&"settings", {}))
 	_tips = _add("", _toggle_tips)
 	_refresh_tips()
+	# Skip a step, jump to a chapter or leave (the menu lists them all).
+	_add("Tutorial: Skip / Chapters / Leave" if TutorialDirector.active else "Guided Tutorial", _tutorial)
 	_add("Quit to Main Menu", _quit)
 	FocusUtil.wire_vertical(_buttons, true)
 	set_footer([[&"cross", "Select"], [&"circle", "Resume"]])
@@ -51,6 +53,11 @@ func _toggle_tips() -> void:
 	Settings.save_settings()
 	AudioDirector.ui(&"confirm")
 	_refresh_tips()
+
+func _tutorial() -> void:
+	AudioDirector.ui(&"confirm")
+	close()
+	TutorialDirector.open_menu.call_deferred()
 
 func _quit() -> void:
 	confirm("Return to the main menu? Unsaved progress will be lost.", _do_quit, "Quit", true)

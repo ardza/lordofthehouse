@@ -118,6 +118,8 @@ var march_dest_key: String = ""            # seat key the marker snapped to
 var march_dest_id: String = ""             # seat key or parcel id sent to the Simulation
 var march_eta: int = 0
 var _march_last: Vector3 = Vector3.INF
+## Seconds of stick / trigger use not yet reported to the tutorial (pan, zoom, orbit).
+var _tut_use: Vector3 = Vector3.ZERO
 
 # ============================================================ lifecycle
 
@@ -780,6 +782,8 @@ func select(key: String, feedback: bool = true) -> void:
 	if feedback and key != "":
 		Haptics.pulse(&"tick")
 		AudioDirector.ui(&"move")
+	if key != "":
+		EventBus.player_action.emit(&"select", key)
 	if key != "" and _provinces.has(key):
 		if not _hinted_loyalty:
 			_hinted_loyalty = true
@@ -807,6 +811,7 @@ func cycle(step: int) -> void:
 
 func jump_to_capital() -> void:
 	select(PLAYER_CAPITAL_KEY)
+	EventBus.player_action.emit(&"jump_capital", PLAYER_CAPITAL_KEY)
 	_glide = true
 	zoom = minf(zoom, ZOOM_DEFAULT)
 	AudioDirector.ui(&"page")
@@ -1028,6 +1033,7 @@ func enter_divide() -> void:
 	hud.show_card({})
 	_editor_dirty = true
 	_update_divide_banner("Move over your crown lands and mark out a new fief.")
+	EventBus.player_action.emit(&"divide_mode", "")
 	AudioDirector.ui(&"page")
 	Haptics.pulse(&"confirm")
 
@@ -1108,6 +1114,7 @@ func toggle_parcel(i: int) -> bool:
 	Haptics.pulse(&"snap")
 	_editor_dirty = true
 	_update_divide_banner("")
+	EventBus.player_action.emit(&"parcel_marked", String(p.get("id", "")))
 	return true
 
 func _reject(i: int, why: String) -> bool:
@@ -1232,6 +1239,7 @@ func enter_march(army_id: String) -> void:
 	hud.set_mode_status("Choose a destination")
 	AudioDirector.ui(&"page")
 	Haptics.pulse(&"confirm")
+	EventBus.player_action.emit(&"march_mode", army_id)
 
 func _march_input(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"back"):
@@ -1343,6 +1351,7 @@ func _process(delta: float) -> void:
 		if cv.length() > 0.05:
 			yaw = clampf(yaw - cv.x * 60.0 * delta, -YAW_LIMIT, YAW_LIMIT)
 			pitch = clampf(pitch + cv.y * 40.0 * delta, 36.0, 76.0)
+		_report_camera_use(delta, mv.length() > 0.3, absf(z) > 0.3, cv.length() > 0.3)
 	if _glide and selected_key != "":
 		var target: Vector3 = _selected_pos()
 		focus = focus.lerp(Vector3(target.x, focus.y, target.z), 1.0 - exp(-delta * 6.0))
@@ -1356,6 +1365,37 @@ func _process(delta: float) -> void:
 	_update_cursor()
 	_scale_labels()
 	_scale_atmosphere()
+
+## Tells the guided tutorial the player is moving the camera (about twice a
+## second while a stick or trigger is held).
+func _report_camera_use(delta: float, pan: bool, zooming: bool, orbit: bool) -> void:
+	var names: Array[StringName] = [&"camera_pan", &"camera_zoom", &"camera_orbit"]
+	var used: Array[bool] = [pan, zooming, orbit]
+	for i: int in 3:
+		if not used[i]:
+			continue
+		_tut_use[i] += delta
+		if _tut_use[i] >= 0.5:
+			_tut_use[i] = 0.0
+			EventBus.player_action.emit(names[i], "")
+
+## World point for a tutorial highlight: a seat key ("capital", a province id,
+## "rival_capital"), "army:<id>", or "army:rival" (the nearest enemy host).
+func tutorial_anchor(id: String) -> Vector3:
+	if id.begins_with(ARMY_PREFIX):
+		var aid: String = id.trim_prefix(ARMY_PREFIX)
+		if aid == "rival":
+			aid = ""
+			for a: Dictionary in fiefs.armies():
+				if String(a.get("owner", "")) == "rival":
+					aid = String(a.get("id", ""))
+					break
+		if aid == "" or fx == null:
+			return Vector3.INF
+		return fx.host_position(aid)
+	if _seat(id).is_empty():
+		return Vector3.INF
+	return _seat_pos(id)
 
 func _update_camera(delta: float) -> void:
 	if camera == null:

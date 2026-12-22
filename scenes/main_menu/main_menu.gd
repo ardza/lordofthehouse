@@ -1,5 +1,5 @@
 extends Control
-## Title screen: Continue, New Campaign, Load, Settings, Quit.
+## Title screen: Continue, New Campaign, Tutorial, Load, Settings, Quit.
 
 var _buttons: Array[Control] = []
 var _menu: VBoxContainer
@@ -34,6 +34,7 @@ func _ready() -> void:
 	if SaveSystem.has_any_save():
 		_add("Continue", _on_continue)
 	_add("New Campaign", _on_new)
+	_add("Play the Tutorial", _on_tutorial)
 	_add("Load Game", _on_load)
 	_add("Settings", _on_settings)
 	_add("Quit", _on_quit)
@@ -95,7 +96,23 @@ func _on_continue() -> void:
 
 func _on_new() -> void:
 	AudioDirector.ui(&"confirm")
+	if TutorialDirector.should_offer():
+		# First campaign: offer the guided tutorial once.
+		TutorialDirector.mark_offered()
+		Overlays.open(&"confirm", {"title": "Would you like to be guided?",
+			"text": "Your Steward can walk you through the map, your city, the court and war, in a practice realm. You can leave at any time.",
+			"confirm_label": "Guide Me", "cancel_label": "No, Found My House",
+			"on_confirm": TutorialDirector.start.bind(""),
+			"on_cancel": SceneRouter.goto.bind(&"campaign_start")})
+		return
 	SceneRouter.goto(&"campaign_start")
+
+func _on_tutorial() -> void:
+	AudioDirector.ui(&"confirm")
+	if TutorialDirector.resume_chapter == "" and TutorialDirector.completed.is_empty():
+		TutorialDirector.start("")
+	else:
+		TutorialDirector.open_menu()
 
 func _on_load() -> void:
 	AudioDirector.ui(&"confirm")

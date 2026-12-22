@@ -1,5 +1,5 @@
 extends OverlayBase
-## Settings: volumes, rumble, UI scale, studio intro, reset tips. Applies live, saves on close.
+## Settings: volumes, rumble, UI scale, studio intro, controls glossary, reset tips. Applies live, saves on close.
 
 const SCALES: Array = [0.85, 1.0, 1.15, 1.3]
 
@@ -17,7 +17,14 @@ func build() -> void:
 	_slider(list, "Master", Settings.master_volume, func(v: float) -> void: Settings.master_volume = v)
 	_slider(list, "Music", Settings.music_volume, func(v: float) -> void: Settings.music_volume = v)
 	_slider(list, "Effects", Settings.sfx_volume, func(v: float) -> void: Settings.sfx_volume = v)
-	list.add_child(UiStyle.label("Controller", &"SubHeading"))
+	list.add_child(UiStyle.label("Controls", &"SubHeading"))
+	var controls := Button.new()
+	controls.text = "Controls glossary: DualSense and keyboard"
+	controls.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	controls.custom_minimum_size.y = 72
+	controls.pressed.connect(_open_controls)
+	list.add_child(controls)
+	_items.append(controls)
 	var rumble := Stepper.new("Rumble", [true, false], ["On", "Off"], 0 if Settings.rumble_enabled else 1)
 	rumble.changed.connect(func(i: int) -> void:
 		Settings.rumble_enabled = i == 0
@@ -43,7 +50,7 @@ func build() -> void:
 	list.add_child(scale)
 	_items.append(scale)
 	var caps: Array = Array(Settings.FRAME_CAPS)
-	var fps := Stepper.new("Frame rate", caps, ["Match TV", "60", "120", "144"], maxi(caps.find(Settings.frame_cap), 0))
+	var fps := Stepper.new("Frame rate", caps, ["Match display", "60", "120", "144", "165", "240"], maxi(caps.find(Settings.frame_cap), 0))
 	fps.changed.connect(func(i: int) -> void:
 		Settings.frame_cap = int(caps[i])
 		Settings.apply())
@@ -101,6 +108,10 @@ func _slider(parent: Container, caption: String, v: float, setter: Callable) -> 
 		Settings.apply()
 		AudioDirector.ui(&"move"))
 	_items.append(s)
+
+func _open_controls() -> void:
+	AudioDirector.ui(&"confirm")
+	Overlays.open(&"controls")
 
 func default_focus() -> Control:
 	return _items[0]

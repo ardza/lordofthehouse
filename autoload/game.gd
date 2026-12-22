@@ -48,6 +48,7 @@ func _flush() -> void:
 			var args: Array = e["args"]
 			if sig == "battle_requested":
 				var setup: Dictionary = args[0]
+				SimTutorial.adjust_setup(c, setup)
 				last_battle_setup = setup.duplicate(true)
 				if not battle_requests_enabled:
 					if not bool(setup.get("player_attacking", true)):
@@ -58,11 +59,12 @@ func _flush() -> void:
 			EventBus.callv("emit_signal", call_args)
 
 # ---------------------------------------------------------------- campaign
-func new_campaign(house_name: String, sigil: Dictionary, boon_id: String, seed_value: int = 0) -> void:
+func new_campaign(house_name: String, sigil: Dictionary, boon_id: String, seed_value: int = 0, land_name: String = "") -> void:
 	## sigil = {"emblem": String (emblem id from data/sigils.json),
 	##          "primary": Color, "secondary": Color}
+	## land_name = the player's land and seat ("Wexbury"); "" = generated.
 	last_battle_setup = {}
-	SimSetup.new_campaign(_campaign(), house_name, sigil, boon_id, seed_value)
+	SimSetup.new_campaign(_campaign(), house_name, sigil, boon_id, seed_value, land_name)
 	_flush()
 
 func has_campaign() -> bool:
@@ -71,14 +73,14 @@ func has_campaign() -> bool:
 func is_game_over() -> bool:
 	return _campaign().active() and _campaign().is_over()
 
-## {"name": String, "sigil": {...}, "boon_id": String, "ruler_id": String, "heir_id": String}
+## {"name": String, "land": String, "sigil": {...}, "boon_id": String, "ruler_id": String, "heir_id": String}
 func get_player_house() -> Dictionary:
 	var c: SimCampaign = _campaign()
 	if not c.active():
 		return {}
 	var h: Dictionary = c.s["house"]
 	var sig: Dictionary = h["sigil"]
-	return {"name": String(h["name"]),
+	return {"name": String(h["name"]), "land": SimRealm.land_name(c),
 		"sigil": {"emblem": String(sig["emblem"]), "primary": Color(String(sig["primary"])), "secondary": Color(String(sig["secondary"]))},
 		"boon_id": String(h["boon_id"]), "ruler_id": String(h["ruler_id"]), "heir_id": String(h.get("heir_id", "")),
 		"ruler_name": String(c.ch(String(h["ruler_id"])).get("name", "")), "epithet": SimEpithets.display_name(c),
@@ -328,6 +330,8 @@ func resolve_hearing(item_id: String, choice: Variant, gambit: String = "") -> D
 	var chron_n: int = (SimDocket.st(c)["chronicle"] as Array).size()
 	var was_named: bool = SimEpithets.is_named(c)
 	var r: Dictionary = SimDocket.resolve(c, item_id, ch)
+	if ch is String:
+		EventBus.player_action.emit(&"gambit", String(ch))
 	var ok: bool = iid != "" and (SimDocket.item(c, iid).is_empty() or bool(SimDocket.item(c, iid).get("deferred", false)))
 	var reactions: Array[Dictionary] = []
 	var total: float = 0.0
@@ -564,6 +568,41 @@ func quick_resolve_battle(setup: Dictionary) -> Dictionary:
 	if not _campaign().active():
 		return {}
 	return SimWar.quick_resolve(_campaign(), setup)
+
+# ---------------------------------------------------------------- tutorial
+## The guided tutorial's practice realm (fixed seed, Morcant asleep, easy
+## battles). See sim/sim_tutorial.gd.
+func new_tutorial_campaign() -> void:
+	last_battle_setup = {}
+	SimTutorial.new_campaign(_campaign())
+	_flush()
+
+func is_tutorial_campaign() -> bool:
+	return SimTutorial.active(_campaign())
+
+## Scripted tutorial beats: &"letter" (arg = petition id), &"raiders",
+## &"battle" (emits battle_requested now), &"stock". Practice realm only.
+func tutorial_event(event: StringName, arg: String = "") -> Dictionary:
+	var c: SimCampaign = _campaign()
+	if not SimTutorial.active(c):
+		return {"ok": false}
+	var out: Dictionary = {"ok": true}
+	match event:
+		&"letter":
+			out["id"] = SimTutorial.send_letter(c, arg)
+		&"raiders":
+			out["id"] = SimTutorial.send_raiders(c)
+		&"battle":
+			var setup: Dictionary = SimTutorial.battle_setup(c)
+			out["ok"] = not setup.is_empty()
+			if out["ok"]:
+				c.emit("battle_requested", [setup])
+		&"stock":
+			SimTutorial.stock(c)
+		_:
+			out["ok"] = false
+	_flush()
+	return out
 
 ## Ends the current campaign (back to main menu). Does not delete saves.
 func clear_campaign() -> void:

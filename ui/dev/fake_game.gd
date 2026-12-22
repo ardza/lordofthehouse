@@ -23,7 +23,7 @@ var petitions: Array[Dictionary] = [
 	{"id": "p_goat", "title": "The Matter of the Miller's Goat", "petitioner": "Wat the Miller", "lines": ["My neighbour's goat ate my best sacks of flour, sire.", "He says the goat is a gift from God and cannot be blamed.", "I say God can pay for my flour."], "choices": [{"label": "The neighbour pays for the flour.", "hint": "Commoners approve. The clergy sniff."}, {"label": "The goat belongs to the crown now.", "hint": "One goat richer. Nobody is happy."}, {"label": "Send them both home.", "hint": "Nothing changes. Wat sulks."}]},
 ]
 
-func new_campaign(_house_name: String, _sigil: Dictionary, _boon_id: String, _seed_value: int = 0) -> void:
+func new_campaign(_house_name: String, _sigil: Dictionary, _boon_id: String, _seed_value: int = 0, _land_name: String = "") -> void:
 	pass
 func has_campaign() -> bool:
 	return true

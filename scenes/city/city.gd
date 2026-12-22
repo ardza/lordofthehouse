@@ -195,8 +195,8 @@ func _ready() -> void:
 	EventBus.resources_changed.connect(_refresh_resources)
 
 	var house: Dictionary = Game.get_player_house()
-	if house.has("name"):
-		hud.set_title("Capital of %s" % String(house["name"]))
+	if house.has("land"):
+		hud.set_title(String(house["land"]))
 	_refresh_resources()
 	_refresh_prompts()
 	_apply_daylight(day_phase)
@@ -962,6 +962,7 @@ func enter_build_mode(def_id: String = "") -> void:
 	AudioDirector.ui(&"confirm")
 	Overlays.hint("build_snap")
 	build_mode_changed.emit(true)
+	EventBus.player_action.emit(&"build_mode", "on")
 
 func exit_build_mode() -> void:
 	builder.exit()
@@ -969,6 +970,7 @@ func exit_build_mode() -> void:
 	hud.show_reticle(true)
 	_refresh_prompts()
 	build_mode_changed.emit(false)
+	EventBus.player_action.emit(&"build_mode", "off")
 
 func cycle_building(dir: int) -> void:
 	_build_index = posmod(_build_index + dir, build_ids.size())

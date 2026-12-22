@@ -6,7 +6,7 @@ extends RefCounted
 const START_CIVILIANS: float = 50.0
 const START_ARMY: Dictionary = {"levy_spear": 20, "men_at_arms": 12, "archers": 12}
 
-static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, boon_id: String, seed_value: int) -> void:
+static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, boon_id: String, seed_value: int, land_name: String = "") -> void:
 	if seed_value == 0:
 		seed_value = int(Time.get_unix_time_from_system() * 1000.0) ^ randi()
 	c.rng = RandomNumberGenerator.new()
@@ -18,6 +18,9 @@ static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, 
 	house_name = house_name.strip_edges()
 	if house_name == "":
 		house_name = "House Varn"
+	land_name = land_name.strip_edges()
+	if land_name == "":
+		land_name = PlaceNames.for_seed(seed_value)   # own rng: leaves c.rng untouched
 	var s: Dictionary = {
 		"version": SimCampaign.STATE_VERSION,
 		"seed": seed_value,
@@ -45,6 +48,7 @@ static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, 
 	# House
 	s["house"] = {
 		"name": house_name,
+		"land": land_name,
 		"sigil": {
 			"emblem": String(sigil.get("emblem", "stag")),
 			"primary": _col(sigil.get("primary", Color("#2f4f8a"))),

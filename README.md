@@ -37,23 +37,90 @@ file). `tools/`, `tests/`, `docs/` and Markdown files are left out. `build/` is 
 Connect the DualSense over Bluetooth before launching (Windows *Settings → Bluetooth*,
 hold **PS + Create** until the light bar flashes). Rumble works over Bluetooth.
 
-## Controls (DualSense)
+## Controls
 
-| Button | Everywhere | Realm map | City | Battle |
-|---|---|---|---|---|
-| Left stick | Move focus | Move cursor | Pan / move ghost | Pan camera |
-| Right stick | | Orbit / tilt | Orbit / tilt | Orbit / tilt |
-| ✕ Cross | Select | Select province / host; on the capital: Muster a Host | Inspect / place | Speed 1× / 2× |
-| ○ Circle | Back | | Cancel | |
-| □ Square | | Divide Lands (grant fiefs); on a host: Army Orders | Build mode: Grid Snap ↔ Free-form | Auto-camera |
-| △ Triangle | | Enter Capital | Build menu / Rebuild as… | Follow your General |
-| L1 / R1 | Tabs | L1 To Capital · R1 Docket | Rotate building | Cycle regiments |
-| L2 / R2 | | Zoom | Zoom | Zoom |
-| L3 | | Royal Codex | | |
-| R3 | | Pause / unpause time | | |
-| D-pad | Navigate | ◄ ► cycle seats · ▲ Council · ▼ Edicts | ▲ Edicts · ◄ Council · ► Docket | |
-| Create / Touchpad | | Cycle speed | Back to realm | Hold: show controls |
-| Options | Pause menu (Settings, Save / Load) | | | |
+The same glossary is in game under *Options → Settings → Controls*. These tables are
+generated from the live input bindings (`godot --headless --path . -s res://ui/dev/controls_markdown.gd`);
+`tests/test_ui_controls.gd` fails if they drift.
+
+<!-- controls:begin -->
+**Global**
+
+| DualSense | Keyboard | Does |
+|---|---|---|
+| Left stick | W A S D | Move the cursor, pan the camera |
+| Right stick | I J K L | Orbit and tilt the camera |
+| R2 / L2 | R / T | Zoom in / out |
+| Cross | Enter / Space | Select, confirm |
+| Circle | Escape / Backspace | Back, cancel |
+| Options | P / F10 | Pause menu: Settings, Save and Load |
+
+**Realm map**
+
+| DualSense | Keyboard | Does |
+|---|---|---|
+| Cross | Enter / Space | Select a province or host. On your capital: muster a host |
+| Square | F | Divide Lands (grant fiefs). On a host: Army Orders |
+| Triangle | Tab | Enter your capital (the City) |
+| L1 | Q | Jump to your capital |
+| R1 | E | Open the Docket |
+| L3 | G | Royal Codex: houses, people, allies and enemies |
+| R3 | H | Pause or resume time |
+| Create / Touchpad | M | Cycle time speed |
+| D-pad left / right | Left / Right | Cycle seats and holdings |
+| D-pad up | Up | Council |
+| D-pad down | Down | Edicts |
+| L1 / R1 | Q / E | Dividing lands: previous / next fief |
+| Cross | Enter / Space | Dividing lands: mark or unmark a parcel |
+| Triangle | Tab | Dividing lands: grant the lordship |
+
+**City**
+
+| DualSense | Keyboard | Does |
+|---|---|---|
+| Cross | Enter / Space | Inspect a building. In build mode: place it |
+| Circle | Escape / Backspace | Deselect. In build mode: leave it |
+| Triangle | Tab | Build menu. On a building: Rebuild as... |
+| Square | F | On a building: tear it down. In build mode: Grid snap / Free-form |
+| L3 | G | Build mode: Grid snap / Free-form |
+| L1 / R1 | Q / E | Build mode: rotate the building |
+| D-pad left / right | Left / Right | Build mode: previous / next building |
+| D-pad up | Up | Edicts |
+| D-pad left | Left | Council |
+| D-pad right | Right | Docket |
+| Create / Touchpad | M | Back to the realm map |
+
+**Court / Hall**
+
+| DualSense | Keyboard | Does |
+|---|---|---|
+| Cross | Enter / Space | Continue. At judgement: pronounce |
+| D-pad | Arrow keys | Weigh the judgements |
+| Triangle | Tab | Skip to judgement |
+| Circle | Escape / Backspace | Leave the hall |
+
+**Battle**
+
+| DualSense | Keyboard | Does |
+|---|---|---|
+| Cross | Enter / Space | Begin the fight. During it: speed 1x / 2x |
+| L1 / R1 | Q / E | Cycle your regiments |
+| Triangle | Tab | Follow your General |
+| Square | F | Auto-camera |
+| Create / Touchpad | M | Hold: show the battle legend |
+| Options | P / F10 | Pause |
+
+**Menus**
+
+| DualSense | Keyboard | Does |
+|---|---|---|
+| D-pad | Arrow keys | Move between choices |
+| Cross | Enter / Space  or  Left click | Choose |
+| Circle | Escape / Backspace | Back, close |
+| L1 / R1 | Q / E | Switch tabs |
+| Triangle | Tab | Name entry: Randomize |
+| Options | P / F10 | Name entry: Done |
+<!-- controls:end -->
 
 Leaving the City or a Battle always restores the exact time speed you had set
 (paused stays paused).
@@ -61,8 +128,18 @@ Leaving the City or a Battle always restores the exact time speed you had set
 ## Settings worth knowing
 
 *Options → Settings*: Master / Music / SFX volume, rumble on/off and strength, text size,
-and **Frame rate** (Match TV, 60, 120, 144; VSync on). A 60 Hz TV shows at most 60 FPS;
+and **Frame rate** (Match display, 60, 120, 144, 165, 240; VSync on). A 60 Hz TV shows at most 60 FPS;
 120 needs a 120 Hz TV over HDMI 2.1.
+
+## Tutorial
+
+**Play the Tutorial** on the main menu (you are also asked once, before your first new
+campaign). Your Steward and council walk you through eleven short chapters in a safe practice
+realm: the map, time, building your capital, edicts, the council, the Docket and the Hall,
+the Codex and spies, mustering a host, a guided battle, granting a fief, and how to win and
+lose. Each step tells you the button (and keyboard key) and waits for you to do it. Press
+**Options → Tutorial: Skip / Chapters / Leave** to skip a step, jump to a chapter or stop.
+Progress is kept, so you can resume a chapter later.
 
 ## Playtest checklist (Milestone 1)
 

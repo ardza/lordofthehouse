@@ -3,7 +3,7 @@ extends RefCounted
 ## reach every focusable control, closes, and gives focus back.
 
 const KEYS: Array[StringName] = [&"council", &"grant_fief", &"army_orders", &"name_entry", &"docket", &"hall", &"epithet", &"throne_room", &"edicts", &"province", &"pause",
-	&"settings", &"save_load", &"game_over", &"army", &"crisis", &"victory", &"codex", &"confirm", &"picker"]
+	&"settings", &"controls", &"save_load", &"game_over", &"army", &"crisis", &"victory", &"codex", &"confirm", &"picker"]
 
 func run(tree: SceneTree) -> Array[String]:
 	var f: Array[String] = []

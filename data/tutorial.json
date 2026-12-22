@@ -1,11 +1,1240 @@
 {
-  "first_realm": {"title": "Your Realm", "lines": ["Four provinces lie between you and House Morcant.", "Win their loyalty, or take them by the sword.", "D-pad sets the speed of time. Options pauses."]},
-  "first_city": {"title": "Your Capital", "lines": ["Build houses for people, farms to feed them.", "Workers fill jobs; idle men can be raised as soldiers.", "Watch food, fun and order at the top."]},
-  "build_snap": {"title": "Placing Buildings", "lines": ["Square toggles Grid Snap and Free-form.", "L1 and R1 rotate. Cross places, Circle cancels."]},
-  "council": {"title": "The Royal Council", "lines": ["Four seats: Marshal, Coin, Spymaster, Steward.", "Skill helps. Loyalty matters more.", "Every judgement you pass is watched by the factions."]},
-  "province_loyalty": {"title": "Loyalty and Absorption", "lines": ["Loyal provinces pay tariffs and send men.", "At 75 loyalty you may absorb one: full taxes, but upkeep.", "Morcant notices every province you take."]},
-  "dispatch_general": {"title": "Your Generals", "lines": ["Each general fights in his own style.", "Choose one whose doctrine suits the ground.", "A general's death is a hole in your court."]},
-  "throne_room": {"title": "The Docket & The Hall", "lines": ["Sealed letters wait on the Docket. Cross hears one in the Hall, Square hands it to a councillor, Triangle sets it aside.", "In the Hall, listen to your council's whispers and watch the crowd. Spend Royal Wit on a gambit if no verdict suits you.", "Letters left too long will rot, and their senders remember."]},
-  "edicts": {"title": "Edicts", "lines": ["Edicts shape the realm every month.", "Each has a price. Read it before you seal it."]},
-  "battle_camera": {"title": "Watch the Field", "lines": ["Your General commands. You watch, and pray. Cross changes the pace.", "Sticks move and turn the view; R2 and L2 zoom. L1 and R1 cycle regiments.", "Triangle follows your General. Square hands the camera to fate."]}
+ "speakers": {
+  "steward": {
+   "name": "Brother Anselm Coyle",
+   "role": "your Steward",
+   "color": "#d9ad4d"
+  },
+  "coin": {
+   "name": "Master Odo Penhallow",
+   "role": "your Master of Coin",
+   "color": "#c9b45a"
+  },
+  "spymaster": {
+   "name": "Lady Maud Ashcombe",
+   "role": "your Spymaster",
+   "color": "#a58ee8"
+  },
+  "marshal": {
+   "name": "Ser Aldric Thorne",
+   "role": "your Marshal",
+   "color": "#cc5c4d"
+  }
+ },
+ "chapters": [
+  {
+   "id": "realm",
+   "title": "The Realm Map",
+   "summary": "Move the camera and read the map.",
+   "speaker": "steward",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0",
+    "select:capital"
+   ],
+   "steps": [
+    {
+     "id": "welcome",
+     "lines": [
+      "Welcome home, my lord. I am Brother Anselm, your Steward.",
+      "This is a practice realm. Nothing here can go badly wrong, so try everything.",
+      "I will tell you what to press. Do it, and we move on."
+     ]
+    },
+    {
+     "id": "pan",
+     "lines": [
+      "First, the map. Push the left stick to move across your lands.",
+      "The cursor snaps to towns and hosts as you pass them."
+     ],
+     "prompts": [
+      [
+       "move",
+       "Move"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "camera_pan"
+      ],
+      "count": 3
+     }
+    },
+    {
+     "id": "zoom",
+     "lines": [
+      "Pull the triggers to zoom: R2 in, L2 out.",
+      "Close up you see roads and columns; far out, the whole realm."
+     ],
+     "prompts": [
+      [
+       "zoom",
+       "Zoom"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "camera_zoom"
+      ],
+      "count": 2
+     }
+    },
+    {
+     "id": "orbit",
+     "lines": [
+      "The right stick turns and tilts the view."
+     ],
+     "prompts": [
+      [
+       "cam",
+       "Turn / tilt"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "camera_orbit"
+      ],
+      "count": 2
+     }
+    },
+    {
+     "id": "cycle",
+     "lines": [
+      "D-pad left and right jump between provinces and capitals.",
+      "Pick any province that is not yours."
+     ],
+     "prompts": [
+      [
+       "dpad_lr",
+       "Next / previous place"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "select",
+       "iron_highlands|horse_plains|saltmere_coast|greywood|rival_capital"
+      ]
+     }
+    },
+    {
+     "id": "card",
+     "lines": [
+      "This card reads the place under your cursor: who holds it, how loyal it is, what it is known for.",
+      "Cross opens a province: trade, envoys, protection, or war."
+     ],
+     "target": "node:InfoCard",
+     "dim": true
+    },
+    {
+     "id": "home",
+     "lines": [
+      "L1 always brings you back to your capital."
+     ],
+     "prompts": [
+      [
+       "tab_prev",
+       "To your capital"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "jump_capital"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "time",
+   "title": "Time",
+   "summary": "Pause, play and change the speed of time.",
+   "speaker": "steward",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0",
+    "select:capital"
+   ],
+   "steps": [
+    {
+     "id": "clock",
+     "lines": [
+      "Time stands still while you think. The date and the speed sit here, top right."
+     ],
+     "target": "node:SpeedWidget",
+     "dim": true
+    },
+    {
+     "id": "play",
+     "lines": [
+      "Press Create (or the touchpad) to set time running.",
+      "Each press steps through 1x, 2x, 4x and back to paused."
+     ],
+     "target": "node:SpeedWidget",
+     "prompts": [
+      [
+       "map",
+       "Change speed"
+      ]
+     ],
+     "wait": {
+      "on": "speed_changed",
+      "args": [
+       "!0"
+      ]
+     }
+    },
+    {
+     "id": "cost",
+     "lines": [
+      "Every day costs food and wages. Every month brings taxes, and letters to answer.",
+      "Armies take days to march, so time matters."
+     ],
+     "target": "node:TopStrip"
+    },
+    {
+     "id": "pause",
+     "lines": [
+      "R3, pressing the right stick in, pauses at once. Pause now."
+     ],
+     "target": "node:SpeedWidget",
+     "prompts": [
+      [
+       "stick_r3",
+       "Pause / unpause"
+      ]
+     ],
+     "wait": {
+      "on": "speed_changed",
+      "args": [
+       "0"
+      ]
+     }
+    },
+    {
+     "id": "suspend",
+     "lines": [
+      "When you enter your city or a battle, the realm's clock stops.",
+      "When you come back it runs at exactly the speed you left it."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "capital",
+   "title": "The Capital",
+   "summary": "Enter your city, build homes and farms, watch roads appear.",
+   "speaker": "steward",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0",
+    "select:capital",
+    "stock"
+   ],
+   "steps": [
+    {
+     "id": "enter",
+     "lines": [
+      "Your capital is marked on the map. Press Triangle to ride in."
+     ],
+     "target": "world:capital",
+     "prompts": [
+      [
+       "action_triangle",
+       "Enter the capital"
+      ]
+     ],
+     "wait": {
+      "check": "scene:city"
+     }
+    },
+    {
+     "id": "resources",
+     "lines": [
+      "Our stores: food, timber, stone, gold, iron, and the mood of the people.",
+      "Each one shows what we hold and how it changes each month."
+     ],
+     "target": "node:ResourceBar",
+     "dim": true,
+     "pos": "bottom"
+    },
+    {
+     "id": "build_menu",
+     "lines": [
+      "Press Triangle to open the build menu."
+     ],
+     "prompts": [
+      [
+       "action_triangle",
+       "Build"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "build_mode",
+       "on"
+      ]
+     }
+    },
+    {
+     "id": "place_home",
+     "lines": [
+      "People need homes. Choose a Hovel or a Cottage with the D-pad, then place it.",
+      "L1 and R1 rotate, Square switches grid snap and free placement."
+     ],
+     "target": "member:hud._build_panel",
+     "prompts": [
+      [
+       "dpad_lr",
+       "Choose"
+      ],
+      [
+       "move",
+       "Move"
+      ],
+      [
+       "confirm",
+       "Place"
+      ]
+     ],
+     "wait": {
+      "on": "building_placed",
+      "args": [
+       "*",
+       "hovel|house|townhouse"
+      ]
+     }
+    },
+    {
+     "id": "roads",
+     "lines": [
+      "See the lane? Every door finds its own way to the street. Roads lay themselves,",
+      "and the busier ones wear from dirt to gravel to cobbles."
+     ],
+     "pos": "top"
+    },
+    {
+     "id": "place_farm",
+     "lines": [
+      "Now a Farm, to feed them. Farms and workshops also give people jobs."
+     ],
+     "target": "member:hud._build_panel",
+     "prompts": [
+      [
+       "dpad_lr",
+       "Choose"
+      ],
+      [
+       "confirm",
+       "Place"
+      ],
+      [
+       "tab",
+       "Rotate"
+      ]
+     ],
+     "wait": {
+      "on": "building_placed",
+      "args": [
+       "*",
+       "farm"
+      ]
+     }
+    },
+    {
+     "id": "leave_build",
+     "lines": [
+      "Press Circle to put the plans away."
+     ],
+     "prompts": [
+      [
+       "back",
+       "Close the build menu"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "build_mode",
+       "off"
+      ]
+     }
+    },
+    {
+     "id": "housing",
+     "lines": [
+      "Homes hold people; jobs feed the treasury. Idle hands can be raised as soldiers.",
+      "Too few homes and shanties spring up at the edge of town, with fever and disorder."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "edicts",
+   "title": "Edicts",
+   "summary": "Standing laws that shape the realm each month.",
+   "speaker": "coin",
+   "setup": [
+    "campaign",
+    "scene:city",
+    "close_overlays"
+   ],
+   "steps": [
+    {
+     "id": "open",
+     "lines": [
+      "I am Master Odo, your Master of Coin. Edicts are standing laws: each has a price.",
+      "Press D-pad up to read them."
+     ],
+     "prompts": [
+      [
+       "dpad_up",
+       "Edicts"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "edicts"
+      ]
+     }
+    },
+    {
+     "id": "seal",
+     "lines": [
+      "Pick one that suits us and seal it with Cross. You can repeal it later."
+     ],
+     "target": "overlay:edicts._list",
+     "prompts": [
+      [
+       "confirm",
+       "Seal / repeal"
+      ]
+     ],
+     "wait": {
+      "on": "edict_changed",
+      "args": [
+       "*",
+       "true"
+      ]
+     }
+    },
+    {
+     "id": "close",
+     "lines": [
+      "Close the edicts with Circle."
+     ],
+     "prompts": [
+      [
+       "back",
+       "Close"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_closed",
+      "args": [
+       "edicts"
+      ]
+     }
+    },
+    {
+     "id": "to_realm",
+     "lines": [
+      "Press Create to return to the realm map."
+     ],
+     "prompts": [
+      [
+       "map",
+       "Back to the realm"
+      ]
+     ],
+     "wait": {
+      "check": "scene:realm"
+     }
+    }
+   ]
+  },
+  {
+   "id": "council",
+   "title": "The Council",
+   "summary": "Your four councillors and the King's Actions.",
+   "speaker": "steward",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0"
+   ],
+   "steps": [
+    {
+     "id": "open",
+     "lines": [
+      "Your council meets at your word. On the realm map, press D-pad up."
+     ],
+     "prompts": [
+      [
+       "dpad_up",
+       "Council"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "council"
+      ]
+     }
+    },
+    {
+     "id": "seats",
+     "lines": [
+      "Four seats: Marshal, Master of Coin, Spymaster and Steward.",
+      "Skill helps. Loyalty matters more: a clever traitor is worse than an honest fool."
+     ],
+     "target": "overlay:council._list"
+    },
+    {
+     "id": "actions",
+     "lines": [
+      "Choose a person with Cross for the King's Actions: appoint, grant land, imprison, exile.",
+      "L1 and R1 show the wider court and the factions. Every judgement is watched."
+     ],
+     "target": "overlay:council._detail"
+    },
+    {
+     "id": "close",
+     "lines": [
+      "Close the council with Circle."
+     ],
+     "prompts": [
+      [
+       "back",
+       "Close"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_closed",
+      "args": [
+       "council"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "docket",
+   "title": "The Docket and the Hall",
+   "summary": "Hear a petition, read the court, try a gambit.",
+   "speaker": "steward",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0",
+    "letter:goose_dispute"
+   ],
+   "steps": [
+    {
+     "id": "letter",
+     "lines": [
+      "A sealed letter has arrived. Letters wait on the Docket, each with a deadline."
+     ],
+     "target": "node:PetitionPrompt"
+    },
+    {
+     "id": "open",
+     "lines": [
+      "Press R1 to open the Docket."
+     ],
+     "prompts": [
+      [
+       "tab_next",
+       "The Docket"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "docket"
+      ]
+     }
+    },
+    {
+     "id": "hear",
+     "lines": [
+      "Press Cross on the letter to hear it in the Hall.",
+      "(Square hands a letter to a councillor; Triangle sets it aside.)"
+     ],
+     "target": "overlay:docket._grid",
+     "prompts": [
+      [
+       "confirm",
+       "Hear it"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "hall"
+      ]
+     }
+    },
+    {
+     "id": "judge",
+     "lines": [
+      "Hear the petitioner out, then your council's whispers. Watch the crowd's mood.",
+      "When it is time to rule, try a gambit: it costs Royal Wit, and we have plenty."
+     ],
+     "prompts": [
+      [
+       "confirm",
+       "Continue / choose"
+      ],
+      [
+       "action_triangle",
+       "Next whisper"
+      ]
+     ],
+     "wait": {
+      "any": [
+       {
+        "on": "player_action",
+        "args": [
+         "gambit"
+        ]
+       },
+       {
+        "on": "petition_resolved"
+       }
+      ]
+     },
+     "pos": "middle"
+    },
+    {
+     "id": "close",
+     "lines": [
+      "Read what comes of it, then leave the Hall."
+     ],
+     "prompts": [
+      [
+       "back",
+       "Leave"
+      ]
+     ],
+     "wait": {
+      "check": "no_overlay:hall"
+     },
+     "pos": "middle"
+    },
+    {
+     "id": "echo",
+     "lines": [
+      "Letters left too long will rot, and their senders remember.",
+      "Your rulings echo: some of them come back as new letters."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "codex",
+   "title": "The Codex and Spies",
+   "summary": "What you know, and how you learn more.",
+   "speaker": "spymaster",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0"
+   ],
+   "steps": [
+    {
+     "id": "open",
+     "lines": [
+      "Lady Maud, your Spymaster. Press L3, the left stick, to open the Royal Codex."
+     ],
+     "prompts": [
+      [
+       "stick_l3",
+       "Royal Codex"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "codex"
+      ]
+     }
+    },
+    {
+     "id": "known",
+     "lines": [
+      "Every house, person, province and legend we know of.",
+      "You see only what our intelligence has uncovered."
+     ],
+     "target": "overlay:codex._list"
+    },
+    {
+     "id": "intel",
+     "lines": [
+      "Intel runs from Unknown to Well known. Envoys and friendly houses raise it.",
+      "A planted spy raises it month by month and may dig up secrets. Spies can be caught."
+     ],
+     "target": "overlay:codex._detail"
+    },
+    {
+     "id": "close",
+     "lines": [
+      "Close the Codex with Circle."
+     ],
+     "prompts": [
+      [
+       "back",
+       "Close"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_closed",
+      "args": [
+       "codex"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "muster",
+   "title": "Mustering a Host",
+   "summary": "Raise troops and march them; travel takes days.",
+   "speaker": "marshal",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0",
+    "raiders",
+    "select:capital"
+   ],
+   "steps": [
+    {
+     "id": "raiders",
+     "lines": [
+      "Ser Aldric, your Marshal. Raiders under Morcant colours, my lord, marching on the capital.",
+      "Their host is marked on the map. Let us meet them on the road."
+     ],
+     "target": "world:army:rival"
+    },
+    {
+     "id": "war_council",
+     "lines": [
+      "Select the capital and press Cross to call the War Council."
+     ],
+     "target": "world:capital",
+     "prompts": [
+      [
+       "confirm",
+       "War Council"
+      ],
+      [
+       "tab_prev",
+       "To the capital"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "army"
+      ]
+     }
+    },
+    {
+     "id": "raise",
+     "lines": [
+      "Here you raise men and choose who leads them. Recruits leave the workforce.",
+      "We have enough for raiders. Close this with Circle."
+     ],
+     "target": "overlay:army",
+     "prompts": [
+      [
+       "back",
+       "Close"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_closed",
+      "args": [
+       "army"
+      ]
+     }
+    },
+    {
+     "id": "select_host",
+     "lines": [
+      "Your garrison camps beside the keep. Move the cursor onto it."
+     ],
+     "target": "world:army:home",
+     "prompts": [
+      [
+       "move",
+       "Move"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "select",
+       "army:*"
+      ]
+     }
+    },
+    {
+     "id": "march",
+     "lines": [
+      "Press Cross to march."
+     ],
+     "target": "world:army:home",
+     "prompts": [
+      [
+       "confirm",
+       "March"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "march_mode"
+      ]
+     }
+    },
+    {
+     "id": "destination",
+     "lines": [
+      "Move the marker toward the raiders. The line shows the road and how many days it takes.",
+      "Press Cross on the spot."
+     ],
+     "target": "world:army:rival",
+     "prompts": [
+      [
+       "move",
+       "Choose"
+      ],
+      [
+       "confirm",
+       "Confirm march"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "army_orders"
+      ]
+     }
+    },
+    {
+     "id": "dispatch",
+     "lines": [
+      "Army Orders: choose Dispatch, who leads them, and confirm."
+     ],
+     "target": "overlay:army_orders",
+     "prompts": [
+      [
+       "confirm",
+       "Give orders"
+      ]
+     ],
+     "wait": {
+      "check": "army_marching"
+     }
+    },
+    {
+     "id": "run_time",
+     "lines": [
+      "Armies only march while time runs. Set it going."
+     ],
+     "target": "node:SpeedWidget",
+     "prompts": [
+      [
+       "map",
+       "Change speed"
+      ]
+     ],
+     "wait": {
+      "check": "speed_running"
+     }
+    },
+    {
+     "id": "wait",
+     "lines": [
+      "Now we wait. When the two hosts meet, battle is joined.",
+      "Keep an eye on both columns as the days pass."
+     ],
+     "target": "world:army:rival",
+     "wait": {
+      "check": "scene:battle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "battle",
+   "title": "A Guided Battle",
+   "summary": "Formations, the general, morale and flanks.",
+   "speaker": "marshal",
+   "setup": [
+    "campaign",
+    "battle"
+   ],
+   "steps": [
+    {
+     "id": "field",
+     "lines": [
+      "This is the field. You do not command regiments: your General does, by his doctrine.",
+      "You watch, and you choose where to look."
+     ]
+    },
+    {
+     "id": "begin",
+     "lines": [
+      "Press Cross to sound the advance."
+     ],
+     "prompts": [
+      [
+       "confirm",
+       "Begin"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "battle_start"
+      ]
+     }
+    },
+    {
+     "id": "general",
+     "lines": [
+      "Triangle follows your General. Keep him alive: a fallen general leaves a hole in your court."
+     ],
+     "prompts": [
+      [
+       "action_triangle",
+       "Follow the General"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "follow_general",
+       "on"
+      ]
+     }
+    },
+    {
+     "id": "regiments",
+     "lines": [
+      "L1 and R1 look at each regiment. Spears brace in a line, archers loose from behind,",
+      "and horse wait for a flank."
+     ],
+     "prompts": [
+      [
+       "tab",
+       "Cycle regiments"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "cycle_regiment"
+      ],
+      "count": 2
+     }
+    },
+    {
+     "id": "morale",
+     "lines": [
+      "Strength and morale for each side. Armies break when morale goes, long before the men run out.",
+      "A charge into a flank or the rear breaks a line fastest."
+     ],
+     "target": "member:hud._side_panels",
+     "dim": true
+    },
+    {
+     "id": "speed",
+     "lines": [
+      "Cross changes the pace of the fight."
+     ],
+     "prompts": [
+      [
+       "confirm",
+       "Faster / normal"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "battle_speed"
+      ]
+     }
+    },
+    {
+     "id": "finish",
+     "lines": [
+      "Watch them break. When the field is decided, Cross shows the reckoning, and Cross again rides home."
+     ],
+     "prompts": [
+      [
+       "confirm",
+       "Continue"
+      ],
+      [
+       "cam",
+       "Look around"
+      ]
+     ],
+     "wait": {
+      "on": "battle_finished"
+     }
+    }
+   ]
+  },
+  {
+   "id": "lands",
+   "title": "Dividing the Land",
+   "summary": "Carve out a fief and grant it to a lord.",
+   "speaker": "steward",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0",
+    "select:capital"
+   ],
+   "steps": [
+    {
+     "id": "why",
+     "lines": [
+      "Land is power. A lord you grant land to pays tax, sends levies and builds a castle in time.",
+      "Grant too much, too generously, and he may grow ambitious."
+     ]
+    },
+    {
+     "id": "divide",
+     "lines": [
+      "With your capital selected, press Square: Divide Lands."
+     ],
+     "target": "world:capital",
+     "prompts": [
+      [
+       "action_square",
+       "Divide Lands"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "divide_mode"
+      ]
+     }
+    },
+    {
+     "id": "mark",
+     "lines": [
+      "Move over your crown land and mark two touching parcels with Cross."
+     ],
+     "target": "node:ModeBanner",
+     "prompts": [
+      [
+       "move",
+       "Move"
+      ],
+      [
+       "confirm",
+       "Mark parcel"
+      ]
+     ],
+     "wait": {
+      "on": "player_action",
+      "args": [
+       "parcel_marked"
+      ],
+      "count": 2
+     }
+    },
+    {
+     "id": "grant",
+     "lines": [
+      "Press Triangle to grant them as a lordship."
+     ],
+     "prompts": [
+      [
+       "action_triangle",
+       "Grant Lordship"
+      ]
+     ],
+     "wait": {
+      "on": "overlay_opened",
+      "args": [
+       "grant_fief"
+      ]
+     }
+    },
+    {
+     "id": "lord",
+     "lines": [
+      "Choose a lord and his terms: shares of tax and levy. Generous terms buy loyalty.",
+      "Then seal the grant."
+     ],
+     "target": "overlay:grant_fief",
+     "prompts": [
+      [
+       "confirm",
+       "Choose / seal"
+      ]
+     ],
+     "wait": {
+      "check": "fief_granted"
+     }
+    },
+    {
+     "id": "done",
+     "lines": [
+      "It is done. Close the grant, then press Circle to stop dividing land."
+     ],
+     "prompts": [
+      [
+       "back",
+       "Done"
+      ]
+     ],
+     "wait": {
+      "check": "realm_mode:normal"
+     }
+    }
+   ]
+  },
+  {
+   "id": "victory",
+   "title": "Winning and Losing",
+   "summary": "How the game is won, and how it is lost.",
+   "speaker": "steward",
+   "setup": [
+    "campaign",
+    "scene:realm",
+    "close_overlays",
+    "speed:0",
+    "select:rival_capital"
+   ],
+   "steps": [
+    {
+     "id": "win",
+     "lines": [
+      "Blackmere, seat of House Morcant. Take it and the realm is yours: that is victory."
+     ],
+     "target": "world:rival_capital"
+    },
+    {
+     "id": "ways",
+     "lines": [
+      "Win the provinces between us by loyalty (envoys, trade, protection) or by the sword.",
+      "Loyal lands pay tariffs and send men. Take Blackmere when you are strong."
+     ]
+    },
+    {
+     "id": "lose",
+     "lines": [
+      "There are two ways to lose: your capital falls to an enemy host,",
+      "or you die and leave no heir. Mind your plotters, and your health."
+     ]
+    },
+    {
+     "id": "name",
+     "lines": [
+      "Your deeds will earn you a name, once, for life. Choose them well.",
+      "That is all I can teach you, my lord. The realm is yours."
+     ]
+    }
+   ]
+  }
+ ],
+ "hints": {
+  "first_realm": {
+   "title": "Your Realm",
+   "lines": [
+    "Four provinces lie between you and House Morcant.",
+    "Win their loyalty, or take them by the sword.",
+    "D-pad sets the speed of time. Options pauses."
+   ]
+  },
+  "first_city": {
+   "title": "Your Capital",
+   "lines": [
+    "Build houses for people, farms to feed them.",
+    "Workers fill jobs; idle men can be raised as soldiers.",
+    "Watch food, fun and order at the top."
+   ]
+  },
+  "build_snap": {
+   "title": "Placing Buildings",
+   "lines": [
+    "Square toggles Grid Snap and Free-form.",
+    "L1 and R1 rotate. Cross places, Circle cancels."
+   ]
+  },
+  "council": {
+   "title": "The Royal Council",
+   "lines": [
+    "Four seats: Marshal, Coin, Spymaster, Steward.",
+    "Skill helps. Loyalty matters more.",
+    "Every judgement you pass is watched by the factions."
+   ]
+  },
+  "province_loyalty": {
+   "title": "Loyalty and Absorption",
+   "lines": [
+    "Loyal provinces pay tariffs and send men.",
+    "At 75 loyalty you may absorb one: full taxes, but upkeep.",
+    "Morcant notices every province you take."
+   ]
+  },
+  "dispatch_general": {
+   "title": "Your Generals",
+   "lines": [
+    "Each general fights in his own style.",
+    "Choose one whose doctrine suits the ground.",
+    "A general's death is a hole in your court."
+   ]
+  },
+  "throne_room": {
+   "title": "The Docket & The Hall",
+   "lines": [
+    "Sealed letters wait on the Docket. Cross hears one in the Hall, Square hands it to a councillor, Triangle sets it aside.",
+    "In the Hall, listen to your council's whispers and watch the crowd. Spend Royal Wit on a gambit if no verdict suits you.",
+    "Letters left too long will rot, and their senders remember."
+   ]
+  },
+  "edicts": {
+   "title": "Edicts",
+   "lines": [
+    "Edicts shape the realm every month.",
+    "Each has a price. Read it before you seal it."
+   ]
+  },
+  "battle_camera": {
+   "title": "Watch the Field",
+   "lines": [
+    "Your General commands. You watch, and pray. Cross changes the pace.",
+    "Sticks move and turn the view; R2 and L2 zoom. L1 and R1 cycle regiments.",
+    "Triangle follows your General. Square hands the camera to fate."
+   ]
+  }
+ }
 }

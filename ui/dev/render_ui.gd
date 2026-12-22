@@ -111,11 +111,12 @@ func _shot(s: String) -> void:
 		"main_menu":
 			_set_scene((load("res://scenes/main_menu/main_menu.tscn") as PackedScene).instantiate())
 			await _wait(1.0)
-		"campaign_0", "campaign_1", "campaign_2", "campaign_3":
+		"campaign_0", "campaign_1", "campaign_2", "campaign_3", "campaign_4":
 			var cs: Node = (load("res://scenes/campaign_start/campaign_start.tscn") as PackedScene).instantiate()
 			_set_scene(cs)
 			await _wait(0.3)
 			cs.set("house_name", "Varn")
+			cs.set("land_name", "Wexbury")
 			var target: int = int(s.substr(9))
 			if target == 0:
 				cs.get("_wheel").call("set_text", "Ashfo")
@@ -297,6 +298,8 @@ func _shot(s: String) -> void:
 					_ov().call("open", &"pause")
 				"settings":
 					_ov().call("open", &"settings")
+				"controls", "controls_1", "controls_2", "controls_3", "controls_4", "controls_5":
+					_ov().call("open", &"controls", {"tab": int(s.substr(9)) if s.length() > 8 else 0})
 				"save_load":
 					_ov().call("open", &"save_load", {"mode": "save"})
 				"game_over":

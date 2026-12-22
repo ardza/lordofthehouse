@@ -44,6 +44,7 @@ Rules:
 | `Haptics` | core | `Haptics.pulse(&"snap" / &"decree" / &"horn" / &"clash" / &"rout")` |
 | `Overlays` | ui | Modal screens + toasts + tutorial hints, focus restore |
 | `SceneRouter` | core | Scene changes; parks the Realm while in City/Battle |
+| `TutorialDirector` | ui | Guided tutorial: chapters from `data/tutorial.json`, dialogue panel, spotlight, progress |
 
 ## 3. Input actions (DualSense)
 
@@ -142,7 +143,7 @@ Battle scene notes (`scenes/battle/`, Battle-owned):
 Each list file is `{"items": [ {...,"id": "..."} ]}`. Owned by the Simulation agent:
 `houses.json, boons.json, sigils.json, buildings.json, edicts.json, characters.json,
 traits.json, doctrines.json, troops.json, petitions.json, provinces.json, factions.json,
-names.json (doc), tutorial.json (hint_id → {title, lines})`.
+names.json (doc), tutorial.json (doc: "hints" {hint_id → {title, lines}}, "speakers", "chapters")`.
 
 Building defs must include: `id, name, desc, cost{}, model` (res:// path of a glTF/scene),
 `footprint` (metres, Vector2 as [x,z]), `upkeep{}`, `produces{}` (per month), `workers`,
@@ -321,3 +322,34 @@ Map space is in **leagues** (0..100). Travel takes days: capital→Blackmere ~9 
 **Look and nature.** The environment uses the `Atmosphere` city preset with volumetric fog off, saturation 0.84 and a warm-neutral sun. `CityTerrain` is a chunked `TerrainMaterial` mesh with a CPU paint mask in vertex colour. `CityNature` provides Foliage trees in 64 m chunks (Foliage lod 2 near, lod 0 beyond; the cone lod 1 is never used), grass tufts and rocks. A belt just outside the buildable land holds kitchen gardens, orchards, fenced paddocks and byres (`CityNature.fringe`, drawn in the prop batch and removed when the town grows over them). Beyond it, two rings of strip fields with hedgerows sit on the flattest ground in each sector.
 
 **Sandbox and dev.** Without a campaign the scene seeds a town with `CityPlanner.seed_town(city, sandbox_plan)`: EARLY is a hamlet, MID about 75 buildings with `sandbox_radius` 78. The renders come from `scenes/city/dev_render_city.gd` and are written to `docs/screenshots/city_r2_*.png`.
+
+## Guided tutorial (`autoload/tutorial_director.gd`)
+
+A real tutorial, played in the game itself. Started from the main menu ("Play the
+Tutorial"), offered once before the first New Campaign ("Would you like to be guided?"),
+and reachable from the pause menu ("Guided Tutorial": skip a step, pick a chapter, leave).
+
+- **Practice realm.** `Game.new_tutorial_campaign()` (`sim/sim_tutorial.gd`): seed 1066,
+  House Ardane, no opening crisis, stores topped up, Royal Wit full, Morcant's AI asleep
+  (`SimRealm._rival_tick` returns), letters only when sent. `Game.tutorial_event(&"letter"|
+  &"raiders"|&"battle"|&"stock")` scripts the beats; the raiders (`always_seen`) march slowly
+  on the capital, so a battle always follows. Every battle in the practice realm is adjusted
+  in `Game._flush` (`SimTutorial.adjust_setup`: enemy morale -0.5, rout +0.5, weak general).
+  All of it keys off `s["tutorial"]`; normal campaigns are untouched.
+- **Chapters** (`data/tutorial.json` → `chapters`): realm map, time, the capital, edicts,
+  council, Docket and Hall (with a gambit), codex and spies, mustering a host, a guided
+  battle, dividing lands, winning and losing. Each chapter has `setup` actions and `steps`;
+  each step has 1-3 `lines`, a `speaker` (`speakers`), an optional `target`
+  (`node:<Name>`, `member:<a.b>`, `overlay:<key>[.<member>]`, `world:<seat|army:id|army:rival>`),
+  `dim`, `prompts` (`[[input action, text]]` → DualSense glyph + keyboard key) and `wait`
+  (absent = read step, Cross continues; `{"on": <EventBus signal>, "args", "count"}`,
+  `{"any": [...]}` or a polled `{"check": ...}`). The header of `tutorial_director.gd` lists them all.
+- **Hooks.** EventBus gained `overlay_opened(key)`, `scene_changed(key)` and
+  `player_action(action, detail)` (camera use, selection, Divide Lands, march mode, build
+  mode, gambits, battle camera/speed). Realm map world targets come from
+  the realm map's `tutorial_anchor(id)`. While guidance runs, the old one-off tips stay quiet.
+- **Progress** lives in `user://tutorial_progress.cfg` (finished chapters, where to resume,
+  whether the offer was made). The panel (`ui/widgets/tutorial_panel.gd`) sits on
+  CanvasLayer 70, never takes focus and never blocks input; only read steps consume Cross.
+- Tests: `tests/test_tutorial.gd` plays every step in the real scenes. Screenshots:
+  `tools/render_tutorial.gd` → `docs/screenshots/tutorial_*.png`.

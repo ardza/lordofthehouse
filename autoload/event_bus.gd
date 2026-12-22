@@ -44,3 +44,13 @@ signal tutorial_hint(hint_id: String)           # UI shows hint if not yet seen
 signal epithet_earned(char_id: String, epithet_id: String, forced: bool)  # forced = named by a defining deed
 signal army_changed(army_id: String)            # an army marched, arrived, fought or went home
 signal fiefs_changed(fief_id: String)           # fief carved, granted, revoked, castle grew
+
+# --- Guided tutorial hooks (TutorialDirector listens; nothing else needs them) ------
+signal overlay_opened(key: StringName)          # Overlays.open() showed a screen
+signal scene_changed(key: StringName)           # SceneRouter swapped the main scene
+## A player action with no sim signal of its own, e.g. &"camera_pan", &"camera_zoom",
+## &"camera_orbit", &"select" (detail = seat key / "army:<id>"), &"jump_capital",
+## &"divide_mode", &"parcel_marked", &"march_mode", &"build_mode" ("on"/"off"),
+## &"gambit" (detail = gambit id), &"battle_start", &"battle_speed",
+## &"follow_general", &"cycle_regiment", &"auto_camera".
+signal player_action(action: StringName, detail: String)
