@@ -2,7 +2,8 @@ extends SceneTree
 ## Dev renderer for the realm map. Run (needs a display, e.g. xvfb-run):
 ##   xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1920x1080 -s res://tools/render_realm.gd
-## Env: OUT=<png path> (default user://realm.png), SHOT=overview|highlands|capital|column|editor|farmland|stages|village|march
+## Env: OUT=<png path> (default user://realm.png), SEED=<landscape seed>,
+##   SHOT=overview|mid|forest|close_farm|highlands|capital|column|editor|farmland|stages|village|march
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -11,6 +12,8 @@ func _run() -> void:
 		_live_campaign()
 	var ps: PackedScene = load("res://scenes/realm/realm_map.tscn")
 	var realm: Node = ps.instantiate()
+	if OS.get_environment("SEED") != "":
+		realm.set("world_seed", int(OS.get_environment("SEED")))
 	root.add_child(realm)
 	current_scene = realm
 	for i: int in 10:
@@ -96,6 +99,19 @@ func _run() -> void:
 			realm.set("zoom", 30.0)
 			realm.set("pitch", 40.0)
 			realm.set("yaw", 0.0)
+		"forest", "close_farm", "mid":
+			# close zoom over woodland / farmland, or a mid zoom over a province
+			var terrain: RealmTerrain = realm.get("terrain")
+			var at: String = OS.get_environment("KEY")
+			if at == "":
+				at = "greywood" if shot == "forest" else "capital"
+			var spot: Vector3 = realm.call("_seat_pos", at)
+			spot = _find_spot(terrain, spot, shot)
+			realm.call("select", "")
+			realm.set("focus", spot)
+			realm.set("zoom", 110.0 if shot == "mid" else 16.0)
+			realm.set("pitch", 50.0 if shot == "mid" else 38.0)
+			realm.set("yaw", 10.0)
 		"village":
 			realm.call("select", "horse_plains")
 			realm.set("_glide", true)
@@ -142,6 +158,26 @@ func _run() -> void:
 		out = "user://realm.png"
 	img.save_png(out)
 	quit()
+
+## Nearest ground to `from` that is forest (mask g) / farmland (mask b), or the
+## province's seat itself for the mid zoom.
+func _find_spot(terrain: RealmTerrain, from: Vector3, shot: String) -> Vector3:
+	if shot == "mid":
+		return from
+	var best: Vector3 = from
+	var bd: float = INF
+	for r: int in range(6, 60, 2):
+		for k: int in 24:
+			var a: float = TAU * float(k) / 24.0
+			var w: Vector2 = Vector2(from.x, from.z) + Vector2(cos(a), sin(a)) * float(r)
+			var mk: Color = terrain.mask_at(w)
+			var ok: bool = mk.g > 0.8 if shot == "forest" else (mk.b > 0.6 and mk.g < 0.2)
+			if ok and float(r) < bd:
+				bd = float(r)
+				best = Vector3(w.x, terrain.surface_at(w), w.y)
+		if bd < INF:
+			break
+	return best
 
 ## LIVE=1: a real campaign a few weeks in, with a granted fief, a marching host
 ## and traffic on the roads.

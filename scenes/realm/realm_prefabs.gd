@@ -24,17 +24,33 @@ static var _meta: Dictionary = {}      # id -> [footprint: Vector2, height: floa
 static func mesh(id: String) -> ArrayMesh:
 	if _meshes.has(id):
 		return _meshes[id]
-	var ps: PackedScene = load(DIR + id + ".tscn") as PackedScene
+	return _bake(id, DIR + id + ".tscn", MIN_PIECE)
+
+## Any model scene (.tscn / .glb) baked the same way, keeping every piece.
+## Used for drop-in tree models.
+static func scene_mesh(path: String) -> ArrayMesh:
+	if _meshes.has(path):
+		return _meshes[path]
+	return _bake(path, path, 0.0)
+
+static func _bake(id: String, path: String, min_piece: float) -> ArrayMesh:
+	var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if ps == null:
-		push_warning("RealmPrefabs: missing prefab " + id)
+		push_warning("RealmPrefabs: missing prefab " + path)
 		_meshes[id] = null
 		return null
 	var root: Node3D = ps.instantiate() as Node3D
+	if root == null:
+		_meshes[id] = null
+		return null
 	_meta[id] = [root.get_meta(&"footprint", Vector2(8, 8)) as Vector2, float(root.get_meta(&"height", 8.0))]
 	var tools: Dictionary = {}      # Material -> SurfaceTool
 	var order: Array[Material] = []
-	_collect(root, Transform3D.IDENTITY, tools, order, true)
+	_collect(root, Transform3D.IDENTITY, tools, order, true, min_piece)
 	root.free()
+	if order.is_empty():
+		_meshes[id] = null
+		return null
 	# Weld, then let the importer build automatic LODs: from the map camera a
 	# whole keep is a few dozen pixels, so the engine draws a coarse LOD.
 	var im: ImporterMesh = ImporterMesh.new()
@@ -69,7 +85,7 @@ static func height(id: String) -> float:
 		mesh(id)
 	return float((_meta.get(id, [Vector2(8, 8), 8.0]) as Array)[1])
 
-static func _collect(n: Node, xf: Transform3D, tools: Dictionary, order: Array[Material], is_root: bool) -> void:
+static func _collect(n: Node, xf: Transform3D, tools: Dictionary, order: Array[Material], is_root: bool, min_piece: float = MIN_PIECE) -> void:
 	var here: Transform3D = xf
 	if n is Node3D and not is_root:
 		here = xf * (n as Node3D).transform
@@ -78,7 +94,7 @@ static func _collect(n: Node, xf: Transform3D, tools: Dictionary, order: Array[M
 		if mi.mesh != null and mi.visible:
 			var big: Vector3 = (here.basis * mi.mesh.get_aabb().size).abs()
 			var ext: float = maxf(big.x, maxf(big.y, big.z))
-			if ext >= MIN_PIECE:
+			if ext >= min_piece:
 				for s: int in mi.mesh.get_surface_count():
 					var m: Material = mi.get_active_material(s)
 					if m != null and SKIP_MATERIALS.has(m.resource_name):
@@ -92,7 +108,7 @@ static func _collect(n: Node, xf: Transform3D, tools: Dictionary, order: Array[M
 						order.append(m)
 					(tools[m] as SurfaceTool).append_from(mi.mesh, s, here)
 	for c: Node in n.get_children():
-		_collect(c, here, tools, order, false)
+		_collect(c, here, tools, order, false, min_piece)
 
 static func _fallback() -> Material:
 	if not _meshes.has("__mat"):

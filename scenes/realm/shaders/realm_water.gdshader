@@ -30,13 +30,18 @@ void fragment() {
 	float h = wave(p, t);
 	float hx = wave(p + vec2(e, 0.0), t);
 	float hz = wave(p + vec2(0.0, e), t);
-	vec3 nw = normalize(vec3(-(hx - h) / e * 0.05, 1.0, -(hz - h) / e * 0.05));
+	// Ripples fade out with distance: from the overview they only alias into
+	// bright stripes and glare (Forward+ reflects the sky off every one).
+	float dist = length(CAMERA_POSITION_WORLD - v_world);
+	float near = 1.0 - smoothstep(25.0, 140.0, dist);
+	float amp = 0.05 * (0.15 + 0.85 * near);
+	vec3 nw = normalize(vec3(-(hx - h) / e * amp, 1.0, -(hz - h) / e * amp));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	vec3 c = mix(deep, shallow, 0.3 + 0.15 * h);
-	c = mix(c, sky, fres * 0.55);
+	vec3 c = mix(deep, shallow, 0.3 + 0.15 * h * near);
+	c = mix(c, sky, fres * 0.4);
 	ALBEDO = c;
-	ROUGHNESS = 0.18;
-	SPECULAR = 0.45;
+	ROUGHNESS = mix(0.42, 0.22, near);
+	SPECULAR = mix(0.25, 0.4, near);
 	ALPHA = mix(alpha, 1.0, fres);
 }

@@ -22,6 +22,15 @@ var local_armies: Array[Dictionary] = []
 var local_roads: Dictionary = {}
 var local_travelers: Array[Dictionary] = []
 var _next_id: int = 1
+## Sim -> map positions (seats spread per seed). Only positions read from the
+## Simulation (or data/parcels.json) are converted; ids go back unchanged.
+var layout: RealmLayout = null
+
+func _v(p: Vector2) -> Vector2:
+	return layout.to_view(p) if layout != null else p
+
+func _vp(pts: PackedVector2Array) -> PackedVector2Array:
+	return layout.path_to_view(pts) if layout != null else pts
 
 func live() -> bool:
 	return Game.has_campaign()
@@ -44,7 +53,7 @@ func parcels() -> Array[Dictionary]:
 				src = (j as Dictionary).get("items", []) as Array
 	for v: Variant in src:
 		var d: Dictionary = (v as Dictionary).duplicate()
-		d["map_pos"] = _vec(d.get("map_pos", Vector2.ZERO))
+		d["map_pos"] = _v(_vec(d.get("map_pos", Vector2.ZERO)))
 		if not d.has("fief_id"):
 			d["fief_id"] = ""
 		if not d.has("crown"):
@@ -69,6 +78,9 @@ func fiefs() -> Array[Dictionary]:
 		var c: Variant = f.get("castle", null)
 		if not (c is Dictionary):
 			c = Game.get_castle(String(f.get("id", "")))
+		if c is Dictionary and (c as Dictionary).has("map_pos"):
+			c = (c as Dictionary).duplicate()
+			(c as Dictionary)["map_pos"] = _v(_vec((c as Dictionary)["map_pos"]))
 		f["castle"] = c
 		out.append(f)
 	return out
@@ -108,8 +120,8 @@ func roads() -> Array[Dictionary]:
 		return out
 	for v: Variant in Game.get_roads():
 		var d: Dictionary = (v as Dictionary).duplicate()
-		d["a_pos"] = _vec(d.get("a_pos", Vector2.ZERO))
-		d["b_pos"] = _vec(d.get("b_pos", Vector2.ZERO))
+		d["a_pos"] = _v(_vec(d.get("a_pos", Vector2.ZERO)))
+		d["b_pos"] = _v(_vec(d.get("b_pos", Vector2.ZERO)))
 		if not d.has("key"):
 			d["key"] = "%s|%s" % [String(d.get("a", "")), String(d.get("b", ""))]
 		out.append(d)
@@ -129,7 +141,7 @@ func travelers() -> Array[Dictionary]:
 		var path: PackedVector2Array = _path(d.get("path", []))
 		if path.size() < 2:
 			path = PackedVector2Array([_vec(d.get("from_pos", Vector2.ZERO)), _vec(d.get("to_pos", Vector2.ZERO))])
-		d["path"] = path
+		d["path"] = _vp(path)
 		if not d.has("id"):
 			d["id"] = "t%d" % i
 		out.append(d)
@@ -144,6 +156,9 @@ func armies() -> Array[Dictionary]:
 		var d: Dictionary = (v as Dictionary).duplicate()
 		d["pos"] = _vec(d.get("pos", Vector2.ZERO))
 		d["path"] = _path(d.get("path", []))
+		if live():
+			d["pos"] = _v(d["pos"] as Vector2)
+			d["path"] = _vp(d["path"] as PackedVector2Array)
 		if String(d.get("visibility", "seen")) == "visible":
 			d["visibility"] = "seen"
 		# The garrison camps beside the capital so it can be picked out.

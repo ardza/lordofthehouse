@@ -36,12 +36,16 @@ uniform float map_half = 112.0;
 
 varying vec3 v_world;
 varying vec3 v_normal;
-varying vec4 v_mask;   // r mountain, g forest, b farmland, a coast
+varying vec4 v_mask;   // r mountain, g forest, b farmland, a dunes / sand
+varying vec2 v_aux;    // x wetland, y salt (1 salt marsh, 0 black fen)
+varying vec2 v_aux2;   // x moor / heath, y escarpment
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_mask = COLOR;
+	v_aux = UV;
+	v_aux2 = UV2;
 }
 
 float hash12(vec2 p) {
@@ -129,68 +133,107 @@ void fragment() {
 	}
 
 	// --- ground palette -------------------------------------------------------
-	vec3 grass_a = vec3(0.235, 0.275, 0.125);
-	vec3 grass_b = vec3(0.330, 0.340, 0.170);
+	// Albedos are linear and kept modest so close-ups don't wash out under a
+	// strong sun (the old palette read near-white in Forward+).
+	vec3 grass_a = vec3(0.150, 0.180, 0.075);
+	vec3 grass_b = vec3(0.215, 0.225, 0.105);
 	vec3 grass = mix(grass_a, grass_b, smoothstep(0.3, 0.7, big)) * (0.88 + 0.2 * mid) * (0.95 + 0.1 * fine);
-	grass = tex_or(tex_grass, xz * tex_scale, grass, 0.8);
-	vec3 forest_floor = mix(vec3(0.115, 0.135, 0.075), vec3(0.17, 0.15, 0.09), mid) * (0.9 + 0.15 * fine);
+	grass = tex_or(tex_grass, xz * tex_scale, grass, 0.7);
+	vec3 forest_floor = mix(vec3(0.075, 0.085, 0.045), vec3(0.11, 0.095, 0.055), mid) * (0.9 + 0.15 * fine);
 	forest_floor = tex_or(tex_dirt, xz * tex_scale, forest_floor, 0.5);
 	// Rock is triplanar: no stretching on cliffs.
 	vec3 tw = tri_weights(n);
 	float rn = fbm(w.zy * 0.6) * tw.x + fbm(w.xz * 0.6) * tw.y + fbm(w.xy * 0.6) * tw.z;
-	vec3 rock = mix(vec3(0.30, 0.29, 0.27), vec3(0.43, 0.41, 0.38), rn);
+	vec3 rock = mix(vec3(0.20, 0.19, 0.18), vec3(0.30, 0.29, 0.27), rn);
 	rock *= 0.85 + 0.2 * fine;
 	if (use_textures) {
 		float rs = tex_scale * 0.5;
 		vec3 rt = texture(tex_rock, w.zy * rs).rgb * tw.x + texture(tex_rock, w.xz * rs).rgb * tw.y + texture(tex_rock, w.xy * rs).rgb * tw.z;
 		float rl = dot(rt, vec3(0.333));
-		rock = mix(rock, mix(rock * (rl / 0.42), rt * 0.75, 0.35), 0.8);
+		rock = mix(rock, mix(rock * (rl / 0.42), rt * 0.6, 0.35), 0.8);
 	}
-	vec3 sand = vec3(0.52, 0.47, 0.36) * (0.92 + 0.1 * mid);
-	sand = tex_or(tex_sand, xz * tex_scale, sand, 0.7);
+	// scree: pale broken stone fanning below crags
+	vec3 scree = vec3(0.27, 0.26, 0.24) * (0.8 + 0.4 * vnoise(xz * 3.1));
+	vec3 sand = vec3(0.29, 0.26, 0.20) * (0.92 + 0.1 * mid);
+	sand = tex_or(tex_sand, xz * tex_scale, sand, 0.6);
 
-	// Patchwork farmland: rotated rectangular fields with furrows.
-	// Each parcel ploughs its own way: field rotation and size per parcel.
+	// Patchwork farmland: hedged strips, each field its own crop.
 	float pa = hash12(vec2(float(i1) * 1.7, 3.1)) * 3.14159;
-	vec2 fsz = vec2(5.0, 3.0) * (0.75 + 0.6 * hash12(vec2(float(i1), 8.4)));
+	vec2 fsz = vec2(7.0, 2.2) * (0.75 + 0.6 * hash12(vec2(float(i1), 8.4)));
 	vec2 fr = mat2(vec2(cos(pa), sin(pa)), vec2(-sin(pa), cos(pa))) * (xz + warp(xz * 0.6) * 0.5);
-	// strips: each row of fields gets its own width, rows are offset
 	float row = floor(fr.y / fsz.y);
 	fsz.x *= 0.5 + 1.4 * hash12(vec2(row, float(i1)));
 	fr.x += hash12(vec2(row, 4.2)) * fsz.x;
 	vec2 cell = floor(fr / fsz);
 	float fh = hash12(cell + float(i1) * 13.0);
-	vec3 field = fh < 0.25 ? vec3(0.42, 0.38, 0.20) : (fh < 0.5 ? vec3(0.30, 0.33, 0.16) : (fh < 0.75 ? vec3(0.36, 0.30, 0.20) : grass * 1.05));
-	float furrow = 0.9 + 0.1 * sin((fh > 0.5 ? fr.x : fr.y) * 7.0);
+	vec3 field;
+	if (fh < 0.2) {
+		field = vec3(0.30, 0.24, 0.09);          // ripe wheat
+	} else if (fh < 0.34) {
+		field = vec3(0.30, 0.27, 0.15);          // barley
+	} else if (fh < 0.52) {
+		field = vec3(0.16, 0.22, 0.07);          // young green corn
+	} else if (fh < 0.66) {
+		field = vec3(0.19, 0.13, 0.08);          // fresh ploughland
+	} else if (fh < 0.74) {
+		field = vec3(0.21, 0.23, 0.17);          // flax / beans
+	} else if (fh < 0.86) {
+		field = vec3(0.24, 0.21, 0.12);          // stubble / fallow
+	} else {
+		field = grass * 1.05;                    // pasture
+	}
+	field *= 0.9 + 0.2 * hash12(cell * 3.1 + 7.0);
+	float furrow = 0.88 + 0.12 * sin((fh > 0.5 ? fr.x : fr.y) * 7.0);
 	vec2 fe = abs(fract(fr / fsz) - 0.5);
-	float hedge = smoothstep(0.47, 0.5, max(fe.x, fe.y));
-	field = mix(field * furrow, vec3(0.16, 0.19, 0.09), hedge * 0.65);
+	float hedge = smoothstep(0.455, 0.5, max(fe.x, fe.y * 0.97));
+	vec3 hedge_col = mix(vec3(0.05, 0.075, 0.03), vec3(0.09, 0.10, 0.045), vnoise(xz * 4.0));
+	field = mix(field * furrow, hedge_col, hedge * 0.85);
 
-	// Open country: meadow, heath and scrub instead of one even lawn.
+	// Open country: meadow and scrub; heath and bracken on the moor.
 	float lc = fbm(xz * 0.03 + vec2(11.0, 3.0));
-	vec3 heath = vec3(0.30, 0.25, 0.19) * (0.9 + 0.2 * mid);
-	vec3 scrub = mix(vec3(0.19, 0.21, 0.11), vec3(0.25, 0.26, 0.13), smoothstep(0.3, 0.8, vnoise(xz * 1.7)));
-	vec3 meadow = grass * vec3(1.06, 1.08, 0.95);
+	vec3 heath = mix(vec3(0.13, 0.10, 0.10), vec3(0.15, 0.13, 0.08), vnoise(xz * 0.9)) * (0.9 + 0.2 * mid);
+	heath = mix(heath, grass * 0.85, smoothstep(0.35, 0.7, vnoise(xz * 2.2)) * 0.45);   // grassy tussocks
+	vec3 bracken = vec3(0.19, 0.13, 0.07);
+	vec3 scrub = mix(vec3(0.12, 0.135, 0.07), vec3(0.16, 0.165, 0.08), smoothstep(0.3, 0.8, vnoise(xz * 1.7)));
+	vec3 meadow = grass * vec3(1.06, 1.1, 0.92);
 	vec3 col = grass;
 	col = mix(col, meadow, smoothstep(0.45, 0.6, lc) * (1.0 - smoothstep(0.62, 0.72, lc)));
-	col = mix(col, heath, smoothstep(0.64, 0.76, lc) * (1.0 - v_mask.r));
 	col = mix(col, scrub, smoothstep(0.38, 0.26, lc) * 0.6);
+	float moor = v_aux2.x;
+	col = mix(col, mix(heath, bracken, smoothstep(0.6, 0.8, vnoise(xz * 0.35 + 9.0)) * 0.7), clamp(moor * 1.2, 0.0, 0.9));
 	vec2 ruv = (xz + vec2(map_half)) / (2.0 * map_half);
 	float near_road = texture(road_mask, ruv).r;
-	float farm_zone = max(v_mask.b, near_road * 0.9 * (1.0 - v_mask.r) * (1.0 - v_mask.g));
-	float farm = clamp(farm_zone * smoothstep(0.25, 0.5, vnoise(xz * 0.07) * 0.7 + farm_zone * 0.45) * 1.6, 0.0, 1.0);
+	float farm_zone = max(v_mask.b, near_road * 0.5 * (1.0 - v_mask.r) * (1.0 - v_mask.g) * (1.0 - moor));
+	float farm = clamp(farm_zone * smoothstep(0.2, 0.45, vnoise(xz * 0.07) * 0.6 + farm_zone * 0.55) * 1.7, 0.0, 1.0);
 	farm *= smoothstep(0.0, 1.2, edge);   // fields stop short of parcel boundaries (hedgerows)
 	col = mix(col, field, farm * (1.0 - smoothstep(0.08, 0.2, slope)));
-	col = mix(col, forest_floor, clamp(v_mask.g * 1.2, 0.0, 1.0));
+	// woods: dark floor with a crisp edge
+	col = mix(col, forest_floor, smoothstep(0.2, 0.55, v_mask.g));
+	// Wetland: black fen (peat, rushes, standing water) or grey-green salt marsh.
+	float wet = v_aux.x;
+	if (wet > 0.01) {
+		vec3 fen = mix(vec3(0.055, 0.07, 0.035), vec3(0.10, 0.11, 0.05), vnoise(xz * 2.3));
+		fen = mix(fen, vec3(0.03, 0.035, 0.02), smoothstep(0.55, 0.7, vnoise(xz * 1.4 + 7.0)) * 0.7);  // peat hags
+		fen = mix(fen, vec3(0.17, 0.15, 0.08), smoothstep(0.62, 0.78, vnoise(xz * 0.8 + 3.0)) * 0.7);  // reed beds
+		vec3 saltm = mix(vec3(0.16, 0.18, 0.13), vec3(0.22, 0.22, 0.17), vnoise(xz * 1.9));
+		saltm = mix(saltm, vec3(0.42, 0.41, 0.37), smoothstep(0.72, 0.8, vnoise(xz * 0.6 + 21.0)) * 0.7);  // salt pans
+		col = mix(col, mix(fen, saltm, v_aux.y), smoothstep(0.0, 0.5, wet));
+	}
 	float rocky = clamp(smoothstep(0.18, 0.42, slope + (mid - 0.5) * 0.15) + v_mask.r * smoothstep(7.0, 14.0, w.y) * 0.7, 0.0, 1.0);
+	float screes = v_mask.r * smoothstep(0.12, 0.22, slope) * (1.0 - smoothstep(0.32, 0.45, slope)) * smoothstep(0.4, 0.6, vnoise(xz * 0.5));
+	col = mix(col, scree, screes * 0.8);
 	col = mix(col, rock, rocky);
-	float snow = smoothstep(17.0, 21.0, w.y + mid * 3.0) * (1.0 - smoothstep(0.35, 0.6, slope));
-	col = mix(col, vec3(0.78, 0.78, 0.76), snow);
-	float beach = (1.0 - smoothstep(0.35, 1.2, w.y)) * clamp(v_mask.a * 1.5 + 0.35, 0.0, 1.0);
-	col = mix(col, sand, beach);
+	float snow = smoothstep(18.5, 22.5, w.y + mid * 3.0) * (1.0 - smoothstep(0.35, 0.6, slope));
+	col = mix(col, vec3(0.50, 0.51, 0.51), snow);
+	// beaches and dunes
+	float beach = (1.0 - smoothstep(0.35, 1.2, w.y)) * clamp(v_mask.a * 1.5 + 0.35, 0.0, 1.0) * (1.0 - wet) * v_aux2.y;
+	float dune = v_mask.a * (0.75 + 0.25 * sin(dot(xz, vec2(0.9, 0.5)) * 3.0 + vnoise(xz * 0.7) * 4.0));
+	vec3 marram = vec3(0.24, 0.24, 0.13);
+	col = mix(col, mix(sand, marram, smoothstep(0.55, 0.75, vnoise(xz * 1.3)) * 0.5), max(beach, dune * smoothstep(0.2, 0.5, v_mask.a)));
 	if (w.y < 0.02) {
 		float depth = clamp(-w.y / 3.5, 0.0, 1.0);
-		col = mix(sand * 0.8, vec3(0.05, 0.10, 0.11), depth);
+		vec3 shore = mix(sand * 0.8, vec3(0.06, 0.06, 0.04), clamp(wet * 2.0, 0.0, 1.0));   // peat under fen pools
+		col = mix(shore, vec3(0.03, 0.06, 0.07), depth);
 	}
 
 	// --- cloud shade ---------------------------------------------------------------
@@ -274,7 +317,7 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	}
 	ALBEDO = col;
-	ROUGHNESS = mix(0.95, 0.6, snow);
+	ROUGHNESS = mix(mix(0.95, 0.6, snow), 0.45, clamp(wet * 0.8, 0.0, 1.0));
 	SPECULAR = 0.2;
 	EMISSION = emis;
 }

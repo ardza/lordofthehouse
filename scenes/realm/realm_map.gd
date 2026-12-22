@@ -93,6 +93,9 @@ var castles: Dictionary = {}               # fief id -> RealmCastle
 var _labels: Dictionary = {}               # key -> {"name", "sub", "meter", "ring"}
 var _parcel_labels: Array[Label3D] = []
 var _banners: Dictionary = {}              # key -> Array[RealmBanner]
+## Landscape seed; 0 = the campaign's own seed. Set before the map enters the tree.
+var world_seed: int = 0
+var layout: RealmLayout
 var _owners: Dictionary = {}
 var _provinces: Dictionary = {}
 var _built: bool = false
@@ -239,6 +242,9 @@ func _build_environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.05
+	# The compatibility renderer lights the same albedos noticeably darker.
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		env.tonemap_exposure = 1.4
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -247,10 +253,12 @@ func _build_environment() -> void:
 	env.fog_depth_curve = 1.5
 	env.fog_sky_affect = 0.35
 	env.fog_sun_scatter = 0.25
+	# Glow only for real highlights (sun on water, banners): with a low
+	# threshold Forward+ bloomed sunlit fields to near-white at close zoom.
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 1.0
+	env.glow_intensity = 0.3
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.6
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.ssao_enabled = true
 	env.ssao_radius = 2.0
@@ -312,8 +320,17 @@ func _build_world() -> void:
 	_assign_variants()
 
 	fiefs = RealmFiefs.new()
+	# Spread the seats for this campaign's seed and bend the map to match.
+	var seed_v: int = _world_seed()
+	var sim_parcels: Array[Dictionary] = fiefs.parcels()
+	layout = RealmLayout.solve(seed_v, seats, sim_parcels)
+	fiefs.layout = layout
+	for s: Dictionary in seats:
+		s["sim_pos"] = s["map_pos"]
+		s["map_pos"] = layout.seat_to.get(String(s["key"]), s["map_pos"])
 	terrain = RealmTerrain.new()
 	terrain.name = "Terrain"
+	terrain.set_world_seed(seed_v)
 	add_child(terrain)
 	var parcel_list: Array[Dictionary] = fiefs.parcels()
 	terrain.build(seats, parcel_list)
@@ -360,6 +377,19 @@ func _build_world() -> void:
 			fx.add_birds(_seat_pos(String(s["key"])) + Vector3(4.0, 9.0, -4.0), 5, bi)
 			bi += 1
 	_refresh_living(true)
+
+## The campaign's seed drives the landscape; dev scenes use world_seed (or 7).
+func _world_seed() -> int:
+	if world_seed != 0:
+		return world_seed
+	if _has_campaign():
+		var c: Object = Game.call("sim")
+		if c != null:
+			var st: Dictionary = c.get("s") as Dictionary
+			var v: int = int(st.get("seed", 0))
+			if v != 0:
+				return v
+	return 7
 
 func _make_seat(key: String, kind: StringName, house: String, terr: StringName, mp: Vector2, region: int) -> Dictionary:
 	return {"key": key, "kind": kind, "house": house, "terrain": terr, "map_pos": mp, "region": region, "variant": "yellow"}

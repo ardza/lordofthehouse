@@ -15,12 +15,24 @@ func run(tree: SceneTree) -> Array[String]:
 	if order.size() != 2 + Game.get_provinces().size():
 		f.append("live: seat count mismatch")
 	var terrain: RealmTerrain = realm.get("terrain")
+	# The map spreads the seats per seed: the capital sits at the layout's view
+	# of Game.get_capitals(), and the parcels move with it.
 	var cap: Vector2 = (Game.get_capitals()["player"] as Dictionary)["map_pos"]
-	var cw: Vector2 = terrain.map_to_world(cap)
+	var lay: RealmLayout = realm.get("layout")
+	var cw: Vector2 = terrain.map_to_world(lay.to_view(cap))
 	var sw: Vector3 = terrain.seat_world["capital"]
 	var sp: Vector2 = Vector2(sw.x, sw.z)
 	if cw.distance_to(sp) > 1.0:
-		f.append("live: player capital not placed at Game.get_capitals() position")
+		f.append("live: player capital not placed at the layout's view of Game.get_capitals()")
+	if lay.seed_value != int(Game.sim().s.get("seed", 0)):
+		f.append("live: the landscape should follow the campaign seed")
+	var seat_parcel: String = ""
+	for p: Dictionary in Game.get_parcels("capital"):
+		if bool(p.get("seat", false)):
+			seat_parcel = String(p["id"])
+	for p: Dictionary in terrain.parcels:
+		if String(p["id"]) == seat_parcel and (p["map_pos"] as Vector2).distance_to(lay.to_view(cap)) > 0.5:
+			f.append("live: the capital's seat parcel should move with the capital")
 	var terr: RealmTerrain = realm.get("terrain")
 	if terr.parcels.size() != mini(Game.get_parcels().size(), RealmParcels.MAX_PARCELS):
 		f.append("live: map parcels should come from Game.get_parcels()")

@@ -2,13 +2,20 @@ class_name RealmTerrain
 extends Node3D
 ## Sculpted, deterministic heightmap terrain for the realm (no hexes).
 ##
-## build(seats, parcels):
-##   - island + sea; terrain character blended softly between seat regions
-##     (ridged mountains with real silhouettes in the highlands, rolling plains,
-##     forest hills, low coast, farmed heartlands), seats flattened,
-##   - a river from a highland spring carving a valley down to the sea,
-##   - trees and noise rocks (shared Foliage) via MultiMesh, seats as small
-##     clusters of the shared building prefabs (RealmPrefabs),
+## build(seats, parcels): real geography, seeded per campaign (set_world_seed):
+##   - island + sea; each seat lends its province a character (Biome), blended
+##     by distance: Greywood deep forest, Iron Highlands ridges / scree / pines /
+##     a tarn, Horse Plains open rolling grass with escarpments, Saltmere dunes,
+##     salt marsh and sea cliffs, the heartland farmed, Blackmere black fen and
+##     meres,
+##   - woods as dense masses with crisp edges and glades; moor and heath on the
+##     high ground; hedged field strips (varied crops) round every settlement,
+##   - hamlets on about half the parcels between the seats,
+##   - lakes / meres with raised rims, and rivers from the high ground to the
+##     sea (tributaries join larger rivers), fords and bridges where roads cross,
+##   - trees (TREE_KINDS: procedural Foliage, or drop-in models) and noise rocks
+##     via MultiMesh, seats and hamlets as clusters of the shared building
+##     prefabs (RealmPrefabs),
 ##   - one terrain ShaderMaterial that also draws the political layer
 ##     (parcels / provinces / fiefs, see realm_terrain.gdshader).
 ## set_roads(roads): roads EMERGE FROM TRAFFIC (Game.get_roads()); each is a
@@ -46,6 +53,10 @@ var _hills: FastNoiseLite
 var _ridge: FastNoiseLite
 var _detail: FastNoiseLite
 var _woods: FastNoiseLite
+var _glade: FastNoiseLite
+var _scarp: FastNoiseLite
+var _wet: FastNoiseLite
+var world_seed: int = SEED
 var road_mask: Image
 var _road_tex: ImageTexture
 var _cobble_tex: Texture2D = load(TEX_DIR + "cobble_albedo.jpg") as Texture2D if ResourceLoader.exists(TEX_DIR + "cobble_albedo.jpg") else null
@@ -70,24 +81,44 @@ func _init() -> void:
 	material.set_shader_parameter(&"cloud_noise", nt)
 	_load_textures()
 	_hills = FastNoiseLite.new()
-	_hills.seed = SEED
 	_hills.frequency = 0.016
 	_hills.fractal_octaves = 4
 	_ridge = FastNoiseLite.new()
-	_ridge.seed = SEED + 11
 	_ridge.frequency = 0.016
 	_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_ridge.fractal_octaves = 4
 	_ridge.fractal_gain = 0.52
 	_woods = FastNoiseLite.new()
-	_woods.seed = SEED + 41
-	_woods.frequency = 0.035
+	_woods.frequency = 0.022
 	_woods.fractal_octaves = 3
 	_woods.domain_warp_enabled = true
-	_woods.domain_warp_amplitude = 18.0
+	_woods.domain_warp_amplitude = 14.0
 	_detail = FastNoiseLite.new()
-	_detail.seed = SEED + 23
 	_detail.frequency = 0.08
+	_glade = FastNoiseLite.new()
+	_glade.frequency = 0.09
+	_glade.fractal_octaves = 2
+	_scarp = FastNoiseLite.new()
+	_scarp.frequency = 0.012
+	_scarp.fractal_octaves = 2
+	_scarp.domain_warp_enabled = true
+	_scarp.domain_warp_amplitude = 20.0
+	_wet = FastNoiseLite.new()
+	_wet.frequency = 0.11
+	_wet.fractal_octaves = 3
+	set_world_seed(SEED)
+
+## Landscape seed (the campaign's): noise, lakes, rivers, hamlets. Call before build().
+func set_world_seed(v: int) -> void:
+	world_seed = v
+	var b: int = absi(hash("realm_%d" % v)) % 1000000
+	_hills.seed = b
+	_ridge.seed = b + 11
+	_woods.seed = b + 41
+	_detail.seed = b + 23
+	_glade.seed = b + 57
+	_scarp.seed = b + 71
+	_wet.seed = b + 89
 
 func _load_textures() -> void:
 	## Optional textures from the Assets engineer; any missing -> procedural.
@@ -143,8 +174,10 @@ func build(seat_list: Array[Dictionary], parcel_list: Array[Dictionary]) -> void
 		parcels = RealmParcels.generate(seats, is_land_map)
 	else:
 		parcels = parcel_list
+	_plan_hamlets()
 	_heights()
-	_river()
+	_lakes()
+	_rivers()
 	_flatten_seats()
 	_compute_normals()
 	_build_mesh()
@@ -158,6 +191,7 @@ func build(seat_list: Array[Dictionary], parcel_list: Array[Dictionary]) -> void
 	_flush_trees()
 	for s: Dictionary in seats:
 		build_seat_buildings(s)
+	_build_hamlets()
 	_flush_seats()
 
 func height_at(xz: Vector2) -> float:
@@ -174,6 +208,12 @@ func height_at(xz: Vector2) -> float:
 	var c: float = _h[(iz + 1) * _n + ix]
 	var d: float = _h[(iz + 1) * _n + ix + 1]
 	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+
+## Landcover mask at a world point (r mountain, g forest, b farmland, a coast).
+func mask_at(xz: Vector2) -> Color:
+	if _n == 0:
+		return Color(0, 0, 0, 0)
+	return _mask[_idx(int(round((xz.x + HALF) / STEP)), int(round((xz.y + HALF) / STEP)))]
 
 ## Ground or water surface height (for cursors, labels, tokens).
 func surface_at(xz: Vector2) -> float:
@@ -272,11 +312,12 @@ func _seat_weights(m: Vector2) -> PackedFloat32Array:
 		ws[i] /= total
 	return ws
 
-func _land_value(m: Vector2) -> float:
+## Distance of a map point from the land's outline, in rounded-square units
+## (0 centre, ~1 coast), with the coastal provinces opening onto the sea.
+func _edge(m: Vector2) -> float:
 	var d: Vector2 = (m - Vector2(50, 50)) / 50.0
 	var se: float = pow(pow(absf(d.x), 4.0) + pow(absf(d.y), 4.0), 0.25)
 	var edge: float = se + _hills.get_noise_2d(m.x * 1.4, m.y * 1.4) * 0.09
-	# Coastal provinces open onto the sea on their outward side.
 	if not seats.is_empty():
 		var ws: PackedFloat32Array = _seat_weights(m)
 		for i: int in seats.size():
@@ -286,71 +327,203 @@ func _land_value(m: Vector2) -> float:
 			var out: Vector2 = (sp - Vector2(50, 50)).normalized()
 			var along: float = (m - sp).dot(out) + _detail.get_noise_2d(m.x * 0.8, m.y * 0.8) * 3.0
 			edge += smoothstep(2.5, 9.0, along) * 0.3 * ws[i]
-	return clampf((1.0 - edge) / 0.08 + 0.5, 0.0, 1.0)
+	return edge
+
+func _land_value(m: Vector2) -> float:
+	return clampf((1.0 - _edge(m)) / 0.08 + 0.5, 0.0, 1.0)
+
+# ---- landscape character -------------------------------------------------------
+# Every seat lends its province a character; cells blend them by seat weight.
+enum Biome { MOUNTAIN, FOREST, COAST, PLAINS, HEARTLAND, FEN }
+const BIOMES: int = 6
+## Woodland threshold on the woods noise (-1..1): lower = more forest.
+const FOREST_THRESHOLD: PackedFloat32Array = [0.02, -0.42, 0.36, 0.5, 0.2, 0.3]
+## How much farmland a settlement clears around itself.
+const FARM_SHARE: PackedFloat32Array = [0.45, 0.8, 0.8, 0.55, 1.0, 0.6]
+
+var _seat_biome: PackedInt32Array = PackedInt32Array()
+var _aux: PackedVector2Array = PackedVector2Array()    # x wet (marsh/fen), y salt (1 = salt marsh)
+var _aux2: PackedVector2Array = PackedVector2Array()   # x moor/heath, y seashore (beaches)
+var _crag: PackedFloat32Array = PackedFloat32Array()   # escarpment faces (scree)
+var _wet_cells: PackedByteArray = PackedByteArray()    # 1 river, 2 lake (roads bridge / avoid)
+var lakes: Array[Dictionary] = []                       # {c: Vector2 (world), r, level}
+var hamlets: Array[Dictionary] = []                     # {key, w: Vector2 (world), parcel}
+var rivers: Array[PackedVector3Array] = []
+
+static func biome_of(terrain: StringName) -> int:
+	match terrain:
+		&"mountain":
+			return Biome.MOUNTAIN
+		&"forest":
+			return Biome.FOREST
+		&"coast":
+			return Biome.COAST
+		&"plains":
+			return Biome.PLAINS
+		&"heartland_rival", &"fen":
+			return Biome.FEN
+	return Biome.HEARTLAND
+
+func _biome_weights(ws: PackedFloat32Array) -> PackedFloat32Array:
+	var bw: PackedFloat32Array = PackedFloat32Array()
+	bw.resize(BIOMES)
+	for i: int in ws.size():
+		bw[_seat_biome[i]] += ws[i]
+	return bw
+
+## Hamlets: about half the parcels that are not seats grow a hamlet at their
+## heart (seeded), kept clear of the seats and of each other.
+func _plan_hamlets() -> void:
+	hamlets.clear()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = world_seed * 31 + 5
+	var taken: Array[Vector2] = []
+	for s: Dictionary in seats:
+		taken.append(map_to_world(s["map_pos"] as Vector2))
+	var order: Array[int] = []
+	for i: int in parcels.size():
+		order.append(i)
+	for i: int in range(order.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var t: int = order[i]
+		order[i] = order[j]
+		order[j] = t
+	for i: int in order:
+		var p: Dictionary = parcels[i]
+		if bool(p.get("seat", false)) or rng.randf() > 0.62:
+			continue
+		var m: Vector2 = p["map_pos"]
+		# off the parcel centre a little, so hamlets don't sit on a grid
+		m += Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5))
+		if _edge(m) > 0.86:
+			continue
+		var w: Vector2 = map_to_world(m)
+		var ok: bool = true
+		for o: int in taken.size():
+			if taken[o].distance_to(w) < (17.0 if o < seats.size() else 12.0):
+				ok = false
+				break
+		if not ok:
+			continue
+		taken.append(w)
+		hamlets.append({"key": "hamlet_%d" % i, "w": w, "parcel": i, "name": String(p.get("name", ""))})
 
 func _heights() -> void:
 	_n = int(HALF * 2.0 / STEP) + 1
-	_h.resize(_n * _n)
-	_mask.resize(_n * _n)
-	_keep.resize(_n * _n)
+	var cells: int = _n * _n
+	_h.resize(cells)
+	_mask.resize(cells)
+	_aux.resize(cells)
+	_aux2.resize(cells)
+	_crag.resize(cells)
+	_keep.resize(cells)
 	_keep.fill(0)
+	_wet_cells.resize(cells)
+	_wet_cells.fill(0)
+	_seat_biome.resize(seats.size())
+	for i: int in seats.size():
+		_seat_biome[i] = biome_of(StringName(seats[i]["terrain"]))
 	var mtn_seat: Vector2 = Vector2(-999, -999)
 	for s: Dictionary in seats:
 		if s["terrain"] == &"mountain":
 			mtn_seat = map_to_world(s["map_pos"])
 	var seat_w: Array[Vector2] = []
+	var seat_r: PackedFloat32Array = PackedFloat32Array()
 	for s: Dictionary in seats:
 		seat_w.append(map_to_world(s["map_pos"] as Vector2))
+		seat_r.append(30.0 if s["kind"] == &"capital" else 22.0)
 	for iz: int in _n:
 		for ix: int in _n:
 			var x: float = -HALF + float(ix) * STEP
 			var z: float = -HALF + float(iz) * STEP
+			var i: int = iz * _n + ix
 			var m: Vector2 = world_to_map(Vector2(x, z))
-			var land: float = _land_value(m)
+			var edge: float = _edge(m)
+			var land: float = clampf((1.0 - edge) / 0.08 + 0.5, 0.0, 1.0)
 			var h: float = lerpf(SEA_FLOOR, 1.0, smoothstep(0.0, 1.0, land))
 			var mask: Color = Color(0, 0, 0, 0)
+			var wet: float = 0.0
+			var salt: float = 0.0
+			var moor: float = 0.0
+			var scarp_rock: float = 0.0
 			if land > 0.0:
 				var ws: PackedFloat32Array = _seat_weights(m)
+				var bw: PackedFloat32Array = _biome_weights(ws)
 				var hills: float = _hills.get_noise_2d(x, z)
+				var swell: float = _hills.get_noise_2d(x * 0.45 + 300.0, z * 0.45 - 120.0)
+				var shore: float = (1.0 - edge) * 50.0        # leagues inland
+				# --- relief ------------------------------------------------------
 				var lift: float = 0.0
-				for i: int in seats.size():
-					var w: float = ws[i]
-					if w < 0.005:
-						continue
-					match StringName(seats[i]["terrain"]):
-						&"mountain":
-							var r: float = (_ridge.get_noise_2d(x, z) + 1.0) * 0.5
-							r = pow(r, 1.6)
-							var valley: float = smoothstep(8.0, 30.0, Vector2(x, z).distance_to(mtn_seat))
-							lift += w * (1.5 + r * 26.0 * valley + hills * 2.5)
-							mask.r += w
-						&"forest":
-							lift += w * (1.2 + (hills + 0.4) * 3.2)
-							mask.g += w * clampf(0.55 + _detail.get_noise_2d(x * 0.6, z * 0.6) * 1.2, 0.0, 1.0)
-						&"coast":
-							lift += w * (0.4 + hills * 0.9)
-							mask.a += w
-						&"plains":
-							lift += w * (0.7 + hills * 1.4)
-							mask.b += w * 0.75
-							mask.g += w * clampf(_detail.get_noise_2d(x * 0.35 - 70.0, z * 0.35) * 2.4 - 0.9, 0.0, 1.0) * 0.7
-						_:
-							lift += w * (0.9 + hills * 1.8)
-							mask.b += w
-							mask.g += w * clampf(_detail.get_noise_2d(x * 0.5 + 40.0, z * 0.5) * 2.0 - 0.5, 0.0, 1.0) * 0.8
+				if bw[Biome.MOUNTAIN] > 0.005:
+					var r: float = pow((_ridge.get_noise_2d(x, z) + 1.0) * 0.5, 1.6)
+					var valley: float = smoothstep(8.0, 30.0, Vector2(x, z).distance_to(mtn_seat))
+					lift += bw[Biome.MOUNTAIN] * (1.5 + r * 26.0 * valley + hills * 2.5)
+				lift += bw[Biome.FOREST] * (1.3 + (hills + 0.4) * 3.4)
+				lift += bw[Biome.COAST] * (0.5 + hills * 1.0)
+				lift += bw[Biome.PLAINS] * (0.9 + (swell + 0.3) * 3.0 + hills * 0.6)
+				lift += bw[Biome.HEARTLAND] * (0.9 + hills * 1.6 + (swell + 0.2) * 1.4)
+				lift += bw[Biome.FEN] * (0.4 + hills * 0.35)
+				# Escarpments: a tableland stepping up along a winding line.
+				var sc: float = _scarp.get_noise_2d(x, z)
+				var esc: float = bw[Biome.PLAINS] * 3.4 + bw[Biome.HEARTLAND] * 1.8 + bw[Biome.FOREST] * 2.2 + bw[Biome.COAST] * 1.2
+				var stepv: float = smoothstep(0.08, 0.14, sc)
+				lift += esc * stepv
+				scarp_rock = esc * (1.0 - absf(stepv * 2.0 - 1.0)) * smoothstep(0.5, 1.5, esc)
 				h += land * lift + _detail.get_noise_2d(x * 2.0, z * 2.0) * 0.15 * land
-				# Farmland clusters around settlements and thins into meadow.
-				var dn: float = INF
-				for sw: Vector2 in seat_w:
-					dn = minf(dn, sw.distance_to(Vector2(x, z)))
-				var near: float = 1.0 - smoothstep(8.0, 24.0, dn + _hills.get_noise_2d(x * 1.7, z * 1.7) * 9.0)
-				mask.b *= near
-				# Woodland: irregular clumps away from the fields, thickest in the forest.
-				var wn: float = _woods.get_noise_2d(x, z)
-				var clump: float = smoothstep(0.14, 0.36, wn) * (1.0 - near * 0.85) * (1.0 - mask.r * 0.6) * (1.0 - mask.a * 0.5)
-				mask.g = clampf(maxf(mask.g, clump), 0.0, 1.0)
-			_h[iz * _n + ix] = h
-			_mask[iz * _n + ix] = mask
+				# Sea cliffs on some stretches of coast; dunes on the others.
+				var cliffy: float = smoothstep(0.1, 0.32, _scarp.get_noise_2d(x * 0.7 + 500.0, z * 0.7))
+				cliffy *= clampf(bw[Biome.COAST] * 1.2 + bw[Biome.MOUNTAIN] * 0.9 + bw[Biome.FOREST] * 0.5 + bw[Biome.PLAINS] * 0.3, 0.0, 1.0)
+				h += cliffy * 3.4 * smoothstep(0.6, 0.74, land)
+				var dunes: float = bw[Biome.COAST] * (1.0 - cliffy) * (1.0 - smoothstep(2.0, 5.5, shore)) * smoothstep(0.55, 0.8, land)
+				if dunes > 0.01:
+					var dn: float = absf(_detail.get_noise_2d(x * 1.1 + z * 0.4, z * 0.9 - 40.0))
+					h += dunes * (0.25 + (1.0 - dn) * 0.9)
+					mask.a = clampf(dunes * 1.6, 0.0, 1.0)
+				# --- wetland -----------------------------------------------------
+				# Salt marsh behind the dunes; black fen round Blackmere.
+				var wn: float = _wet.get_noise_2d(x * 0.25, z * 0.25)
+				var sm: float = bw[Biome.COAST] * (1.0 - cliffy) * smoothstep(2.5, 4.5, shore) * (1.0 - smoothstep(8.0, 13.0, shore)) * smoothstep(-0.25, 0.1, wn)
+				var fen: float = bw[Biome.FEN] * smoothstep(-0.35, 0.05, wn) * smoothstep(0.7, 0.95, land)
+				wet = clampf(maxf(sm, fen) * 1.3, 0.0, 1.0)
+				salt = sm / maxf(sm + fen, 0.001)
+				if wet > 0.0:
+					var pools: float = _wet.get_noise_2d(x, z)
+					h = lerpf(h, 0.16 + pools * 0.42, wet * smoothstep(0.55, 0.85, land))
+				# --- settlements, woods, moor ---------------------------------------
+				var wx: Vector2 = Vector2(x, z)
+				var near: float = 0.0
+				var nn: float = _hills.get_noise_2d(x * 1.7, z * 1.7)
+				for si: int in seat_w.size():
+					var d: float = seat_w[si].distance_to(wx) + nn * 9.0
+					near = maxf(near, 1.0 - smoothstep(seat_r[si] * 0.35, seat_r[si], d))
+				for hm: Dictionary in hamlets:
+					var d2: float = (hm["w"] as Vector2).distance_to(wx) + nn * 5.0
+					if d2 < 16.0:
+						near = maxf(near, 1.0 - smoothstep(4.5, 13.0, d2))
+				var share: float = 0.0
+				for b: int in BIOMES:
+					share += bw[b] * FARM_SHARE[b]
+				mask.b = clampf(near * share * 1.25, 0.0, 1.0) * (1.0 - wet)
+				var thr: float = 0.0
+				for b: int in BIOMES:
+					thr += bw[b] * FOREST_THRESHOLD[b]
+				var woods: float = smoothstep(thr, thr + 0.045, _woods.get_noise_2d(x, z))
+				var glade: float = smoothstep(0.38, 0.46, _glade.get_noise_2d(x, z)) * (0.35 + bw[Biome.FOREST] * 0.65)
+				woods *= 1.0 - glade
+				woods *= 1.0 - smoothstep(9.0, 13.0, h)          # tree line
+				woods *= 1.0 - wet
+				woods *= 1.0 - smoothstep(0.15, 0.6, near) * 0.97
+				woods *= 1.0 - mask.a
+				mask.g = clampf(woods, 0.0, 1.0)
+				mask.r = bw[Biome.MOUNTAIN]
+				# Moor and heath on the high ground (the plains keep their grass).
+				var moor_k: float = 1.0 - bw[Biome.PLAINS] * 0.8 - bw[Biome.HEARTLAND] * 0.6
+				moor = smoothstep(5.0, 8.5, h + hills * 1.5) * maxf(moor_k, 0.0) * (1.0 - mask.g) * (1.0 - mask.b) * (1.0 - smoothstep(13.0, 17.0, h))
+			_h[i] = h
+			_mask[i] = mask
+			_aux[i] = Vector2(wet, salt)
+			_aux2[i] = Vector2(moor, 1.0 - smoothstep(1.2, 3.5, (1.0 - edge) * 50.0))
+			_crag[i] = scarp_rock
 
 func _idx(ix: int, iz: int) -> int:
 	return clampi(iz, 0, _n - 1) * _n + clampi(ix, 0, _n - 1)
@@ -362,26 +535,33 @@ func _grid_world(ix: int, iz: int) -> Vector2:
 	return Vector2(-HALF + float(ix) * STEP, -HALF + float(iz) * STEP)
 
 func _flatten_seats() -> void:
+	for hm: Dictionary in hamlets:
+		var hw: Vector2 = hm["w"]
+		hm["base"] = _flatten_at(hw, 3.2, maxf(height_at(hw), 0.9))
 	for s: Dictionary in seats:
 		var w: Vector2 = map_to_world(s["map_pos"])
-		var base: float = maxf(height_at(w), 1.0)
-		var r: float = 7.0
-		var g: Vector2i = _to_grid(w)
-		var cells: int = int(ceil((r + 4.0) / STEP))
-		for dz: int in range(-cells, cells + 1):
-			for dx: int in range(-cells, cells + 1):
-				var ix: int = g.x + dx
-				var iz: int = g.y + dz
-				if ix < 0 or iz < 0 or ix >= _n or iz >= _n:
-					continue
-				var p: Vector2 = _grid_world(ix, iz)
-				var d: float = p.distance_to(w)
-				var t: float = 1.0 - smoothstep(r * 0.55, r + 4.0, d)
-				var i: int = iz * _n + ix
-				_h[i] = lerpf(_h[i], base, t)
-				if d < r * 0.9:
-					_keep[i] = 1
-		seat_world[s["key"]] = Vector3(w.x, base, w.y)
+		seat_world[s["key"]] = Vector3(w.x, _flatten_at(w, 7.0, maxf(height_at(w), 1.0)), w.y)
+
+## Levels the ground round a settlement (and keeps scatter off it). Returns the level.
+func _flatten_at(w: Vector2, r: float, base: float) -> float:
+	var g: Vector2i = _to_grid(w)
+	var cells: int = int(ceil((r + 4.0) / STEP))
+	for dz: int in range(-cells, cells + 1):
+		for dx: int in range(-cells, cells + 1):
+			var ix: int = g.x + dx
+			var iz: int = g.y + dz
+			if ix < 0 or iz < 0 or ix >= _n or iz >= _n:
+				continue
+			var p: Vector2 = _grid_world(ix, iz)
+			var d: float = p.distance_to(w)
+			var t: float = 1.0 - smoothstep(r * 0.55, r + 4.0, d)
+			var i: int = iz * _n + ix
+			_h[i] = lerpf(_h[i], base, t)
+			if d < r * 0.9:
+				_keep[i] = 1
+			if d < r + 2.0:
+				_aux[i] = _aux[i] * smoothstep(r * 0.5, r + 2.0, d)
+	return base
 
 func _compute_normals() -> void:
 	_normals.resize(_n * _n)
@@ -430,6 +610,8 @@ func _build_mesh() -> void:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = _normals
 	arrays[Mesh.ARRAY_COLOR] = _mask
+	arrays[Mesh.ARRAY_TEX_UV] = _aux
+	arrays[Mesh.ARRAY_TEX_UV2] = _aux2
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var am: ArrayMesh = ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -462,6 +644,8 @@ func _build_water() -> void:
 	mi.material_override = wm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	for l: Dictionary in lakes:
+		_lake_mesh(l)
 
 # ======================================================================= pathing
 
@@ -589,30 +773,75 @@ func _resample(pts: PackedVector2Array, spacing: float) -> PackedVector2Array:
 
 # ======================================================================= river
 
-func _river() -> void:
-	var src_seat: Dictionary = {}
+## Rivers run from the high ground to the sea (or into a larger river):
+## the highlands always feed one; the seed adds one or two more from the
+## highest hills elsewhere.
+func _rivers() -> void:
+	rivers.clear()
+	river_path = PackedVector3Array()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = world_seed * 13 + 1
+	var springs: Array[Vector2] = []
 	for s: Dictionary in seats:
 		if s["terrain"] == &"mountain":
-			src_seat = s
-	if src_seat.is_empty():
-		return
-	var sp: Vector2 = src_seat["map_pos"]
-	var out: Vector2 = (sp - Vector2(50, 50)).normalized()
-	var spring: Vector2 = map_to_world(sp + Vector2(out.y, -out.x) * 9.0 + out * 2.0)
+			var sp: Vector2 = s["map_pos"]
+			var out: Vector2 = (sp - Vector2(50, 50)).normalized()
+			var side: float = 1.0 if rng.randf() < 0.5 else -1.0
+			springs.append(map_to_world(sp + Vector2(out.y, -out.x) * 9.0 * side + out * 2.0))
+	# the highest open ground elsewhere, far from other springs and the seats
+	var extra: int = 1 + (1 if rng.randf() < 0.6 else 0)
+	var cands: Array[Vector3] = []
+	for k: int in 500:
+		var w: Vector2 = Vector2(rng.randf_range(-HALF * 0.8, HALF * 0.8), rng.randf_range(-HALF * 0.8, HALF * 0.8))
+		var h: float = height_at(w)
+		if h < 3.0 or h > 14.0:
+			continue
+		cands.append(Vector3(w.x, w.y, h + rng.randf() * 2.0))
+	cands.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.z > b.z)
+	for c: Vector3 in cands:
+		if extra <= 0:
+			break
+		var w2: Vector2 = Vector2(c.x, c.y)
+		var ok: bool = true
+		for o: Vector2 in springs:
+			if o.distance_to(w2) < 70.0:
+				ok = false
+		for s: Dictionary in seats:
+			if map_to_world(s["map_pos"] as Vector2).distance_to(w2) < 18.0:
+				ok = false
+		if ok:
+			springs.append(w2)
+			extra -= 1
+	for i: int in springs.size():
+		_river_from(springs[i], 1.9 if i == 0 else 1.4)
+
+func _river_from(spring: Vector2, max_w: float) -> void:
 	var seat_ws: Array[Vector2] = []
 	for s: Dictionary in seats:
 		seat_ws.append(map_to_world(s["map_pos"]))
-	var to_fn: Callable = func(w: Vector2) -> bool: return height_at(w) < -0.5
+	for hm: Dictionary in hamlets:
+		seat_ws.append(hm["w"] as Vector2)
+	var start: Vector2 = spring
+	var to_fn: Callable = func(w: Vector2) -> bool:
+		if height_at(w) < -0.5:
+			return true
+		var g: Vector2i = _to_grid(w)
+		return _wet_cells[g.y * _n + g.x] == 1 and w.distance_to(start) > 12.0
 	var cost_fn: Callable = func(a: int, b: int, len: float) -> float:
+		if _wet_cells[b] == 2:
+			return INF
 		var hb: float = _h[b]
 		var up: float = maxf(0.0, hb - _h[a])
 		var c: float = len * (1.0 + up * 6.0 + maxf(hb, 0.0) * 0.25)
 		var bw: Vector2 = _grid_world(b % _n, b / _n)
-		for sw: Vector2 in seat_ws:
-			var d: float = bw.distance_to(sw)
-			if d < 12.0:
-				c += (12.0 - d) * 3.0
+		for si: int in seat_ws.size():
+			var d: float = bw.distance_to(seat_ws[si])
+			var rr: float = 12.0 if si < seats.size() else 6.0
+			if d < rr:
+				c += (rr - d) * 3.0
 		c += (_detail.get_noise_2d(bw.x * 0.7, bw.y * 0.7) + 1.0) * len * 0.8
+		# broad meanders where the ground is flat
+		c += (_wet.get_noise_2d(bw.x * 0.3 + 77.0, bw.y * 0.3) + 1.0) * len * 2.2 * (1.0 - smoothstep(1.0, 4.0, up * 10.0))
 		return c
 	var path: PackedVector2Array = _grid_path(spring, to_fn, cost_fn, 3)
 	if path.size() < 4:
@@ -627,12 +856,139 @@ func _river() -> void:
 	var widths: PackedFloat32Array = PackedFloat32Array()
 	widths.resize(path.size())
 	for i: int in path.size():
-		widths[i] = lerpf(0.6, 1.9, float(i) / float(path.size() - 1))
+		widths[i] = lerpf(0.55, max_w, float(i) / float(path.size() - 1))
 	_carve(path, surf, widths)
-	river_path = PackedVector3Array()
+	var p3: PackedVector3Array = PackedVector3Array()
 	for i: int in path.size():
-		river_path.append(Vector3(path[i].x, surf[i], path[i].y))
+		p3.append(Vector3(path[i].x, surf[i], path[i].y))
+	rivers.append(p3)
+	if river_path.is_empty():
+		river_path = p3
 	_river_mesh(path, surf, widths)
+
+## Meres and lakes: a mere beside Blackmere, a tarn in the highlands and a
+## few more on flat ground, seeded. Each gets a raised rim and its own water.
+func _lakes() -> void:
+	lakes.clear()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = world_seed * 17 + 3
+	var want: int = 3 + rng.randi_range(0, 2)
+	var cands: Array[Vector3] = []          # x, z, radius
+	for i: int in seats.size():
+		if _seat_biome[i] == Biome.FEN:
+			var sw: Vector2 = map_to_world(seats[i]["map_pos"] as Vector2)
+			for k: int in 12:
+				var a: float = rng.randf() * TAU
+				var w: Vector2 = sw + Vector2(cos(a), sin(a)) * rng.randf_range(14.0, 20.0)
+				cands.append(Vector3(w.x, w.y, rng.randf_range(6.0, 8.5)))
+			want += 1
+	for k: int in 500:
+		cands.append(Vector3(rng.randf_range(-HALF * 0.78, HALF * 0.78), rng.randf_range(-HALF * 0.78, HALF * 0.78), rng.randf_range(3.2, 6.5)))
+	var others: Array[Vector2] = []
+	for s: Dictionary in seats:
+		others.append(map_to_world(s["map_pos"] as Vector2))
+	for c: Vector3 in cands:
+		if lakes.size() >= want:
+			break
+		var w: Vector2 = Vector2(c.x, c.y)
+		var r: float = c.z
+		var h: float = height_at(w)
+		if h < 0.9 or h > 12.0:
+			continue
+		var gi: Vector2i = _to_grid(w)
+		if _aux[gi.y * _n + gi.x].x > 0.3:
+			continue
+		var ok: bool = true
+		for o: Vector2 in others:
+			if o.distance_to(w) < r + 13.0:
+				ok = false
+		for hm: Dictionary in hamlets:
+			if (hm["w"] as Vector2).distance_to(w) < r + 6.0:
+				ok = false
+		for l: Dictionary in lakes:
+			if (l["c"] as Vector2).distance_to(w) < 34.0:
+				ok = false
+		if not ok:
+			continue
+		# flat enough: the rim varies little
+		var lo: float = INF
+		var hi: float = -INF
+		for k: int in 16:
+			var a: float = TAU * float(k) / 16.0
+			var rh: float = height_at(w + Vector2(cos(a), sin(a)) * (r + 1.5))
+			lo = minf(lo, rh)
+			hi = maxf(hi, rh)
+		if hi - lo > 2.4 or lo < 0.6:
+			continue
+		var level: float = lo - 0.2
+		_carve_lake(w, r, level)
+		lakes.append({"c": w, "r": r, "level": level})
+
+func _carve_lake(c: Vector2, r: float, level: float) -> void:
+	var g: Vector2i = _to_grid(c)
+	var cells: int = int(ceil((r * 1.35 + 4.0) / STEP))
+	for dz: int in range(-cells, cells + 1):
+		for dx: int in range(-cells, cells + 1):
+			var ix: int = g.x + dx
+			var iz: int = g.y + dz
+			if ix < 0 or iz < 0 or ix >= _n or iz >= _n:
+				continue
+			var p: Vector2 = _grid_world(ix, iz)
+			var v: Vector2 = p - c
+			var re: float = _lake_shore(c, r, atan2(v.y, v.x))
+			var d: float = v.length()
+			var i: int = iz * _n + ix
+			if d < re:
+				var bed: float = level - 0.35 - 1.6 * pow(1.0 - d / re, 0.6)
+				_h[i] = minf(_h[i], bed)
+				_wet_cells[i] = 2
+				_keep[i] = 1
+				_mask[i] = Color(_mask[i].r, 0.0, 0.0, 0.0)
+				_aux[i] = Vector2.ZERO
+			elif d < re + 3.5:
+				# rim: at least a little above the water; reeds and wet ground
+				var t: float = (d - re) / 3.5
+				_h[i] = maxf(_h[i], level + 0.12 + t * 0.4)
+				var mk: Color = _mask[i]
+				mk.g *= smoothstep(0.3, 1.0, t)
+				mk.b *= t
+				_mask[i] = mk
+				_aux[i] = Vector2(maxf(_aux[i].x, (1.0 - t) * 0.6), _aux[i].y)
+				if t < 0.3:
+					_keep[i] = 1
+
+## Irregular shore radius at angle a.
+func _lake_shore(c: Vector2, r: float, a: float) -> float:
+	var ph: float = float(absi(hash(c)) % 1000) * 0.01
+	return r * (1.0 + 0.22 * sin(a * 3.0 + ph) + 0.12 * sin(a * 5.0 + ph * 2.3))
+
+func _lake_mesh(l: Dictionary) -> void:
+	var c: Vector2 = l["c"]
+	var lr: float = float(l["r"])
+	var y: float = float(l["level"])
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var seg: int = 40
+	for k: int in seg:
+		var a0: float = TAU * float(k) / float(seg)
+		var a1: float = TAU * float(k + 1) / float(seg)
+		var r0: float = _lake_shore(c, lr, a0) + 1.8
+		var r1: float = _lake_shore(c, lr, a1) + 1.8
+		for v: Vector3 in [Vector3(c.x, y, c.y), Vector3(c.x + cos(a1) * r1, y, c.y + sin(a1) * r1), Vector3(c.x + cos(a0) * r0, y, c.y + sin(a0) * r0)]:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(v.x, v.z) * 0.1)
+			st.add_vertex(v)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "Lake"
+	mi.mesh = st.commit()
+	var wm: ShaderMaterial = ShaderMaterial.new()
+	wm.shader = preload("res://scenes/realm/shaders/realm_water.gdshader")
+	wm.set_shader_parameter(&"alpha", 0.94)
+	wm.set_shader_parameter(&"deep", Color(0.04, 0.07, 0.075))
+	wm.set_shader_parameter(&"shallow", Color(0.09, 0.14, 0.13))
+	mi.material_override = wm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
 
 func _carve(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFloat32Array) -> void:
 	var bank: float = 6.5
@@ -651,10 +1007,15 @@ func _carve(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFl
 				var t: float = 1.0 - smoothstep(widths[i] * 0.7, widths[i] + bank, d)
 				var k: int = iz * _n + ix
 				var target: float = lerpf(_h[k], surf[i] - 0.55, t)
+				if d > widths[i] * 1.1:
+					target = maxf(target, minf(_h[k], 0.08))   # banks stay dry ground
 				if target < _h[k]:
 					_h[k] = target
 				if d < widths[i] + 1.5:
 					_keep[k] = 1
+				if d < widths[i] + 0.4 and _wet_cells[k] == 0:
+					_wet_cells[k] = 1
+					_mask[k] = Color(_mask[k].r, 0.0, _mask[k].b * 0.3, 0.0)
 
 func _river_mesh(path: PackedVector2Array, surf: PackedFloat32Array, widths: PackedFloat32Array) -> void:
 	var st: SurfaceTool = SurfaceTool.new()
@@ -730,7 +1091,8 @@ func set_roads(list: Array[Dictionary]) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_road_holder.add_child(mi)
 			_roads[key] = {"mi": mi, "mat": mat, "pts": pts, "level": 0.0, "target": target,
-				"a": r.get("a_pos", Vector2.ZERO), "b": r.get("b_pos", Vector2.ZERO)}
+				"a": r.get("a_pos", Vector2.ZERO), "b": r.get("b_pos", Vector2.ZERO),
+				"crossings": _build_crossings(pts, key)}
 		else:
 			(_roads[key] as Dictionary)["target"] = target
 	for key: Variant in _roads.keys():
@@ -799,8 +1161,12 @@ func update_roads(delta: float) -> void:
 		cur = move_toward(cur, tgt, ROAD_EASE * delta)
 		r["level"] = cur
 		(r["mat"] as ShaderMaterial).set_shader_parameter(&"level", cur)
+		_show_crossings(r)
 		if cur <= 0.0 and tgt <= 0.0:
 			(r["mi"] as Node).queue_free()
+			for c: Variant in (r.get("crossings", []) as Array):
+				for n: Variant in (c as Array):
+					(n as Node).queue_free()
 			_roads.erase(key)
 
 ## Snap road visuals to their targets immediately (first build / tests).
@@ -809,6 +1175,7 @@ func settle_roads() -> void:
 		var r: Dictionary = _roads[key]
 		r["level"] = r["target"]
 		(r["mat"] as ShaderMaterial).set_shader_parameter(&"level", float(r["target"]))
+		_show_crossings(r)
 
 func road_level(key: String) -> float:
 	return float((_roads[key] as Dictionary)["level"]) if _roads.has(key) else -1.0
@@ -856,11 +1223,17 @@ func _route_road(a_map: Vector2, b_map: Vector2) -> PackedVector3Array:
 	var to2: Vector2 = map_to_world(b_map)
 	var to_fn: Callable = func(w: Vector2) -> bool: return w.distance_to(to2) < 2.5
 	var cost_fn: Callable = func(a: int, b: int, len: float) -> float:
+		var wc: int = _wet_cells[b]
+		if wc == 2:
+			return INF                         # lakes: go round
 		var hb: float = _h[b]
-		if hb < 0.3:
-			return INF
+		if wc == 0 and hb < 0.05:
+			return INF                         # sea and marsh pools
 		var slope: float = absf(hb - _h[a]) / len
-		return len * (1.0 + slope * slope * 40.0 + slope * 4.0 + maxf(hb - 5.0, 0.0) * 0.15)
+		var c: float = len * (1.0 + slope * slope * 40.0 + slope * 4.0 + maxf(hb - 5.0, 0.0) * 0.15)
+		if wc == 1:
+			c += 5.0                           # cross rivers rarely: at a ford or bridge
+		return c * (1.0 + _aux[b].x * 1.5)     # causeways over the fen cost more
 	var path: PackedVector2Array = _grid_path(from, to_fn, cost_fn, 2)
 	if path.size() < 2:
 		return PackedVector3Array()
@@ -871,6 +1244,137 @@ func _route_road(a_map: Vector2, b_map: Vector2) -> PackedVector3Array:
 	for p: Vector2 in path:
 		pts.append(Vector3(p.x, surface_at(p) + 0.08, p.y))
 	return pts
+
+# ---- fords and bridges ----------------------------------------------------------
+## Where a road meets a river: a ford (stepping stones) while it is a trail,
+## a stone bridge once it is a proper road (level >= BRIDGE_LEVEL).
+const BRIDGE_LEVEL: float = 1.5
+
+## Returns [[bridge: Node3D, ford: Node3D], ...] for each river crossing.
+func _build_crossings(pts: PackedVector3Array, key: String) -> Array:
+	var out: Array = []
+	var i: int = 0
+	while i < pts.size():
+		if not _is_river(Vector2(pts[i].x, pts[i].z)):
+			i += 1
+			continue
+		var a: int = maxi(i - 1, 0)
+		var j: int = i
+		while j < pts.size() and _is_river(Vector2(pts[j].x, pts[j].z)):
+			j += 1
+		var b: int = mini(j, pts.size() - 1)
+		# extend onto dry bank a little
+		a = maxi(a - 1, 0)
+		b = mini(b + 1, pts.size() - 1)
+		var pa: Vector3 = pts[a]
+		var pb: Vector3 = pts[b]
+		var water: float = _river_surface_near(Vector2((pa.x + pb.x) * 0.5, (pa.z + pb.z) * 0.5))
+		var bridge: Node3D = _bridge(pa, pb, water, key)
+		var ford: Node3D = _ford(pa, pb, water)
+		_road_holder.add_child(bridge)
+		_road_holder.add_child(ford)
+		bridge.visible = false
+		ford.visible = false
+		out.append([bridge, ford])
+		i = j + 1
+	return out
+
+func _is_river(w: Vector2) -> bool:
+	if _n == 0:
+		return false
+	var g: Vector2i = _to_grid(w)
+	return _wet_cells[g.y * _n + g.x] == 1
+
+func _river_surface_near(w: Vector2) -> float:
+	var best: float = INF
+	var y: float = maxf(height_at(w), 0.0) + 0.5
+	for rp: PackedVector3Array in rivers:
+		for k: int in range(0, rp.size(), 2):
+			var d: float = Vector2(rp[k].x, rp[k].z).distance_squared_to(w)
+			if d < best:
+				best = d
+				y = rp[k].y
+	return y
+
+func _show_crossings(r: Dictionary) -> void:
+	var lv: float = float(r["level"])
+	for c: Variant in (r.get("crossings", []) as Array):
+		var pair: Array = c
+		(pair[0] as Node3D).visible = lv >= BRIDGE_LEVEL
+		(pair[1] as Node3D).visible = lv > 0.15 and lv < BRIDGE_LEVEL
+
+static var _stone_mat: StandardMaterial3D
+static func _stone_material() -> StandardMaterial3D:
+	if _stone_mat == null:
+		_stone_mat = StandardMaterial3D.new()
+		_stone_mat.albedo_color = Color(0.40, 0.37, 0.33)
+		_stone_mat.roughness = 0.95
+		_stone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return _stone_mat
+
+## A humped stone bridge from bank a to bank b: deck, parapets and a dark arch.
+func _bridge(a: Vector3, b: Vector3, water: float, key: String) -> Node3D:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dir: Vector3 = Vector3(b.x - a.x, 0.0, b.z - a.z)
+	var length: float = dir.length()
+	dir = dir.normalized() if length > 0.01 else Vector3.RIGHT
+	var side: Vector3 = Vector3(-dir.z, 0.0, dir.x)
+	var half_w: float = 0.62
+	var segs: int = 10
+	var top: float = maxf(maxf(a.y, b.y), water + 0.55)
+	var deck: Array[Vector3] = []
+	for k: int in segs + 1:
+		var t: float = float(k) / float(segs)
+		var p: Vector3 = a.lerp(b, t)
+		var ends: float = lerpf(a.y, b.y, t)
+		p.y = lerpf(ends, top + 0.25, sin(t * PI)) + 0.04
+		deck.append(p)
+	for k: int in segs:
+		var p0: Vector3 = deck[k]
+		var p1: Vector3 = deck[k + 1]
+		# deck
+		_quad(st, p0 + side * half_w, p1 + side * half_w, p1 - side * half_w, p0 - side * half_w, Vector3.UP)
+		# parapets (outer, top, inner) and the spandrel walls down to the water
+		for sgn: float in [1.0, -1.0]:
+			var o: Vector3 = side * (half_w * sgn)
+			var up: Vector3 = Vector3(0, 0.22, 0)
+			var n: Vector3 = side * sgn
+			_quad(st, p0 + o + up, p1 + o + up, p1 + o, p0 + o, n)
+			_quad(st, p0 + o, p1 + o, Vector3(p1.x, water - 0.2, p1.z) + o, Vector3(p0.x, water - 0.2, p0.z) + o, n)
+			_quad(st, p0 + o * 0.86 + up, p1 + o * 0.86 + up, p1 + o + up, p0 + o + up, Vector3.UP)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "Bridge_" + key.validate_node_name()
+	mi.mesh = st.commit()
+	mi.material_override = _stone_material()
+	return mi
+
+## One flat quad (drawn double-sided by the stone material).
+func _quad(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3) -> void:
+	for v: Vector3 in [p0, p1, p2, p0, p2, p3]:
+		st.set_normal(n)
+		st.add_vertex(v)
+
+## Stepping stones across a shallow ford.
+func _ford(a: Vector3, b: Vector3, water: float) -> Node3D:
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Foliage.rock(1)
+	var n: int = maxi(3, int(Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z)) / 0.55))
+	mm.instance_count = n
+	for k: int in n:
+		var t: float = (float(k) + 0.5) / float(n)
+		var p: Vector3 = a.lerp(b, t)
+		var side: Vector3 = Vector3(-(b.z - a.z), 0.0, b.x - a.x).normalized() * (0.18 if k % 2 == 0 else -0.18)
+		p += side
+		p.y = water - 0.05
+		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, float(k) * 1.7).scaled(Vector3(0.32, 0.22, 0.28)), p))
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	mmi.name = "Ford"
+	mmi.multimesh = mm
+	mmi.material_override = _rock_material()
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
 
 func _ribbon(pts: PackedVector3Array, half_w: float) -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
@@ -935,49 +1439,99 @@ func _scatter() -> void:
 			var p: Vector2 = Vector2(-HALF + (float(gx) + _rand(sv, 1)) * spacing, -HALF + (float(gz) + _rand(sv, 2)) * spacing)
 			var g: Vector2i = _to_grid(p)
 			var i: int = g.y * _n + g.x
-			if _keep[i] != 0:
+			if _keep[i] != 0 or _wet_cells[i] != 0:
 				continue
 			var h: float = height_at(p)
-			if h < 0.8:
+			if h < 0.35:
 				continue
 			var slope: float = 1.0 - _normals[i].y
 			var mk: Color = _mask[i]
+			var wet: float = _aux[i].x
+			var moor: float = _aux2[i].x
 			var r: float = _rand(sv, 3)
 			var rot: float = _rand(sv, 4) * TAU
 			var pos: Vector3 = Vector3(p.x, h - 0.08, p.y)
-			if (slope > 0.3 or mk.r > 0.5) and r < 0.045 + mk.r * 0.04 and slope < 0.75:
+			# Rocks: scree under cliffs and crags, boulders on the high moor.
+			var rock_p: float = 0.0
+			if slope > 0.3 or mk.r > 0.5:
+				rock_p = 0.045 + mk.r * 0.05 + smoothstep(0.35, 0.6, slope) * 0.06
+			rock_p += moor * 0.012 + _crag[i] * 0.05
+			if r < rock_p and slope < 0.78:
 				var rs: float = 0.16 + _rand(sv, 6) * 0.32
 				_add(_hash(sv, 5) % Foliage.ROCK_VARIANTS, Transform3D(Basis(Vector3.UP, rot).scaled(Vector3(rs, rs * (0.8 + _rand(sv, 20) * 0.5), rs)), pos))
 				continue
-			if slope > 0.38 or h > 15.0:
+			if slope > 0.38 or h > 15.0 or h < (0.3 if wet > 0.2 else 0.8):
 				continue
-			var density: float = smoothstep(0.15, 0.6, mk.g) * 0.95 + mk.r * 0.18 * (1.0 - smoothstep(5.0, 13.0, h))
-			# hedgerow trees and lone oaks among the fields; scrub on open ground
+			# Woods are dense with clean edges; open country keeps a few lone
+			# trees, hedgerow oaks by the fields, gorse on the moor, alders in the fen.
+			var forest: float = mk.g
+			var density: float = smoothstep(0.25, 0.6, forest) * 0.97
 			var copse: float = clampf((_detail.get_noise_2d(p.x * 2.0, p.y * 2.0) - 0.35) * 3.0, 0.0, 1.0)
-			density += mk.b * copse * 0.25 + mk.a * 0.03 + (1.0 - clampf(mk.g + mk.b, 0.0, 1.0)) * 0.035
+			var open_land: float = 1.0 - clampf(forest + mk.b, 0.0, 1.0)
+			density += mk.b * copse * 0.16 + open_land * 0.008 + moor * 0.03 + wet * 0.02
+			density += smoothstep(0.05, 0.25, forest) * (1.0 - smoothstep(0.25, 0.5, forest)) * 0.2   # woodland fringe
 			if r >= density:
 				continue
-			# Several trees per cell inside thick woods, singles elsewhere.
-			var n_trees: int = 1 + (1 if density > 0.7 and _rand(sv, 9) < 0.6 else 0)
+			var n_trees: int = 1 + (1 if density > 0.8 and _rand(sv, 9) < 0.75 else 0)
 			for t: int in n_trees:
 				var tp: Vector2 = p + (Vector2(_rand(sv, 10 + t), _rand(sv, 12 + t)) - Vector2(0.5, 0.5)) * spacing * 0.9 * float(t)
 				var th: float = height_at(tp)
-				var conifer_bias: float = mk.r * 0.9 + smoothstep(3.0, 9.0, th) * 0.5 + (0.35 if mk.g > 0.5 else 0.15)
-				var kind: int = Foliage.Kind.CONIFER if _rand(sv, 7 + t) < conifer_bias else Foliage.Kind.BROADLEAF
-				if density < 0.25 and _rand(sv, 14 + t) < 0.45:
-					kind = Foliage.Kind.SCRUB
-				var sc: float = (0.75 + _rand(sv, 8 + t) * 0.7) * (1.15 if density > 0.6 else 0.95)
-				var tint: Color
-				if kind == Foliage.Kind.CONIFER:
-					tint = Color(0.13, 0.20, 0.12).lerp(Color(0.18, 0.24, 0.13), _rand(sv, 15 + t))
-				elif kind == Foliage.Kind.BROADLEAF:
-					tint = Color(0.22, 0.29, 0.12).lerp(Color(0.33, 0.33, 0.14), _rand(sv, 15 + t))
-					if _rand(sv, 16 + t) < 0.035:
-						tint = Color(0.36, 0.30, 0.13)   # an early-turning oak
-				else:
-					tint = Color(0.24, 0.26, 0.13).lerp(Color(0.30, 0.25, 0.16), _rand(sv, 15 + t))
-				var xf: Transform3D = Transform3D(Basis(Vector3.UP, rot + float(t)).scaled(Vector3(sc, sc * (0.9 + _rand(sv, 17 + t) * 0.25), sc)), Vector3(tp.x, th - 0.1, tp.y))
-				_add_tree(kind, _hash(sv, 18 + t) % 3, xf, Color(tint.r, tint.g, tint.b, _rand(sv, 19 + t)))
+				var kind: StringName = _tree_kind(sv, t, mk, th, forest, moor, wet)
+				var spec: Dictionary = TREE_KINDS[kind]
+				var sc: float = (0.75 + _rand(sv, 8 + t) * 0.7) * (1.12 if density > 0.6 else 0.95) * float(spec.get("scale", 1.0))
+				var tints: Array = spec["tints"]
+				var tint: Color = (tints[0] as Color).lerp(tints[1] as Color, _rand(sv, 15 + t))
+				if kind == &"oak" and _rand(sv, 16 + t) < 0.035:
+					tint = Color(0.36, 0.30, 0.13)   # an early-turning oak
+				var slim: float = float(spec.get("slim", 1.0))
+				var xf: Transform3D = Transform3D(Basis(Vector3.UP, rot + float(t)).scaled(Vector3(sc * slim, sc * (0.9 + _rand(sv, 17 + t) * 0.25), sc * slim)), Vector3(tp.x, th - 0.1, tp.y))
+				_add_tree(kind, _hash(sv, 18 + t) % 3, xf, tint)
+
+## Which tree grows here: pines on the heights and the highlands, mixed oak,
+## birch and pine in the woods, scrub and gorse at the edges and on the moor.
+func _tree_kind(sv: Vector2i, t: int, mk: Color, th: float, forest: float, moor: float, wet: float) -> StringName:
+	var u: float = _rand(sv, 7 + t)
+	if forest < 0.3 and (moor > 0.3 or _rand(sv, 14 + t) < 0.4):
+		return &"scrub"
+	if wet > 0.3:
+		return &"birch" if u < 0.5 else &"scrub"
+	var pine: float = mk.r * 0.95 + smoothstep(4.0, 9.0, th) * 0.6 + mk.a * 0.5 + 0.18
+	if u < pine:
+		return &"pine"
+	return &"birch" if _rand(sv, 21 + t) < 0.22 else &"oak"
+
+# ---- tree kinds -------------------------------------------------------------------
+## Model-agnostic tree lookup. Each kind is drawn by the procedural Foliage
+## tree, unless a model for it is dropped in at TREE_MODEL_DIR/<kind>.glb (or
+## .tscn / .gltf): then that model is baked once and drawn instead (scale =
+## map units per model metre; its own materials, no tint).
+const TREE_MODEL_DIR: String = "res://assets/models/trees/realm/"
+const TREE_KINDS: Dictionary = {
+	&"pine": {"foliage": Foliage.Kind.CONIFER, "model_scale": 0.32, "scale": 1.0,
+		"tints": [Color(0.12, 0.19, 0.11), Color(0.17, 0.23, 0.12)]},
+	&"oak": {"foliage": Foliage.Kind.BROADLEAF, "model_scale": 0.3, "scale": 1.0,
+		"tints": [Color(0.21, 0.28, 0.11), Color(0.31, 0.32, 0.13)]},
+	&"birch": {"foliage": Foliage.Kind.BROADLEAF, "model_scale": 0.3, "scale": 0.85, "slim": 0.75,
+		"tints": [Color(0.30, 0.34, 0.15), Color(0.38, 0.38, 0.17)]},
+	&"scrub": {"foliage": Foliage.Kind.SCRUB, "model_scale": 0.3, "scale": 1.0,
+		"tints": [Color(0.23, 0.25, 0.12), Color(0.30, 0.25, 0.15)]},
+}
+
+static var _tree_models: Dictionary = {}   # kind -> ArrayMesh or null
+
+## The dropped-in model for a tree kind, or null (use the procedural tree).
+static func tree_model(kind: StringName) -> ArrayMesh:
+	if _tree_models.has(kind):
+		return _tree_models[kind]
+	var m: ArrayMesh = null
+	for ext: String in [".glb", ".tscn", ".gltf"]:
+		var path: String = TREE_MODEL_DIR + String(kind) + ext
+		if ResourceLoader.exists(path):
+			m = RealmPrefabs.scene_mesh(path)
+			if m != null:
+				break
+	_tree_models[kind] = m
+	return m
 
 ## Trees are batched per (kind, variant, chunk) so chunks frustum-cull and
 ## swap to a cheap LOD in the distance.
@@ -985,10 +1539,10 @@ const TREE_CHUNK: float = 56.0
 const TREE_LOD_DIST: float = 115.0
 var _tree_batches: Dictionary = {}     # "kind|variant|cx|cz" -> [xforms, tints]
 
-func _add_tree(kind: int, variant: int, xf: Transform3D, tint: Color) -> void:
+func _add_tree(kind: StringName, variant: int, xf: Transform3D, tint: Color) -> void:
 	var cx: int = int(floor((xf.origin.x + HALF) / TREE_CHUNK))
 	var cz: int = int(floor((xf.origin.z + HALF) / TREE_CHUNK))
-	var key: String = "%d|%d|%d|%d" % [kind, variant, cx, cz]
+	var key: String = "%s|%d|%d|%d" % [kind, variant, cx, cz]
 	if not _tree_batches.has(key):
 		_tree_batches[key] = [[] as Array[Transform3D], [] as Array[Color]]
 	var b: Array = _tree_batches[key]
@@ -1002,25 +1556,35 @@ func _flush_trees() -> void:
 	add_child(holder)
 	for key: String in _tree_batches:
 		var parts: PackedStringArray = key.split("|")
-		var kind: Foliage.Kind = int(parts[0]) as Foliage.Kind
+		var kind: StringName = StringName(parts[0])
 		var variant: int = int(parts[1])
+		var spec: Dictionary = TREE_KINDS[kind]
+		var model: ArrayMesh = tree_model(kind)
 		var b: Array = _tree_batches[key]
 		var xs: Array[Transform3D] = b[0]
 		var tints: Array[Color] = b[1]
-		for lod: int in 2:
+		for lod: int in (1 if model != null else 2):
 			var mm: MultiMesh = MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.use_colors = true
-			mm.mesh = Foliage.mesh(kind, variant, lod)
+			mm.use_colors = model == null
+			mm.mesh = model if model != null else Foliage.mesh(spec["foliage"] as Foliage.Kind, variant, lod)
 			mm.instance_count = xs.size()
+			var ms: float = float(spec.get("model_scale", 1.0))
 			for i: int in xs.size():
-				mm.set_instance_transform(i, xs[i])
-				var t: Color = tints[i]
-				mm.set_instance_color(i, Color(t.r, t.g, t.b, 1.0))
+				var xf: Transform3D = xs[i]
+				if model != null:
+					xf = Transform3D(xf.basis.scaled(Vector3.ONE * ms), xf.origin)
+				mm.set_instance_transform(i, xf)
+				if model == null:
+					var t: Color = tints[i]
+					mm.set_instance_color(i, Color(t.r, t.g, t.b, 1.0))
 			var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			mmi.material_override = mat
-			if lod == 0:
+			if model == null:
+				mmi.material_override = mat
+			if model != null:
+				pass
+			elif lod == 0:
 				mmi.visibility_range_end = TREE_LOD_DIST
 				mmi.visibility_range_end_margin = 20.0
 				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -1044,7 +1608,7 @@ func tree_count() -> int:
 	return n
 
 func _hash(c: Vector2i, salt: int) -> int:
-	var h: int = (c.x * 73856093) ^ (c.y * 19349663) ^ (salt * 83492791) ^ SEED
+	var h: int = (c.x * 73856093) ^ (c.y * 19349663) ^ (salt * 83492791) ^ world_seed
 	h = (h ^ (h >> 13)) * 1274126177
 	return absi(h ^ (h >> 16))
 
@@ -1112,7 +1676,7 @@ func build_seat_buildings(s: Dictionary) -> void:
 		return
 	var base: Vector3 = seat_world[key]
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = hash(key) + SEED
+	rng.seed = hash(key) + world_seed
 	var info: Dictionary = {"banners": [] as Array[Vector3], "smoke": [] as Array[Vector3]}
 	if s["kind"] == &"capital":
 		_layout_capital(base, rng, info)
@@ -1256,3 +1820,33 @@ func _layout_village(s: Dictionary, base: Vector3, rng: RandomNumberGenerator, i
 	(info["banners"] as Array[Vector3]).append(base + Vector3(2.4, 0, 1.4))
 	var want: int = 4 + absi(hash(String(s["key"]) + "houses")) % 5
 	_pack_houses(base, k, rng, taken, 9.0, 27.0, want, 300, info)
+
+## Hamlets between the seats: a few cottages round a green, sometimes a well,
+## a chapel or a windmill. They share the seats' prefab MultiMeshes.
+const HAMLET_K: float = 0.15
+
+func _build_hamlets() -> void:
+	for hm: Dictionary in hamlets:
+		var w: Vector2 = hm["w"]
+		var base: Vector3 = Vector3(w.x, float(hm.get("base", height_at(w))), w.y)
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = hash(String(hm["key"])) + world_seed
+		var taken: Array[Vector3] = [Vector3(0, 0, 3.0)]
+		var roll: float = rng.randf()
+		if roll < 0.3:
+			_place("well", base, HAMLET_K, Vector2.ZERO, rng.randf() * TAU)
+		elif roll < 0.42:
+			var cp: Vector2 = Vector2(rng.randf_range(-3.0, 3.0), -9.0)
+			_place("chapel", base, HAMLET_K, cp, _face(cp, Vector2.ZERO))
+			var fp: Vector2 = RealmPrefabs.footprint("chapel")
+			taken.append(Vector3(cp.x, cp.y, maxf(fp.x, fp.y) * 0.5))
+		elif roll < 0.55 and mask_at(w).g < 0.3:
+			var mp: Vector2 = Vector2(cos(rng.randf() * TAU), sin(rng.randf() * TAU)).normalized() * 15.0
+			_place("windmill", base, HAMLET_K, mp, rng.randf() * TAU)
+			taken.append(Vector3(mp.x, mp.y, 4.0))
+		var info: Dictionary = {"banners": [] as Array[Vector3], "smoke": [] as Array[Vector3]}
+		hm["houses"] = _pack_houses(base, HAMLET_K, rng, taken, 4.0, 15.0, 2 + rng.randi_range(0, 3), 160, info)
+		hm["smoke"] = info["smoke"]
+
+func hamlet_count() -> int:
+	return hamlets.size()

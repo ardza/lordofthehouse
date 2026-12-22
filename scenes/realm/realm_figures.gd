@@ -19,12 +19,27 @@ static func assign(mm: MultiMesh, model: StringName, host: Node) -> void:
 	if _baked.has(model):
 		mm.mesh = _baked[model]
 		return
+	# Never leave a MultiMesh without a mesh (Forward+ logs an error per frame).
+	if mm.mesh == null:
+		mm.mesh = _placeholder()
 	var first: bool = not _waiting.has(model)
 	if first:
 		_waiting[model] = [] as Array[MultiMesh]
 	(_waiting[model] as Array[MultiMesh]).append(mm)
 	if first:
 		_bake(model, host)
+
+static var _empty: ArrayMesh
+
+## A single degenerate triangle: draws nothing until the bake lands.
+static func _placeholder() -> ArrayMesh:
+	if _empty == null:
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
+		_empty = ArrayMesh.new()
+		_empty.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _empty
 
 static func is_baked(model: StringName) -> bool:
 	return _baked.has(model)
