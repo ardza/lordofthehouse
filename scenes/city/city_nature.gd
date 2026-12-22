@@ -22,6 +22,8 @@ var _crop_xf: Dictionary = {0: [] as Array[Transform3D], 1: [] as Array[Transfor
 ## Outskirt props for the City's prop batch: [{key, c, r, pieces}] (gardens,
 ## paddocks, barns). Orchard trees go into the tree MultiMeshes.
 var fringe: Array[Dictionary] = []
+## Fenced pastures among the outskirts: [{key, c, size, rot}] (for livestock).
+var paddocks: Array[Dictionary] = []
 var _fringe_rects: Array[Dictionary] = []
 
 func build() -> void:
@@ -412,6 +414,7 @@ func _build_outskirts() -> void:
 				_orchard(c, size, rot)
 			elif kind <= 8:
 				_paddock(pieces, c, size, rot)
+				paddocks.append({"key": "edge_%d" % made, "c": c, "size": size, "rot": rot})
 			else:
 				_barn(pieces, c, rot)
 			if not pieces.is_empty():

@@ -45,6 +45,7 @@ var shanties: CityShanties
 var cam: CityCamera
 var builder: CityBuilder
 var citizens: CityCitizens
+var animals: CityAnimals
 var hud: CityHud
 var world_env: WorldEnvironment
 var sun: DirectionalLight3D
@@ -160,6 +161,15 @@ func _ready() -> void:
 	citizens.roads = roads
 	add_child(citizens)
 
+	animals = CityAnimals.new()
+	animals.name = "Animals"
+	animals.city = self
+	animals.terrain = terrain
+	animals.roads = roads
+	animals.citizens = citizens
+	animals.nature = nature
+	add_child(animals)
+
 	hud = CityHud.new()
 	hud.name = "Hud"
 	add_child(hud)
@@ -178,6 +188,7 @@ func _ready() -> void:
 	_flush_world()
 	refresh_shanties()
 	citizens.sync_population(_population_total())
+	animals.rebuild()
 
 	EventBus.building_placed.connect(_on_building_placed)
 	EventBus.building_removed.connect(_on_building_removed)
@@ -448,6 +459,8 @@ func _spawn(uid: int, def_id: String, pos: Vector3, rot_y: float, animate: bool)
 			batch.set_hidden(uid, false))
 	if citizens != null:
 		citizens.building_added(uid)
+	if animals != null:
+		animals.mark_dirty()
 	building_spawned.emit(uid)
 
 ## Levels the pad, clears trees/grass and wears the yard. Returns pad height.
@@ -544,6 +557,8 @@ func _despawn(uid: int) -> void:
 		node.queue_free()
 	if citizens != null:
 		citizens.building_removed(uid)
+	if animals != null:
+		animals.mark_dirty()
 	if _selected_uid == uid:
 		_deselect()
 
@@ -583,6 +598,8 @@ func _swap(uid: int, new_def_id: String) -> void:
 		batch.set_hidden(uid, false))
 	if citizens != null:
 		citizens.building_added(uid)
+	if animals != null:
+		animals.mark_dirty()
 	if _selected_uid == uid:
 		_select(uid)
 
