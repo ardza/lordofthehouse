@@ -99,9 +99,9 @@ static func _lit(mat: Material) -> Material:
 	if _cache.has(key):
 		return _cache[key]
 	var m: BaseMaterial3D = bm.duplicate() as BaseMaterial3D
-	m.albedo_color = Color(1.18, 1.22, 1.1)
+	m.albedo_color = Color(1.08, 1.1, 1.02)
 	m.backlight_enabled = true
-	m.backlight = Color(0.32, 0.38, 0.16)
+	m.backlight = Color(0.26, 0.3, 0.13)
 	m.rim_enabled = true
 	m.rim = 0.25
 	m.rim_tint = 0.6
