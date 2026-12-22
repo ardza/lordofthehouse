@@ -1359,7 +1359,7 @@ class _Animal extends Node3D:
 		for m: Node in _model.find_children("*", "MeshInstance3D", true, false):
 			var mi := m as MeshInstance3D
 			var local: AABB = mi.get_aabb()
-			if mi.skin != null:
+			if mi.skin != null and mi.is_inside_tree() and mi.get_node_or_null(mi.skeleton) is Skeleton3D and mi.get_skin_reference() != null and mi.get_skin_reference().get_skeleton().is_valid():
 				var baked: ArrayMesh = mi.bake_mesh_from_current_skeleton_pose()
 				if baked != null:
 					local = baked.get_aabb()
