@@ -99,12 +99,17 @@ static func _lit(mat: Material) -> Material:
 	if _cache.has(key):
 		return _cache[key]
 	var m: BaseMaterial3D = bm.duplicate() as BaseMaterial3D
-	m.albedo_color = Color(1.08, 1.1, 1.02)
+	m.albedo_color = Color(0.95, 0.86, 0.9)
 	m.backlight_enabled = true
-	m.backlight = Color(0.26, 0.3, 0.13)
+	m.backlight = Color(0.2, 0.21, 0.13)
 	m.rim_enabled = true
-	m.rim = 0.25
+	m.rim = 0.2
 	m.rim_tint = 0.6
+	# Alpha-scissor cards lose coverage in the smaller mip levels, so distant
+	# crowns thinned to bare branches: a lower cut-off and alpha-to-coverage
+	# keep them full at every distance.
+	m.alpha_scissor_threshold = minf(m.alpha_scissor_threshold, 0.22)
+	m.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 	_cache[key] = m
 	return m
 

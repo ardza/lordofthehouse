@@ -112,6 +112,34 @@ func _run() -> void:
 			realm.set("zoom", 110.0 if shot == "mid" else (36.0 if shot == "forest" else 16.0))
 			realm.set("pitch", 50.0 if shot == "mid" else 38.0)
 			realm.set("yaw", 10.0)
+		"hamlet_close", "capital_close", "fief_close":
+			# the player's close camera over a hamlet, the capital, a fief castle
+			var terrain: RealmTerrain = realm.get("terrain")
+			var cap: Vector3 = realm.call("_seat_pos", "capital")
+			var spot: Vector3 = cap
+			if shot == "hamlet_close" and not terrain.hamlets.is_empty():
+				var best: float = 1e9
+				for hm: Dictionary in terrain.hamlets:
+					var hw: Vector2 = hm["w"]
+					var d: float = hw.distance_to(Vector2(cap.x, cap.z))
+					if d < best:
+						best = d
+						spot = Vector3(hw.x, terrain.surface_at(hw), hw.y)
+			elif shot == "fief_close":
+				var b: Vector3 = realm.call("_seat_pos", "horse_plains")
+				spot = cap.lerp(b, 0.4)
+				spot.y = terrain.surface_at(Vector2(spot.x, spot.z))
+				var c: RealmCastle = RealmCastle.new(terrain)
+				c.position = spot
+				c.scale = Vector3.ONE * 2.4
+				terrain.add_child(c)
+				c.setup({"name": "Ashford", "stage": 2, "lord_name": "Ser Aldric"}, realm.call("_colors", "player"), false)
+				terrain.add_ground(Vector2(spot.x, spot.z), 2.4 * RealmCastle.STONE_R * 1.6, 2.4 * RealmCastle.STONE_R * 1.05)
+			realm.call("select", "")
+			realm.set("focus", spot)
+			realm.set("zoom", 16.0)
+			realm.set("pitch", 38.0)
+			realm.set("yaw", 10.0)
 		"village":
 			realm.call("select", "horse_plains")
 			realm.set("_glide", true)

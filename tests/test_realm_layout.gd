@@ -89,6 +89,14 @@ func run(tree: SceneTree) -> Array[String]:
 	t.set_world_seed(7)
 	tree.root.add_child(t)
 	t.build(view_seats, fiefs.parcels())
+	var kinds: Dictionary = t.tree_kind_counts()
+	var total: int = 0
+	for k: StringName in kinds:
+		total += int(kinds[k])
+	var dead: int = int(kinds.get(&"dead", 0)) + int(kinds.get(&"snag", 0))
+	print("  realm trees: %d, dead/snag %.1f%%  %s" % [total, 100.0 * dead / maxf(total, 1.0), str(kinds)])
+	if total == 0 or float(dead) / float(total) > 0.06:
+		f.append("dead trees and snags are %.1f%% of trees (want <= 6%%)" % (100.0 * dead / maxf(total, 1.0)))
 	if t.rivers.is_empty():
 		f.append("no rivers")
 	if t.lakes.is_empty():

@@ -33,6 +33,8 @@ uniform sampler2D tex_rock_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform bool use_rock_normal = false;
 uniform sampler2D road_mask : filter_linear, repeat_disable;
 uniform float map_half = 112.0;
+// Settlement ground (RealmTerrain.add_ground): r = yard / no crops, g = paved.
+uniform sampler2D ground_mask : filter_linear, repeat_disable;
 
 varying vec3 v_world;
 varying vec3 v_normal;
@@ -187,6 +189,24 @@ void fragment() {
 	vec2 fe = abs(fract(fr / fsz) - 0.5);
 	float hedge = smoothstep(0.455, 0.5, max(fe.x, fe.y * 0.97));
 	vec3 hedge_col = mix(vec3(0.05, 0.075, 0.03), vec3(0.09, 0.10, 0.045), vnoise(xz * 4.0));
+	// Close-range detail: drill rows / ploughed ridges / tussocks so the
+	// strips read as crops, not smeared colour, when zoomed in.
+	float cam_d = length(CAMERA_POSITION_WORLD - w);
+	float close_k = 1.0 - smoothstep(12.0, 45.0, cam_d);
+	if (close_k > 0.0) {
+		float across = fh > 0.5 ? fr.x : fr.y;
+		float rows = 0.5 + 0.5 * sin(across * 34.0 + vnoise(xz * 2.0) * 1.5);
+		float grain = vnoise(xz * 16.0) * 0.6 + vnoise(xz * 41.0) * 0.4;
+		float detail;
+		if (fh < 0.52) {
+			detail = mix(0.78, 1.12, rows) * (0.9 + 0.2 * grain);        // standing crop rows
+		} else if (fh < 0.66) {
+			detail = mix(0.7, 1.15, smoothstep(0.2, 0.8, rows)) * (0.85 + 0.3 * grain);   // ploughed ridges
+		} else {
+			detail = 0.85 + 0.3 * grain;                                  // stubble / pasture tussocks
+		}
+		furrow = mix(furrow, furrow * detail, close_k);
+	}
 	field = mix(field * furrow, hedge_col, hedge * 0.85);
 
 	// Open country: meadow and scrub; heath and bracken on the moor.
@@ -203,14 +223,32 @@ void fragment() {
 	col = mix(col, mix(heath, bracken, smoothstep(0.6, 0.8, vnoise(xz * 0.35 + 9.0)) * 0.7), clamp(moor * 1.2, 0.0, 0.9));
 	vec2 ruv = (xz + vec2(map_half)) / (2.0 * map_half);
 	float near_road = texture(road_mask, ruv).r;
+	vec2 gm = texture(ground_mask, ruv).rg;
 	float farm_zone = max(v_mask.b, near_road * 0.5 * (1.0 - v_mask.r) * (1.0 - v_mask.g) * (1.0 - moor));
+	farm_zone *= (1.0 - gm.r) * (1.0 - smoothstep(0.72, 0.95, near_road));   // nothing farmed under buildings or on the road
 	float farm = clamp(farm_zone * smoothstep(0.2, 0.45, vnoise(xz * 0.07) * 0.6 + farm_zone * 0.55) * 1.7, 0.0, 1.0);
 	farm *= smoothstep(0.0, 1.2, edge);   // fields stop short of parcel boundaries (hedgerows)
 	col = mix(col, field, farm * (1.0 - smoothstep(0.08, 0.2, slope)));
 	// woods: dark floor with a crisp edge
-	col = mix(col, forest_floor, smoothstep(0.2, 0.55, v_mask.g));
+	col = mix(col, forest_floor, smoothstep(0.2, 0.55, v_mask.g) * (1.0 - gm.r));
+	// Settlement ground: trodden earth and village greens; cobbles / packed
+	// gravel at seats and castles.
+	float yard = smoothstep(0.45, 0.95, gm.r);
+	if (yard > 0.0) {
+		float g1 = vnoise(xz * 0.9 + 5.0);
+		vec3 earth = mix(vec3(0.15, 0.115, 0.075), vec3(0.19, 0.15, 0.10), vnoise(xz * 3.3)) * (0.9 + 0.2 * vnoise(xz * 12.0));
+		vec3 green = grass * vec3(1.0, 1.04, 0.95) * (0.9 + 0.15 * vnoise(xz * 5.0));
+		vec3 ground = mix(green, earth, smoothstep(0.35, 0.65, g1) * 0.8 + 0.1);
+		vec2 cq = xz * 3.2 + vec2(0.0, floor(xz.x * 3.2) * 0.5);
+		vec2 cf = abs(fract(cq) - 0.5);
+		float joints = smoothstep(0.36, 0.5, max(cf.x, cf.y));
+		vec3 cobble = mix(vec3(0.20, 0.185, 0.16), vec3(0.25, 0.23, 0.20), hash12(floor(cq))) * (1.0 - joints * 0.35);
+		cobble = mix(cobble, earth * 1.1, smoothstep(0.55, 0.8, vnoise(xz * 1.6 + 2.0)) * 0.35);   // worn to earth in places
+		ground = mix(ground, cobble, smoothstep(0.3, 0.8, gm.g));
+		col = mix(col, ground, yard * (1.0 - smoothstep(0.2, 0.35, slope)));
+	}
 	// Wetland: black fen (peat, rushes, standing water) or grey-green salt marsh.
-	float wet = v_aux.x;
+	float wet = v_aux.x * (1.0 - gm.r);
 	if (wet > 0.01) {
 		vec3 fen = mix(vec3(0.055, 0.07, 0.035), vec3(0.10, 0.11, 0.05), vnoise(xz * 2.3));
 		fen = mix(fen, vec3(0.03, 0.035, 0.02), smoothstep(0.55, 0.7, vnoise(xz * 1.4 + 7.0)) * 0.7);  // peat hags

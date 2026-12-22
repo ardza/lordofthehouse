@@ -711,10 +711,15 @@ func _refresh_fiefs(animate: bool) -> void:
 			terrain.add_child(c)
 			castles[id] = c
 			animate = false
+		var was: Vector3 = c.position
 		c.position = _fief_center(f)
 		if castle.has("map_pos"):
 			var cw: Vector2 = terrain.map_to_world(RealmFiefs._vec(castle["map_pos"]))
 			c.position = Vector3(cw.x, terrain.surface_at(cw), cw.y)
+		if not c.has_meta(&"ground") or was.distance_to(c.position) > 0.5:
+			# castle ground: packed gravel bailey, trodden earth round it, no crops or trees
+			c.set_meta(&"ground", true)
+			terrain.add_ground(Vector2(c.position.x, c.position.z), CASTLE_SCALE * RealmCastle.STONE_R * 1.6, CASTLE_SCALE * RealmCastle.STONE_R * 1.05)
 		var col: Dictionary = f.get("colors", {}) if f.get("colors", {}) is Dictionary else {}
 		if not col.has("primary"):
 			col = {"primary": _fief_color(f, int(fief_index.get(id, 0))), "secondary": Color(0.92, 0.86, 0.70)}

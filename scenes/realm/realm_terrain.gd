@@ -193,6 +193,7 @@ func build(seat_list: Array[Dictionary], parcel_list: Array[Dictionary]) -> void
 		build_seat_buildings(s)
 	_build_hamlets()
 	_flush_seats()
+	_update_ground_mask()
 
 func height_at(xz: Vector2) -> float:
 	var fx: float = (xz.x + HALF) / STEP
@@ -1134,6 +1135,73 @@ func set_roads(list: Array[Dictionary]) -> void:
 		road_paths.append((_roads[key] as Dictionary)["pts"] as PackedVector3Array)
 	_update_road_mask()
 
+# ---- settlement ground -----------------------------------------------------------
+# Nothing is farmed under buildings: every settlement, castle and camp clears
+# the crop strips (and the woods floor and marsh) from its footprint plus a
+# margin, and lays trodden earth and a green (r) with cobbles or packed
+# gravel at seats and castles (g). Fields start outside the margin.
+const GROUND_RES: int = 512
+const GROUND_MARGIN: float = 2.5
+var _ground_spots: Array[Vector4] = []    # x, z, yard radius, paved radius
+var _ground_img: Image
+var _ground_tex: ImageTexture
+
+## Clears farmland round a footprint at `w` (world xz): yard out to `r`,
+## cobbles / gravel out to `paved`. Also hides trees standing on it.
+func add_ground(w: Vector2, r: float, paved: float = 0.0) -> void:
+	_ground_spots.append(Vector4(w.x, w.y, r, paved))
+	if _ground_img != null:
+		_paint_ground(_ground_spots[_ground_spots.size() - 1])
+		_ground_tex.update(_ground_img)
+		_clear_trees(w, r * 0.85)
+
+func _update_ground_mask() -> void:
+	_ground_img = Image.create(GROUND_RES, GROUND_RES, false, Image.FORMAT_RG8)
+	_ground_img.fill(Color(0, 0, 0))
+	for sp: Vector4 in _ground_spots:
+		_paint_ground(sp)
+	_ground_tex = ImageTexture.create_from_image(_ground_img)
+	material.set_shader_parameter(&"ground_mask", _ground_tex)
+
+func _paint_ground(sp: Vector4) -> void:
+	var px: float = float(GROUND_RES) / (HALF * 2.0)
+	var outer: float = sp.z + GROUND_MARGIN
+	var cx: float = (sp.x + HALF) * px
+	var cz: float = (sp.y + HALF) * px
+	var rad: int = int(ceil(outer * px)) + 1
+	for dz: int in range(-rad, rad + 1):
+		for dx: int in range(-rad, rad + 1):
+			var x: int = int(cx) + dx
+			var z: int = int(cz) + dz
+			if x < 0 or z < 0 or x >= GROUND_RES or z >= GROUND_RES:
+				continue
+			var d: float = Vector2(float(x) + 0.5 - cx, float(z) + 0.5 - cz).length() / px
+			# a ragged edge, not a stamped disc
+			d += sin(atan2(float(dz), float(dx)) * 5.0 + sp.x) * sp.z * 0.08
+			var yard: float = 1.0 - smoothstep(sp.z, outer, d)
+			var pave: float = 0.0 if sp.w <= 0.0 else 1.0 - smoothstep(sp.w * 0.85, sp.w + 0.6, d)
+			var o: Color = _ground_img.get_pixel(x, z)
+			_ground_img.set_pixel(x, z, Color(maxf(o.r, yard), maxf(o.g, pave), 0.0))
+
+## Hides scattered trees inside a footprint added after the map was built
+## (a fief castle raised in a wood).
+func _clear_trees(w: Vector2, r: float) -> void:
+	var holder: Node = get_node_or_null("Trees")
+	if holder == null:
+		return
+	for c: Node in holder.get_children():
+		var mmi: MultiMeshInstance3D = c as MultiMeshInstance3D
+		if mmi == null or mmi.multimesh == null:
+			continue
+		var mm: MultiMesh = mmi.multimesh
+		var box: AABB = mm.get_aabb().grow(r)
+		if not box.has_point(Vector3(w.x, box.get_center().y, w.y)):
+			continue
+		for i: int in mm.instance_count:
+			var xf: Transform3D = mm.get_instance_transform(i)
+			if Vector2(xf.origin.x, xf.origin.z).distance_to(w) < r:
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), xf.origin))
+
 ## Farmland follows the roads: a soft proximity mask of every road that is at
 ## least a worn trail, rebuilt only when that set changes.
 var _road_mask_sig: String = ""
@@ -1530,33 +1598,33 @@ func _tree_kind(sv: Vector2i, t: int, mk: Color, th: float, forest: float, moor:
 	var u: float = _rand(sv, 7 + t)
 	var v: float = _rand(sv, 21 + t)
 	if forest > 0.05 and forest < 0.45:
-		# woodland fringe: undergrowth and young trees
-		if u < 0.3:
+		# woodland fringe: undergrowth, young trees, the odd dead one
+		if u < 0.25:
 			return &"fern"
-		if u < 0.5:
+		if u < 0.42:
 			return &"sapling"
-		if u < 0.62:
+		if u < 0.54:
 			return &"bush"
+		if u < 0.58:
+			return &"dead"
 	elif forest < 0.05:
 		if moor > 0.3:
-			return &"bush" if u < 0.7 else &"snag"
+			return &"bush" if u < 0.9 else &"snag"
 		if mk.b > 0.2 and u < 0.55:
 			return &"bush"           # hedgerows
 	if wet > 0.3:
-		return &"birch" if u < 0.55 else (&"snag" if u < 0.75 else &"bush")
+		return &"birch" if u < 0.65 else (&"snag" if u < 0.75 else &"bush")
 	if mk.r > 0.5 or th > 8.0 or biome == Biome.MOUNTAIN:
-		if u < 0.06:
+		if u < 0.03:
 			return &"snag"
 		return &"pine" if v < 0.5 else &"spruce"
 	match biome:
 		Biome.FOREST:
-			if u < 0.07:
-				return &"dead"
-			if u < 0.4:
+			if u < 0.42:
 				return &"oak"
-			if u < 0.72:
+			if u < 0.76:
 				return &"beech"
-			if u < 0.92:
+			if u < 0.94:
 				return &"birch"
 			return &"pine"
 		Biome.COAST:
@@ -1564,7 +1632,7 @@ func _tree_kind(sv: Vector2i, t: int, mk: Color, th: float, forest: float, moor:
 		Biome.PLAINS:
 			return &"oak" if u < 0.8 else &"birch"
 		Biome.FEN:
-			return &"birch" if u < 0.5 else (&"dead" if u < 0.65 else &"oak")
+			return &"birch" if u < 0.55 else (&"dead" if u < 0.65 else &"oak")
 	if u < 0.55:
 		return &"oak"
 	if u < 0.75:
@@ -1622,18 +1690,27 @@ static func tree_model(kind: StringName) -> ArrayMesh:
 
 ## Trees are batched per (kind, variant, chunk) so chunks frustum-cull and
 ## swap to a cheap LOD in the distance.
-const TREE_CHUNK: float = 56.0
+## Small chunks so the near / far switch (by batch centre) is tight.
+const TREE_CHUNK: float = 28.0
 const TREE_LOD_DIST: float = 115.0
 ## The model trees switch to their far LOD sooner (LOD1 is ~1k triangles).
-const MODEL_LOD_DIST: float = 50.0
+const MODEL_LOD_DIST: float = 34.0
+## Undergrowth (ferns, bushes, saplings) is not drawn beyond this.
+const UNDERGROWTH_DIST: float = 130.0
 ## Undergrowth casts no shadow (a few pixels of shade, many triangles).
 const NO_SHADOW_KINDS: Array[StringName] = [&"fern", &"bush", &"sapling", &"scrub"]
 var _tree_batches: Dictionary = {}     # "kind|variant|cx|cz" -> [xforms, tints]
+var _tree_kinds: Dictionary = {}       # kind -> count (tests / tuning)
+
+## Trees placed per kind (StringName -> int).
+func tree_kind_counts() -> Dictionary:
+	return _tree_kinds.duplicate()
 
 func _add_tree(kind: StringName, variant: int, xf: Transform3D, tint: Color) -> void:
 	var cx: int = int(floor((xf.origin.x + HALF) / TREE_CHUNK))
 	var cz: int = int(floor((xf.origin.z + HALF) / TREE_CHUNK))
 	var key: String = "%s|%d|%d|%d" % [kind, variant, cx, cz]
+	_tree_kinds[kind] = int(_tree_kinds.get(kind, 0)) + 1
 	if not _tree_batches.has(key):
 		_tree_batches[key] = [[] as Array[Transform3D], [] as Array[Color]]
 	var b: Array = _tree_batches[key]
@@ -1677,13 +1754,34 @@ func _flush_trees() -> void:
 				pass
 			elif lod == 0:
 				mmi.visibility_range_end = MODEL_LOD_DIST if Foliage.uses_models() else TREE_LOD_DIST
+				mmi.visibility_range_end_margin = 6.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				if NO_SHADOW_KINDS.has(kind):
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mmi.visibility_range_end_margin = 20.0
-				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				elif Foliage.uses_models():
+					# Near trees draw full detail, but cast their shadow from the
+					# far LOD (a shadow-only copy): the shadow passes cost less
+					# than half as many triangles and look the same.
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					var sh: MultiMeshInstance3D = MultiMeshInstance3D.new()
+					var smm: MultiMesh = MultiMesh.new()
+					smm.transform_format = MultiMesh.TRANSFORM_3D
+					smm.mesh = Foliage.mesh(spec["foliage"] as Foliage.Kind, variant, 1)
+					smm.instance_count = xs.size()
+					for i: int in xs.size():
+						smm.set_instance_transform(i, mm.get_instance_transform(i))
+					sh.multimesh = smm
+					sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+					sh.visibility_range_end = MODEL_LOD_DIST
+					sh.visibility_range_end_margin = 6.0
+					sh.set_meta(&"shadow", true)
+					holder.add_child(sh)
 			else:
 				mmi.visibility_range_begin = MODEL_LOD_DIST if Foliage.uses_models() else TREE_LOD_DIST
-				mmi.visibility_range_begin_margin = 20.0
+				mmi.visibility_range_begin_margin = 6.0
+				if NO_SHADOW_KINDS.has(kind):
+					mmi.visibility_range_end = UNDERGROWTH_DIST
+					mmi.visibility_range_end_margin = 10.0
 				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mmi)
@@ -1696,7 +1794,7 @@ func tree_count() -> int:
 		return 0
 	for c: Node in holder.get_children():
 		var mmi: MultiMeshInstance3D = c as MultiMeshInstance3D
-		if mmi != null and mmi.visibility_range_begin <= 0.0:
+		if mmi != null and mmi.visibility_range_begin <= 0.0 and not mmi.has_meta(&"shadow"):
 			n += mmi.multimesh.instance_count
 	return n
 
@@ -1843,6 +1941,8 @@ func _pack_houses(base: Vector3, k: float, rng: RandomNumberGenerator, taken: Ar
 ## a gatehouse facing the camera (+Z), and a few houses outside the gate.
 func _layout_capital(base: Vector3, rng: RandomNumberGenerator, info: Dictionary) -> void:
 	var k: float = CAPITAL_K
+	# cobbles inside the wall, trodden earth and greens out to the suburbs
+	add_ground(Vector2(base.x, base.z), (CAPITAL_WALL_R + 12.0) * k, (CAPITAL_WALL_R + 1.0) * k)
 	var taken: Array[Vector3] = []          # x, z, radius (metres)
 	_place("keep", base, k, Vector2(0, -6), 0.0, Vector3.ONE * 1.3)
 	taken.append(Vector3(0, -6, 14.5))
@@ -1892,6 +1992,7 @@ func _layout_capital(base: Vector3, rng: RandomNumberGenerator, info: Dictionary
 func _layout_village(s: Dictionary, base: Vector3, rng: RandomNumberGenerator, info: Dictionary) -> void:
 	var k: float = VILLAGE_K
 	var taken: Array[Vector3] = []
+	add_ground(Vector2(base.x, base.z), 30.0 * k, 7.0 * k)
 	_place("well", base, k, Vector2.ZERO, rng.randf() * TAU, Vector3.ONE * 1.5)
 	taken.append(Vector3(0, 0, 5.0))
 	var trade: String = "windmill"
@@ -1925,6 +2026,7 @@ func _build_hamlets() -> void:
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = hash(String(hm["key"])) + world_seed
 		var taken: Array[Vector3] = [Vector3(0, 0, 3.0)]
+		add_ground(w, 21.0 * HAMLET_K, 0.0)
 		var roll: float = rng.randf()
 		if roll < 0.3:
 			_place("well", base, HAMLET_K, Vector2.ZERO, rng.randf() * TAU)
