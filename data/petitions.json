@@ -5,6 +5,9 @@
    "title": "The Matter of the Goose",
    "from": "Two Farmers and a Goose",
    "portrait": "rogue_hooded",
+   "companions": [
+    "goose"
+   ],
    "seal": "faction:commoners",
    "urgency": "low",
    "deadline_days": 40,
@@ -1258,6 +1261,9 @@
    "title": "The Goose Feud",
    "from": "The Younger Farmer",
    "portrait": "rogue_hooded",
+   "companions": [
+    "goose"
+   ],
    "seal": "faction:commoners",
    "urgency": "low",
    "deadline_days": 40,

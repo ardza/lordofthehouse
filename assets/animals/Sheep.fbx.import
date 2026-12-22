@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cdh4dym7vdttt"
-path="res://.godot/imported/chicken.glb-d582d87ff9f196681703d8c174ec5f77.scn"
+uid="uid://cbgh5rcj2t412"
+path="res://.godot/imported/Sheep.fbx-47313097c02b0fa33d45c2523bfdec5f.scn"
 
 [deps]
 
-source_file="res://assets/candidates/animals/chicken.glb"
-dest_files=["res://.godot/imported/chicken.glb-d582d87ff9f196681703d8c174ec5f77.scn"]
+source_file="res://assets/animals/Sheep.fbx"
+dest_files=["res://.godot/imported/Sheep.fbx-47313097c02b0fa33d45c2523bfdec5f.scn"]
 
 [params]
 
@@ -33,7 +33,7 @@ meshes/force_disable_compression=false
 skins/use_named_skins=true
 animation/import=true
 animation/fps=30
-animation/trimming=false
+animation/trimming=true
 animation/remove_immutable_tracks=true
 animation/import_rest_as_RESET=false
 import_script/path=""
@@ -41,6 +41,7 @@ materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
 _subresources={}
-gltf/naming_version=2
-gltf/embedded_image_handling=1
-gltf/texture_map_mode=1
+fbx/importer=0
+fbx/allow_geometry_helper_nodes=false
+fbx/embedded_image_handling=1
+fbx/naming_version=2

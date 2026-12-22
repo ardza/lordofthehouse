@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://btwpaacqco06s"
-path="res://.godot/imported/chicken_ChickenNorm.png-0b785480338f251dada5955d9be4986c.ctex"
+uid="uid://bk7px5shqjhu4"
+path="res://.godot/imported/robe_brown_hessian_380_nor_gl.jpg-5d7054a35030717f7910e55be3f29266.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "5c09db3aa877bd645462ec1608077ae5"
+"md5": "2312019d8905a729dddd84eaac6edff0"
 }
 
 [deps]
 
-source_file="res://assets/candidates/animals/chicken_ChickenNorm.png"
-dest_files=["res://.godot/imported/chicken_ChickenNorm.png-0b785480338f251dada5955d9be4986c.ctex"]
+source_file="res://assets/outfits/robe_brown_hessian_380_nor_gl.jpg"
+dest_files=["res://.godot/imported/robe_brown_hessian_380_nor_gl.jpg-5d7054a35030717f7910e55be3f29266.ctex"]
 
 [params]
 

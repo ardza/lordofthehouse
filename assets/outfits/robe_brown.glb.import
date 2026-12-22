@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cgp615apxyv64"
-path="res://.godot/imported/dog.glb-7affe56eb5866246679d4b7270edac2b.scn"
+uid="uid://15aqd0jgvx03"
+path="res://.godot/imported/robe_brown.glb-fa9df4106b7b5419705fb34a857b1455.scn"
 
 [deps]
 
-source_file="res://assets/candidates/animals/dog.glb"
-dest_files=["res://.godot/imported/dog.glb-7affe56eb5866246679d4b7270edac2b.scn"]
+source_file="res://assets/outfits/robe_brown.glb"
+dest_files=["res://.godot/imported/robe_brown.glb-fa9df4106b7b5419705fb34a857b1455.scn"]
 
 [params]
 
@@ -40,7 +40,20 @@ import_script/path=""
 materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
-_subresources={}
+_subresources={
+"nodes": {
+"PATH:human_male/Skeleton3D": {
+"retarget/bone_map": Resource("res://assets/candidates/anims/bonemap_mrpg.tres"),
+"retarget/bone_renamer/rename_bones": true,
+"retarget/bone_renamer/unique_node/make_unique": true,
+"retarget/bone_renamer/unique_node/skeleton_name": "GeneralSkeleton",
+"retarget/rest_fixer/apply_node_transforms": true,
+"retarget/rest_fixer/fix_silhouette/enable": true,
+"retarget/rest_fixer/normalize_position_tracks": true,
+"retarget/rest_fixer/overwrite_axis": true
+}
+}
+}
 gltf/naming_version=2
 gltf/embedded_image_handling=1
 gltf/texture_map_mode=1

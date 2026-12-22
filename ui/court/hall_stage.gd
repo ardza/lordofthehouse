@@ -22,7 +22,30 @@ const PIER_Z: Array[float] = [-2.0, -6.4, -10.8]
 const TRUSS_Z: Array[float] = [2.4, -2.0, -6.4, -10.8, -15.2]
 const PETITIONER_POS: Vector3 = Vector3(0, 0, -5.2)
 const LOOK_HOME: Vector3 = Vector3(0, -0.6, -6.6)
-const COUNCIL_SPOTS: Array[Vector3] = [Vector3(-2.2, 0, -3.9), Vector3(2.2, 0, -3.9), Vector3(-2.6, 0, -5.6), Vector3(2.6, 0, -5.6)]
+## Where each councillor stands (and puts his feet when seated: the bench
+## is SIT_BACK behind, toward the wall).
+const COUNCIL_SPOTS: Array[Vector3] = [Vector3(-2.3, 0, -3.8), Vector3(2.3, 0, -3.8), Vector3(-2.3, 0, -5.2), Vector3(2.3, 0, -5.2)]
+const SIT_BACK: float = 0.3
+## Seated hand variant per seat (see _SitPose): Marshal's hands on his
+## thighs, Coin and Steward folded in the lap, Spymaster leaning in.
+const SEAT_SIT: Dictionary = {"marshal": 0, "coin": 3, "spymaster": 1, "steward": 3}
+const OUTFIT_DIR: String = "res://assets/outfits/"
+const BENCH: String = "res://assets/props/bench/Bench.gltf"
+## Animals that come to court: [scene, length m, walk clip, idle clip, walk speed m/s].
+const ANIMAL_DIR: String = "res://assets/animals/"
+const ANIMALS: Dictionary = {
+	"goose": ["goose.glb", 0.66, "Waddle", "Peck", 0.32],
+	"chicken": ["chicken.glb", 0.42, "Walk", "Pecking1", 0.3],
+	"dog": ["dog.glb", 0.85, "Walking", "Idle", 0.7],
+	"pig": ["Pig.fbx", 1.1, "", "Armature|Idle", 0.0],
+	"sheep": ["Sheep.fbx", 1.1, "", "Armature|Idle", 0.0],
+	"cow": ["Cow.fbx", 2.0, "Armature|WalkSlow", "Armature|Idle", 0.45],
+}
+## Words in a petition that bring an animal when the data names none.
+const ANIMAL_WORDS: Dictionary = {
+	"goose": "goose", "geese": "goose", "chicken": "chicken", "hen": "chicken", "pig": "pig", "swine": "pig",
+	"sheep": "sheep", "ewe": "sheep", "cow": "cow", "dog": "dog", "hound": "dog",
+}
 const THRONE: Vector3 = Vector3(0, 0, 1.5)
 
 ## KayKit portrait ids in game data -> grounded mrpg bodies.
@@ -37,13 +60,13 @@ const SEAT_MODEL: Dictionary = {
 }
 ## Robe dye per seat. The Spymaster wears charcoal, near-black.
 const SEAT_DYE: Dictionary = {
-	"coin": Color(0.42, 0.62, 0.46), "spymaster": Color(0.32, 0.31, 0.34), "steward": Color(0.95, 0.82, 0.62),
+	"coin": Color(0.42, 0.62, 0.46), "steward": Color(0.95, 0.82, 0.62),
 }
 ## Two looks per faction row: [model, dye].
 const FACTION_DRESS: Dictionary = {
 	"commoners": [["mrpg_peasant", Color(0.82, 0.7, 0.52)], ["mrpg_peasant_f", Color(0.62, 0.66, 0.5)]],
 	"merchants": [["mrpg_peasant", Color(0.36, 0.56, 0.5)], ["mrpg_peasant_f", Color(0.85, 0.66, 0.34)]],
-	"clergy": [["mrpg_peasant_f", Color(1.25, 1.2, 1.1)], ["mrpg_peasant_f", Color(0.5, 0.48, 0.5)]],
+	"clergy": [["mrpg_peasant", Color(1, 1, 1)], ["mrpg_peasant_f", Color(1, 1, 1)]],
 	"nobles": [["mrpg_peasant_f", Color(0.62, 0.32, 0.66)], ["mrpg_peasant", Color(0.75, 0.22, 0.22)]],
 	"army": [["mrpg_man_at_arms", Color(1, 1, 1)], ["mrpg_levy", Color(1, 1, 1)]],
 }
@@ -88,6 +111,7 @@ var _duelists: Array[CharacterVisual] = []
 var _guards: Array[CharacterVisual] = []
 ## Second and third petitioners and anything they brought.
 var _extras: Array[Node3D] = []
+var _benches_made: bool = false
 var _glance_t: float = 2.0
 var _mats: Dictionary = {}
 
@@ -400,10 +424,7 @@ func _build_carpet_and_rail() -> void:
 	# Long benches down the side aisles, under the banners.
 	for bz: float in [-4.2, -8.6, -13.0]:
 		for side: float in [-1.0, 1.0]:
-			var bx: float = side * (HALL_HALF - 0.75)
-			_box(Vector3(0.42, 0.08, 1.9), Vector3(bx, 0.46, bz), wood)
-			for lz: float in [-0.75, 0.75]:
-				_box(Vector3(0.36, 0.42, 0.08), Vector3(bx, 0.21, bz + lz), wood)
+			_bench(Vector3(side * (HALL_HALF - 0.75), 0, bz), 1.9, 0.46, side)
 
 ## The house charge painted once into a texture (the cloth shader tints it
 ## with the second colour), so every game emblem shows on the 3D banners.
@@ -675,6 +696,8 @@ func set_cast(hearing: Dictionary, extra_models: Array[String]) -> void:
 			_dye(petitioner, Color(0.55, 0.3, 0.6) if pm == "mrpg_peasant_f" else Color(0.32, 0.38, 0.62))
 		elif portrait == "mage":
 			_dye(petitioner, Color(1.2, 1.15, 1.05))
+		if _is_cleric(hearing) and CIVILIAN.has(pm):
+			_robe(petitioner, "robe_brown")
 		_pose(petitioner, 2)
 		_add_companions(hearing, pm)
 	var council: Array = UiStyle.arr(hearing, "council")
@@ -682,13 +705,17 @@ func set_cast(hearing: Dictionary, extra_models: Array[String]) -> void:
 		var cd: Dictionary = council[i]
 		var seat: String = UiStyle.s(cd, "seat")
 		var spot: Vector3 = COUNCIL_SPOTS[i]
-		var cv := _spawn(_council_model(seat, UiStyle.s(cd, "portrait")), spot, Vector3(0, 0, spot.z + 1.2))
+		var cv := _spawn(_council_model(seat, UiStyle.s(cd, "portrait")), spot, Vector3(0, 0, spot.z))
 		cv.set_team_colors(_primary, _secondary)
 		_hair(cv, i * 2 + 2)
 		_pose(cv, int(SEAT_POSE.get(seat, 4)))
 		if SEAT_DYE.has(seat):
 			_dye(cv, SEAT_DYE[seat] as Color)
+		if seat == "spymaster":
+			_robe(cv, "robe_dark")
+		_seat(cv, int(SEAT_SIT.get(seat, 0)))
 		councillors.append(cv)
+	_place_benches()
 	var fac: Array = UiStyle.arr(hearing, "crowd")
 	var slot: int = 0
 	var cols: int = maxi(1, fac.size())
@@ -714,6 +741,8 @@ func set_cast(hearing: Dictionary, extra_models: Array[String]) -> void:
 			_pose(cv2, CROWD_POSES[slot % CROWD_POSES.size()])
 			if faction == "army":
 				cv2.set_team_colors(_primary, _secondary)
+			elif faction == "clergy":
+				_robe(cv2, "robe_brown")
 			elif dye != Color(1, 1, 1):
 				_dye(cv2, dye)
 			crowd.append({"node": cv2, "faction": faction, "home": pos})
@@ -758,6 +787,105 @@ func _add_companions(hearing: Dictionary, model: String) -> void:
 			var prop: Node3D = _place(path, PETITIONER_POS + Vector3(-0.6, 0, 0.25), 0.4, ab.size * sc)
 			_extras.append(prop)
 			break
+	_add_animals(hearing, text)
+
+## The petition's own `companions` (e.g. ["goose"]), else any animal its
+## name or title mentions. They wander and peck at the petitioners' feet.
+func _add_animals(hearing: Dictionary, text: String) -> void:
+	var kinds: Array[String] = []
+	for c: Variant in UiStyle.arr(hearing, "companions"):
+		if ANIMALS.has(str(c)) and not kinds.has(str(c)):
+			kinds.append(str(c))
+	if kinds.is_empty():
+		for w: String in text.split(" ", false):
+			var bare: String = w.strip_edges().trim_suffix(",").trim_suffix(".").trim_suffix("'s")
+			if ANIMAL_WORDS.has(bare) and not kinds.has(str(ANIMAL_WORDS[bare])):
+				kinds.append(str(ANIMAL_WORDS[bare]))
+	var spots: Array[Vector3] = [Vector3(0.4, 0, 0.6), Vector3(-0.5, 0, 0.75), Vector3(0.9, 0, 0.9)]
+	for i: int in mini(kinds.size(), spots.size()):
+		var a := _Animal.new()
+		a.def = ANIMALS[kinds[i]] as Array
+		a.home = PETITIONER_POS + spots[i]
+		a.position = a.home
+		add_child(a)
+		_extras.append(a)
+
+## Clergy petitions (sealed by the clergy, from one person) come robed.
+static func _is_cleric(hearing: Dictionary) -> bool:
+	var seal: String = UiStyle.s(hearing, "seal")
+	var who: String = UiStyle.s(hearing, "petitioner").to_lower()
+	if seal == "faction:clergy" and petitioner_count(who) == 1:
+		return true
+	for k: String in ["brother ", "father ", "abbot", "abbess", "prior ", "monk", "priest", "friar", "sister "]:
+		if who.contains(k):
+			return true
+	return false
+
+## Hooded robe over the body: the outfit's skinned meshes bound to this
+## skeleton by bone name (same armature), hair hidden under the hood.
+func _robe(v: CharacterVisual, outfit: String) -> void:
+	var sks: Array[Node] = v.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return
+	var sk: Skeleton3D = sks[0] as Skeleton3D
+	for m: Node in sk.find_children("*", "MeshInstance3D", true, false):
+		if String(m.name).contains("hair"):
+			(m as MeshInstance3D).visible = false
+	var src: Node = _scene(OUTFIT_DIR + outfit + ".glb").instantiate()
+	for m: Node in src.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		var copy := MeshInstance3D.new()
+		copy.name = "Outfit_" + mi.name
+		copy.mesh = mi.mesh
+		copy.skin = mi.skin
+		sk.add_child(copy)
+		copy.skeleton = NodePath("..")
+	src.free()
+	_heights.erase(v)
+
+## Sits a councillor on the bench behind his spot (feet at the spot). Armed
+## councillors leave their weapons at the door.
+func _seat(v: CharacterVisual, hands: int) -> void:
+	var sks: Array[Node] = v.find_children("*", "Skeleton3D", true, false)
+	if sks.is_empty():
+		return
+	var sk: Skeleton3D = sks[0] as Skeleton3D
+	for m: Node in v.find_children("*", "MeshInstance3D", true, false):
+		var mi := m as MeshInstance3D
+		if mi.skin == null and not String(mi.name).begins_with("Outfit_"):
+			mi.visible = false
+	var sit := _SitPose.new()
+	sit.name = "SitPose"
+	sit.variant = hands
+	sit.back_m = SIT_BACK
+	sk.add_child(sit)
+	sit.setup(sk)
+	v.set_meta(&"sit", sit)
+
+## A MegaKit bench of `run` m along z at `seat_h` m, its back (if any)
+## toward `wall_side` (-1 left wall, +1 right wall).
+func _bench(at: Vector3, run: float, seat_h: float, wall_side: float) -> void:
+	var ab: AABB = _bounds(BENCH)
+	var long_x: bool = ab.size.x >= ab.size.z
+	var sc: float = seat_h / maxf(ab.size.y, 0.001)
+	var depth: float = (ab.size.z if long_x else ab.size.x) * sc
+	var yaw: float = (PI * 0.5 if long_x else 0.0) + (PI if wall_side > 0.0 else 0.0)
+	var size := Vector3(run, seat_h, depth) if long_x else Vector3(depth, seat_h, run)
+	_place(BENCH, at, yaw, size)
+
+## Benches under the seated council, one per side, sized to the seat height.
+func _place_benches() -> void:
+	if _benches_made or councillors.is_empty():
+		return
+	var sit: _SitPose = councillors[0].get_meta(&"sit", null) as _SitPose
+	if sit == null:
+		return
+	_benches_made = true
+	var seat_h: float = sit.seat_height_m()
+	var run: float = absf(COUNCIL_SPOTS[0].z - COUNCIL_SPOTS[2].z) + 1.3
+	var zc: float = (COUNCIL_SPOTS[0].z + COUNCIL_SPOTS[2].z) * 0.5
+	for side: float in [-1.0, 1.0]:
+		_bench(Vector3(side * (absf(COUNCIL_SPOTS[0].x) + SIT_BACK + 0.02), 0, zc), run, seat_h, side)
 
 func _pose(v: CharacterVisual, arms: int) -> void:
 	if v == null or not v.has_meta(&"head") or not CIVILIAN.has(String(v.model_id)):
@@ -823,11 +951,13 @@ func step_forward(i: int, forward: bool) -> void:
 	var v: CharacterVisual = councillors[i]
 	var home: Vector3 = COUNCIL_SPOTS[i]
 	var dest: Vector3 = home + Vector3(-signf(home.x) * 0.55, 0, 0.7) if forward else home
-	v.play(&"walk")
-	_free_arms(v, 0.0)
-	face_toward(v, dest)
 	var tw: Tween = create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	var sit: _SitPose = v.get_meta(&"sit", null) as _SitPose
+	if forward and sit != null:
+		# Rise from the bench first.
+		tw.tween_property(sit, "influence", 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(_start_walk.bind(v, dest))
 	tw.tween_property(v, "position", dest, 0.6).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(_arrive.bind(v, forward, home))
 	if forward:
@@ -835,12 +965,19 @@ func step_forward(i: int, forward: bool) -> void:
 	else:
 		look_home()
 
+func _start_walk(v: CharacterVisual, dest: Vector3) -> void:
+	if not is_instance_valid(v):
+		return
+	v.play(&"walk")
+	_free_arms(v, 0.0)
+	face_toward(v, dest)
+
 func _arrive(v: CharacterVisual, forward: bool, home: Vector3) -> void:
 	if not is_instance_valid(v):
 		return
 	v.play(&"idle")
 	_hold_arms(v)
-	var target: Vector3 = Vector3(_cam_base.x, 0, _cam_base.z) if forward else Vector3(0, 0, home.z + 1.2)
+	var target: Vector3 = Vector3(_cam_base.x, 0, _cam_base.z) if forward else Vector3(0, 0, home.z)
 	var from: float = v.rotation.y
 	var to: float = from
 	var d: Vector3 = target - v.position
@@ -852,6 +989,9 @@ func _arrive(v: CharacterVisual, forward: bool, home: Vector3) -> void:
 	var h: _BodyPose = v.get_meta(&"head", null) as _BodyPose
 	if h != null:
 		tw.parallel().tween_property(h, "pitch", -0.28 if forward else 0.0, 0.4).set_trans(Tween.TRANS_SINE)
+	var sit: _SitPose = v.get_meta(&"sit", null) as _SitPose
+	if sit != null and not forward:
+		tw.tween_property(sit, "influence", 1.0, 0.5).set_trans(Tween.TRANS_SINE)
 
 ## Faction folk who like the verdict edge forward; those who don't, back off.
 func crowd_lean(lean_by_faction: Dictionary) -> void:
@@ -1073,3 +1213,184 @@ class _BodyPose extends SkeletonModifier3D:
 			return
 		var q: Quaternion = Quaternion.IDENTITY.slerp(Quaternion(v.normalized(), t.normalized()), arm_w)
 		sk.set_bone_global_pose(bone, Transform3D(Basis(q) * p.basis, p.origin))
+
+## Seated on a bench, ported from tools/render_mounts.gd (MRPG skeleton
+## space: +Z forward, +X the character's left). The pelvis sits back_m behind
+## the body's origin (over the bench) with the hip joints on the seat, thighs
+## level and a little apart, knees at about 90 degrees, shins vertical, feet
+## flat; torso upright. Hands by variant: 0 on the thighs, 1 forearms on the
+## knees leaning in, 3 folded in the lap. `influence` 0..1 stands him up.
+class _SitPose extends SkeletonModifier3D:
+	var variant: int = 0
+	var back_m: float = 0.3
+	var metre: float = 1.0
+	var _hips: int = -1
+	var _spine: int = -1
+	var _legs: Array[PackedInt32Array] = []
+	var _arms: Array[PackedInt32Array] = []
+	var _foot_rest: Array[Basis] = []
+	var _hips_rest: Basis = Basis.IDENTITY
+	var _spine_rest: Basis = Basis.IDENTITY
+	var _hip_rest_y: float = 0.9
+
+	func setup(sk: Skeleton3D) -> void:
+		_hips = sk.find_bone("Hips")
+		_spine = sk.find_bone("Spine")
+		_hips_rest = sk.get_bone_global_rest(_hips).basis.orthonormalized()
+		_spine_rest = sk.get_bone_global_rest(_spine).basis.orthonormalized()
+		_hip_rest_y = sk.get_bone_global_rest(_hips).origin.y
+		for side: String in ["Left", "Right"]:
+			var c := PackedInt32Array([sk.find_bone(side + "UpperLeg"), sk.find_bone(side + "LowerLeg"),
+				sk.find_bone(side + "Foot"), sk.find_bone(side + "Toes")])
+			_legs.append(c)
+			_foot_rest.append(sk.get_bone_global_rest(c[2]).basis.orthonormalized())
+			_arms.append(PackedInt32Array([sk.find_bone(side + "UpperArm"), sk.find_bone(side + "LowerArm"),
+				sk.find_bone(side + "Hand")]))
+		# Skeleton units per metre: undo every scale between here and the body.
+		var s: float = 1.0
+		var n: Node = sk
+		while n != null and not (n is CharacterVisual):
+			if n is Node3D:
+				s *= (n as Node3D).scale.x
+			n = n.get_parent()
+		metre = 1.0 / maxf(s, 0.0001)
+
+	func _knee_y() -> float:
+		var sk: Skeleton3D = get_skeleton()
+		var ankle_y: float = sk.get_bone_global_rest(_legs[0][2]).origin.y
+		var lb: float = sk.get_bone_global_rest(_legs[0][1]).origin.distance_to(sk.get_bone_global_rest(_legs[0][2]).origin)
+		return ankle_y + lb
+
+	## Seat height in metres: under the thighs (hip joint less half a thigh).
+	func seat_height_m() -> float:
+		return _knee_y() / metre - 0.085
+
+	func _aim(sk: Skeleton3D, bone: int, child: int, dir: Vector3) -> void:
+		var p: Transform3D = sk.get_bone_global_pose(bone)
+		var cur: Vector3 = sk.get_bone_global_pose(child).origin - p.origin
+		if cur.length() < 0.00001:
+			return
+		var q := Quaternion(cur.normalized(), dir.normalized())
+		sk.set_bone_global_pose(bone, Transform3D(Basis(q) * p.basis, p.origin))
+
+	func _process_modification_with_delta(_delta: float) -> void:
+		var sk: Skeleton3D = get_skeleton()
+		if sk == null or _hips < 0 or _legs.size() < 2:
+			return
+		var upleg_off: float = _hip_rest_y - sk.get_bone_global_rest(_legs[0][0]).origin.y
+		var hip_y: float = _knee_y() + upleg_off
+		var tilt: float = -4.0 if variant != 1 else 14.0
+		sk.set_bone_global_pose(_hips, Transform3D(_hips_rest, Vector3(0.0, hip_y, -back_m * metre)))
+		var sp: Transform3D = sk.get_bone_global_pose(_spine)
+		sk.set_bone_global_pose(_spine, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(tilt)) * _spine_rest, sp.origin))
+		for i: int in 2:
+			var sd: float = 1.0 if i == 0 else -1.0
+			var c: PackedInt32Array = _legs[i]
+			_aim(sk, c[0], c[1], Vector3(0.1 * sd, -0.03, 1.0))
+			_aim(sk, c[1], c[2], Vector3(0.02 * sd, -1.0, 0.06 if variant != 1 else 0.14))
+			var f: Transform3D = sk.get_bone_global_pose(c[2])
+			sk.set_bone_global_pose(c[2], Transform3D(_foot_rest[i], f.origin))
+			var a: PackedInt32Array = _arms[i]
+			match variant:
+				1:
+					_aim(sk, a[0], a[1], Vector3(0.12 * sd, -0.75, 0.62))
+					_aim(sk, a[1], a[2], Vector3(-0.25 * sd, -0.25, 1.0))
+				3:
+					_aim(sk, a[0], a[1], Vector3(0.1 * sd, -0.95, 0.25))
+					_aim(sk, a[1], a[2], Vector3(-0.75 * sd, -0.2, 0.65))
+				_:
+					_aim(sk, a[0], a[1], Vector3(0.14 * sd, -0.9, 0.38))
+					_aim(sk, a[1], a[2], Vector3(-0.1 * sd, -0.62, 0.8))
+
+## A farm animal brought to court: it pecks or idles, then wanders a little
+## way and back around its home spot. def: see HallStage.ANIMALS.
+class _Animal extends Node3D:
+	var def: Array = []
+	var home: Vector3 = Vector3.ZERO
+	var radius: float = 0.5
+	var _model: Node3D
+	var _ap: AnimationPlayer
+	var _walk: String = ""
+	var _idle: String = ""
+	var _target: Vector3 = Vector3.ZERO
+	var _walking: bool = false
+	var _wait: float = 0.0
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		_model = (load(HallStage.ANIMAL_DIR + str(def[0])) as PackedScene).instantiate() as Node3D
+		for extra: Node in _model.find_children("*", "Camera3D", true, false) + _model.find_children("*", "Light3D", true, false):
+			extra.free()
+		add_child(_model)
+		_ap = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		_walk = _clip(str(def[2]))
+		_idle = _clip(str(def[3]))
+		if _ap != null:
+			for clip: String in [_walk, _idle]:
+				if clip != "":
+					_ap.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+			if _idle != "":
+				_ap.play(_idle)
+				_ap.seek(randf() * _ap.current_animation_length, true)
+		_fit(float(def[1]))
+		rotation.y = randf() * TAU
+		_wait = randf_range(0.5, 2.0)
+
+	func _clip(n: String) -> String:
+		if n == "" or _ap == null:
+			return ""
+		for a: String in _ap.get_animation_list():
+			if a == n or a.ends_with("|" + n) or a.get_slice("|", 1) == n.get_slice("|", 1):
+				return a
+		return ""
+
+	## Scale to `length` metres nose to tail (posed bounds), feet on the floor.
+	func _fit(length: float) -> void:
+		var b: AABB = _posed_bounds()
+		var cur: float = maxf(b.size.x, b.size.z)
+		if cur > 0.00001:
+			_model.scale *= length / cur
+		b = _posed_bounds()
+		_model.position.y -= b.position.y - global_position.y
+
+	func _posed_bounds() -> AABB:
+		var out := AABB()
+		var first: bool = true
+		for m: Node in _model.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			var local: AABB = mi.get_aabb()
+			if mi.skin != null:
+				var baked: ArrayMesh = mi.bake_mesh_from_current_skeleton_pose()
+				if baked != null:
+					local = baked.get_aabb()
+			var g: AABB = mi.global_transform * local
+			out = g if first else out.merge(g)
+			first = false
+		return out
+
+	func _process(delta: float) -> void:
+		if _walking:
+			var d: Vector3 = _target - position
+			d.y = 0.0
+			var step: float = float(def[4]) * delta
+			if d.length() <= step:
+				position = _target
+				_walking = false
+				_wait = randf_range(1.5, 4.0)
+				if _idle != "":
+					_ap.play(_idle, 0.25)
+			else:
+				position += d.normalized() * step
+				# glTF animals face +Z.
+				rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-delta * 6.0))
+			return
+		_wait -= delta
+		if _wait > 0.0:
+			return
+		if _walk == "" or float(def[4]) <= 0.0:
+			_wait = randf_range(2.0, 5.0)
+			return
+		var a: float = randf() * TAU
+		_target = home + Vector3(cos(a), 0, sin(a)) * randf_range(0.15, radius)
+		_walking = true
+		_ap.play(_walk, 0.2)

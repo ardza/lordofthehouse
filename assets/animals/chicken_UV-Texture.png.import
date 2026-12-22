@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpgrfq5g273ky"
-path="res://.godot/imported/T_Trim_Furniture_Normal.png-3740560cac07f01a77595105d59f7788.ctex"
+uid="uid://csihpipb0i2dj"
+path="res://.godot/imported/chicken_UV-Texture.png-1009fea5503942d94eb74370bf31bc63.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "84de57d951689fff603af2610319238a"
 }
 
 [deps]
 
-source_file="res://assets/candidates/props/T_Trim_Furniture_Normal.png"
-dest_files=["res://.godot/imported/T_Trim_Furniture_Normal.png-3740560cac07f01a77595105d59f7788.ctex"]
+source_file="res://assets/animals/chicken_UV-Texture.png"
+dest_files=["res://.godot/imported/chicken_UV-Texture.png-1009fea5503942d94eb74370bf31bc63.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

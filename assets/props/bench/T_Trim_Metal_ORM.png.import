@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://itmm4ong2nye"
-path="res://.godot/imported/T_Trim_Metal_BaseColor.png-b74a238b70da9d300445b56956250034.ctex"
+uid="uid://goryt54nxc3i"
+path="res://.godot/imported/T_Trim_Metal_ORM.png-4648be1f0cf8c85026f7dd0cad783485.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/candidates/props/T_Trim_Metal_BaseColor.png"
-dest_files=["res://.godot/imported/T_Trim_Metal_BaseColor.png-b74a238b70da9d300445b56956250034.ctex"]
+source_file="res://assets/props/bench/T_Trim_Metal_ORM.png"
+dest_files=["res://.godot/imported/T_Trim_Metal_ORM.png-4648be1f0cf8c85026f7dd0cad783485.ctex"]
 
 [params]
 

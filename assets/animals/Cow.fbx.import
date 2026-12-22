@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://7ouwvtriyesh"
-path="res://.godot/imported/Horse.fbx-b3f1606fe5998a8fcd574868a8f33225.scn"
+uid="uid://cwoc8kaqt75mx"
+path="res://.godot/imported/Cow.fbx-70cb278fca45db67f168ddfe079ed2e6.scn"
 
 [deps]
 
-source_file="res://assets/candidates/animals/Horse.fbx"
-dest_files=["res://.godot/imported/Horse.fbx-b3f1606fe5998a8fcd574868a8f33225.scn"]
+source_file="res://assets/animals/Cow.fbx"
+dest_files=["res://.godot/imported/Cow.fbx-70cb278fca45db67f168ddfe079ed2e6.scn"]
 
 [params]
 
