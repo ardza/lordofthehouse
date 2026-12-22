@@ -34,7 +34,7 @@ const BENCH: String = "res://assets/props/bench/Bench.gltf"
 ## Animals that come to court: [scene, length m, walk clip, idle clip, walk speed m/s].
 const ANIMAL_DIR: String = "res://assets/animals/"
 const ANIMALS: Dictionary = {
-	"goose": ["goose.glb", 0.66, "Waddle", "Peck", 0.32],
+	"goose": ["goose.glb", 0.8, "Waddle", "Peck", 0.32],
 	"chicken": ["chicken.glb", 0.42, "Walk", "Pecking1", 0.3],
 	"dog": ["dog.glb", 0.85, "Walking", "Idle", 0.7],
 	"pig": ["Pig.fbx", 1.1, "", "Armature|Idle", 0.0],
@@ -1332,9 +1332,19 @@ class _Animal extends Node3D:
 			if _idle != "":
 				_ap.play(_idle)
 				_ap.seek(randf() * _ap.current_animation_length, true)
-		_fit(float(def[1]))
 		rotation.y = randf() * TAU
 		_wait = randf_range(0.5, 2.0)
+		# The skin binds to its skeleton during the first frame: measure the
+		# posed body after that, hidden until it is sized.
+		_model.visible = false
+		_fit_next_frame()
+
+	func _fit_next_frame() -> void:
+		await get_tree().process_frame
+		if not is_instance_valid(_model):
+			return
+		_fit(float(def[1]))
+		_model.visible = true
 
 	func _clip(n: String) -> String:
 		if n == "" or _ap == null:
