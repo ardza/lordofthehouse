@@ -1,42 +1,133 @@
 class_name Foliage
 extends RefCounted
-## Shared procedural trees and rocks (realm map and battlefield). No CC0 tree
-## meshes beyond KayKit's cones ship with the project, so these are built
-## once with SurfaceTool: layered, ragged conifers, lumpy broadleaf crowns,
-## low scrub (vertex colours: trunk vs foliage, darker inside / lighter on
-## top), drawn through MultiMeshes with per-instance tint (use_colors; the
-## compatibility renderer drops vertex-colour alpha and custom data).
-## Tree meshes are map scale (~3 m); the battle scales them ~3x.
-##   lod 0  near detail (realm)        lod 1  far, a few triangles
-##   lod 2  close-up detail (battlefield: more tiers, sides and crown lumps)
+## Shared trees and rocks (realm map, city outskirts, battlefields).
+##
+## Trees are the approved Stylized Nature MegaKit models (Quaternius, CC0,
+## assets/nature/trees/, see CREDITS.md): each species baked once into an
+## ArrayMesh at map scale (~3 m tall; the battle scales ~3x), base at the
+## origin, the model's own two materials (bark, leaves) kept per surface.
+## Callers draw them through MultiMeshes with material_override =
+## material() (null for the models, so their own materials show).
+##   lod 0  near (realm / city far)     -> model LOD1
+##   lod 1  far                         -> model LOD2
+##   lod 2  close-up (battle / city)    -> model LOD0
+## If the models are missing, the old procedural trees (vertex-coloured,
+## instance-tinted through foliage_tree.gdshader) stand in.
 ## Rocks: rock(v) noise-displaced, faceted boulders ~1 m, rock_material().
 
-enum Kind { CONIFER, BROADLEAF, SCRUB }
+enum Kind { CONIFER, BROADLEAF, SCRUB, BIRCH, SPRUCE, DEAD, SNAG, SAPLING, BUSH, FERN }
+
+const MODEL_DIR: String = "res://assets/nature/trees/"
+## Kind -> three variants of [model file, height in map units].
+const SPECIES: Dictionary = {
+	Kind.CONIFER: [["Pine_1", 3.4], ["Pine_3", 3.6], ["Pine_2", 3.0]],
+	Kind.BROADLEAF: [["CommonTree_1", 2.9], ["CommonTree_2", 3.0], ["CommonTree_4", 2.6]],
+	Kind.SCRUB: [["Bush_Common", 0.7], ["Bush_Common_Flowers", 0.6], ["CommonTree_5", 1.2]],
+	Kind.BIRCH: [["Birch_1", 2.8], ["Birch_2", 2.3], ["Birch_1", 2.5]],
+	Kind.SPRUCE: [["Pine_4", 3.2], ["Pine_4", 2.8], ["Pine_4", 3.5]],
+	Kind.DEAD: [["DeadTree_1", 2.6], ["DeadTree_2", 2.8], ["DeadTree_1", 2.3]],
+	Kind.SNAG: [["DeadTree_3", 2.4], ["DeadTree_3", 2.0], ["DeadTree_2", 2.5]],
+	Kind.SAPLING: [["Pine_5", 1.1], ["CommonTree_5", 1.2], ["Birch_2", 1.0]],
+	Kind.BUSH: [["Bush_Common", 0.7], ["Bush_Common_Flowers", 0.6], ["Bush_Common", 0.55]],
+	Kind.FERN: [["Fern_1", 0.35], ["Fern_1", 0.3], ["Fern_1", 0.42]],
+}
+## Our lod -> the model's LOD node.
+const MODEL_LOD: Array[String] = ["LOD1", "LOD2", "LOD0"]
 
 static var _cache: Dictionary = {}
 
-## lod 0 = near detail, 1 = far (a few triangles).
+## True when the approved tree models are present (the normal case).
+static func uses_models() -> bool:
+	if not _cache.has("models"):
+		# FOLIAGE_PROCEDURAL=1 (dev): the old procedural trees, for comparisons.
+		_cache["models"] = ResourceLoader.exists(MODEL_DIR + "CommonTree_1.gltf") and OS.get_environment("FOLIAGE_PROCEDURAL") != "1"
+	return bool(_cache["models"])
+
+## Tree mesh for a kind / variant (0..2) / lod (see above).
 static func mesh(kind: Kind, variant: int, lod: int) -> ArrayMesh:
 	var key: String = "%d_%d_%d" % [kind, variant, lod]
 	if _cache.has(key):
 		return _cache[key]
+	var m: ArrayMesh = null
+	if uses_models():
+		var sp: Array = (SPECIES[kind] as Array)[posmod(variant, 3)]
+		m = _model(String(sp[0]), float(sp[1]), MODEL_LOD[clampi(lod, 0, 2)])
+	if m == null:
+		m = _procedural(kind, variant, lod)
+	_cache[key] = m
+	return m
+
+## One LOD of a model, stood on the origin and scaled to `height`.
+static func _model(file: String, height: float, lod_name: String) -> ArrayMesh:
+	var ps: PackedScene = load(MODEL_DIR + file + ".gltf") as PackedScene
+	if ps == null:
+		return null
+	var root: Node = ps.instantiate()
+	var mi: MeshInstance3D = root.find_child(lod_name, true, false) as MeshInstance3D
+	if mi == null:
+		for n: Node in root.find_children("*", "MeshInstance3D", true, false):
+			mi = n as MeshInstance3D
+			break
+	if mi == null or mi.mesh == null:
+		root.free()
+		return null
+	var src: Mesh = mi.mesh
+	# Height and trunk position from the full-detail LOD so every LOD lines up.
+	var ref: MeshInstance3D = root.find_child("LOD0", true, false) as MeshInstance3D
+	var b: AABB = (ref.mesh if ref != null and ref.mesh != null else src).get_aabb()
+	var k: float = height / maxf(b.size.y, 0.001)
+	var c: Vector3 = b.get_center()
+	var xf: Transform3D = Transform3D(Basis().scaled(Vector3.ONE * k), Vector3(-c.x * k, -b.position.y * k, -c.z * k))
+	var out: ArrayMesh = ArrayMesh.new()
+	for s: int in src.get_surface_count():
+		var st: SurfaceTool = SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.append_from(src, s, xf)
+		st.set_material(_lit(src.surface_get_material(s)))
+		st.commit(out)
+	root.free()
+	return out
+
+## Leaf cards lit from behind and lifted a little, so a canopy seen from
+## close above reads as green foliage instead of a black wall (one shared
+## copy per source material).
+static func _lit(mat: Material) -> Material:
+	var bm: BaseMaterial3D = mat as BaseMaterial3D
+	if bm == null or not bm.resource_name.to_lower().contains("lea"):
+		return mat
+	var key: String = "lit_" + bm.resource_name
+	if _cache.has(key):
+		return _cache[key]
+	var m: BaseMaterial3D = bm.duplicate() as BaseMaterial3D
+	m.albedo_color = Color(1.18, 1.22, 1.1)
+	m.backlight_enabled = true
+	m.backlight = Color(0.32, 0.38, 0.16)
+	m.rim_enabled = true
+	m.rim = 0.25
+	m.rim_tint = 0.6
+	_cache[key] = m
+	return m
+
+static func _procedural(kind: Kind, variant: int, lod: int) -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 7919 * (int(kind) + 1) + variant * 104729
 	match kind:
-		Kind.CONIFER:
+		Kind.CONIFER, Kind.SPRUCE, Kind.SAPLING:
 			_conifer(st, rng, lod)
-		Kind.BROADLEAF:
+		Kind.BROADLEAF, Kind.BIRCH, Kind.DEAD, Kind.SNAG:
 			_broadleaf(st, rng, lod)
 		_:
 			_scrub(st, rng, lod)
 	st.generate_normals()
-	var m: ArrayMesh = st.commit()
-	_cache[key] = m
-	return m
+	return st.commit()
 
+## Material override for tree MultiMeshes: null with the models (they keep
+## their own bark / leaf materials), the vertex-colour shader otherwise.
 static func material() -> ShaderMaterial:
+	if uses_models():
+		return null
 	if _cache.has("mat"):
 		return _cache["mat"]
 	var m: ShaderMaterial = ShaderMaterial.new()

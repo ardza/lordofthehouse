@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bxu3xs0lcrixk"
-path="res://.godot/imported/Leaves_NormalTree_C.png-732ba4ceabf19df7be0d71ca02435282.ctex"
+uid="uid://den547i4b3v5w"
+path="res://.godot/imported/Bark_NormalTree.png-345563a0a9e23674c1fed50c8804b810.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Leaves_NormalTree_C.png"
-dest_files=["res://.godot/imported/Leaves_NormalTree_C.png-732ba4ceabf19df7be0d71ca02435282.ctex"]
+source_file="res://assets/nature/trees/Bark_NormalTree.png"
+dest_files=["res://.godot/imported/Bark_NormalTree.png-345563a0a9e23674c1fed50c8804b810.ctex"]
 
 [params]
 

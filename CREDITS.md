@@ -148,12 +148,12 @@ The Blender scripts that built the goose and the robes are in
   MegaKit (free version) by Quaternius, CC0 (bundled License_Standard.txt).
   https://opengameart.org/content/fantasy-props-megakit
 
-## Tree candidates (not used by the game; awaiting approval)
+## Trees (approved; drawn through scenes/shared/foliage.gd on the realm map, city outskirts and battlefields)
 
 Review renders: `docs/screenshots/candidates_trees_*.png`
 (`tools/render_trees.gd`). LOD script: `assets/candidates/trees/_build/tree_lods.py`.
 
-- `assets/candidates/trees/snm/`: trees, saplings, bushes and undergrowth from
+- `assets/nature/trees/`: trees, saplings, bushes and undergrowth from
   "Stylized Nature MegaKit" (standard version) by Quaternius, CC0 (bundled
   License_Standard.txt, kept as `LICENSE_Quaternius_StylizedNatureMegaKit.txt`).
   https://opengameart.org/content/stylized-nature-megakit

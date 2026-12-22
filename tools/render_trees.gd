@@ -1,6 +1,6 @@
 extends SceneTree
-## Dev tool: art review of the replacement tree candidates
-## (assets/candidates/trees/). Nothing here is used by the game.
+## Dev tool: art review of the realm / battle trees
+## (assets/nature/trees/, approved; LOD build scripts in assets/candidates/trees/_build).
 ##   MODE=lineup|small|lods|realm|closeup OUT=/abs/out.png \
 ##   xvfb-run ... godot --path . --rendering-driver vulkan --resolution 1600x900 \
 ##     -s res://tools/render_trees.gd
@@ -10,7 +10,7 @@ extends SceneTree
 ## realm  : realm-map camera over a forest edge; current trees | candidates
 ## closeup: zoomed-in realm camera like the user's screenshot; current | candidates
 
-const DIR: String = "res://assets/candidates/trees/snm/"
+const DIR: String = "res://assets/nature/trees/"
 
 ## file, label, real height (m), realm height (map units), role
 const TREES: Array = [

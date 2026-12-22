@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://cago7l2ilg5hx"
-path="res://.godot/imported/Pine_4.gltf-f46d2146b27ca10ddc0de2959141e48d.scn"
+path="res://.godot/imported/Pine_4.gltf-b2d31dc356cd66e2dc139df9414453b1.scn"
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Pine_4.gltf"
-dest_files=["res://.godot/imported/Pine_4.gltf-f46d2146b27ca10ddc0de2959141e48d.scn"]
+source_file="res://assets/nature/trees/Pine_4.gltf"
+dest_files=["res://.godot/imported/Pine_4.gltf-b2d31dc356cd66e2dc139df9414453b1.scn"]
 
 [params]
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bautc1w4y1pl3"
-path="res://.godot/imported/Birch_2.gltf-819ff040c277d9d03a7f5e1f3e131d9a.scn"
+uid="uid://43ka21cl8p6"
+path="res://.godot/imported/Bush_Common.gltf-31ce17393bace7943dbd2a2d535f3ee6.scn"
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Birch_2.gltf"
-dest_files=["res://.godot/imported/Birch_2.gltf-819ff040c277d9d03a7f5e1f3e131d9a.scn"]
+source_file="res://assets/nature/trees/Bush_Common.gltf"
+dest_files=["res://.godot/imported/Bush_Common.gltf-31ce17393bace7943dbd2a2d535f3ee6.scn"]
 
 [params]
 

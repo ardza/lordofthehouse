@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dgbbmsuc74fsv"
-path="res://.godot/imported/Birch_1.gltf-ddb9e7e554cf976f2db92ec115ba0c76.scn"
+uid="uid://bwfcrxu4vquhm"
+path="res://.godot/imported/DeadTree_2.gltf-ef8b0faa7bcc89b0ba0c8f1ebfa69abd.scn"
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Birch_1.gltf"
-dest_files=["res://.godot/imported/Birch_1.gltf-ddb9e7e554cf976f2db92ec115ba0c76.scn"]
+source_file="res://assets/nature/trees/DeadTree_2.gltf"
+dest_files=["res://.godot/imported/DeadTree_2.gltf-ef8b0faa7bcc89b0ba0c8f1ebfa69abd.scn"]
 
 [params]
 

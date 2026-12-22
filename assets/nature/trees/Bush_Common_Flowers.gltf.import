@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bcepuixb0nwhd"
-path="res://.godot/imported/Fern_1.gltf-f3e7f34e91f546be602a8b22d9551be1.scn"
+uid="uid://bshp0wp0hxm4v"
+path="res://.godot/imported/Bush_Common_Flowers.gltf-eb3e7f4c9d0df6972c08741cb1eda1e5.scn"
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Fern_1.gltf"
-dest_files=["res://.godot/imported/Fern_1.gltf-f3e7f34e91f546be602a8b22d9551be1.scn"]
+source_file="res://assets/nature/trees/Bush_Common_Flowers.gltf"
+dest_files=["res://.godot/imported/Bush_Common_Flowers.gltf-eb3e7f4c9d0df6972c08741cb1eda1e5.scn"]
 
 [params]
 

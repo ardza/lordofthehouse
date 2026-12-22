@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://x77hgu6tgtc2"
-path="res://.godot/imported/CommonTree_2.gltf-b57397fb88322c21ebb4c36470328533.scn"
+uid="uid://b1cngyvfp0vt"
+path="res://.godot/imported/DeadTree_1.gltf-618f4d4b78fecebca2982bf46fe591e7.scn"
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/CommonTree_2.gltf"
-dest_files=["res://.godot/imported/CommonTree_2.gltf-b57397fb88322c21ebb4c36470328533.scn"]
+source_file="res://assets/nature/trees/DeadTree_1.gltf"
+dest_files=["res://.godot/imported/DeadTree_1.gltf-618f4d4b78fecebca2982bf46fe591e7.scn"]
 
 [params]
 

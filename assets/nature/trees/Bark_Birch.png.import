@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dip0vvknybnou"
-path="res://.godot/imported/Leaves_Bush_C.png-5abe38f1e2e398fe9a61b830c8b21f25.ctex"
+uid="uid://ddofuynec7oux"
+path="res://.godot/imported/Bark_Birch.png-d7e2d148024090bd850b6a3c95c10f80.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Leaves_Bush_C.png"
-dest_files=["res://.godot/imported/Leaves_Bush_C.png-5abe38f1e2e398fe9a61b830c8b21f25.ctex"]
+source_file="res://assets/nature/trees/Bark_Birch.png"
+dest_files=["res://.godot/imported/Bark_Birch.png-d7e2d148024090bd850b6a3c95c10f80.ctex"]
 
 [params]
 

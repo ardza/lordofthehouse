@@ -109,7 +109,7 @@ func _run() -> void:
 			spot = _find_spot(terrain, spot, shot)
 			realm.call("select", "")
 			realm.set("focus", spot)
-			realm.set("zoom", 110.0 if shot == "mid" else 16.0)
+			realm.set("zoom", 110.0 if shot == "mid" else (36.0 if shot == "forest" else 16.0))
 			realm.set("pitch", 50.0 if shot == "mid" else 38.0)
 			realm.set("yaw", 10.0)
 		"village":
@@ -171,7 +171,8 @@ func _find_spot(terrain: RealmTerrain, from: Vector3, shot: String) -> Vector3:
 			var a: float = TAU * float(k) / 24.0
 			var w: Vector2 = Vector2(from.x, from.z) + Vector2(cos(a), sin(a)) * float(r)
 			var mk: Color = terrain.mask_at(w)
-			var ok: bool = mk.g > 0.8 if shot == "forest" else (mk.b > 0.6 and mk.g < 0.2)
+			# a wood's edge (so the trees, glades and undergrowth read), or open fields
+			var ok: bool = (mk.g > 0.35 and mk.g < 0.75) if shot == "forest" else (mk.b > 0.6 and mk.g < 0.2)
 			if ok and float(r) < bd:
 				bd = float(r)
 				best = Vector3(w.x, terrain.surface_at(w), w.y)

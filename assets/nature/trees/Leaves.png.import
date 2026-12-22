@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0c500ct2hsis"
-path="res://.godot/imported/Leaves_Birch_C.png-85bfd160e0fab56384e3543862a6cb40.ctex"
+uid="uid://bqv6jk1xue4y4"
+path="res://.godot/imported/Leaves.png-2896ddd245615788442748301ac015c9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Leaves_Birch_C.png"
-dest_files=["res://.godot/imported/Leaves_Birch_C.png-85bfd160e0fab56384e3543862a6cb40.ctex"]
+source_file="res://assets/nature/trees/Leaves.png"
+dest_files=["res://.godot/imported/Leaves.png-2896ddd245615788442748301ac015c9.ctex"]
 
 [params]
 

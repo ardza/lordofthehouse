@@ -345,6 +345,7 @@ var _seat_biome: PackedInt32Array = PackedInt32Array()
 var _aux: PackedVector2Array = PackedVector2Array()    # x wet (marsh/fen), y salt (1 = salt marsh)
 var _aux2: PackedVector2Array = PackedVector2Array()   # x moor/heath, y seashore (beaches)
 var _crag: PackedFloat32Array = PackedFloat32Array()   # escarpment faces (scree)
+var _biome_cell: PackedByteArray = PackedByteArray()   # dominant Biome per cell (tree species)
 var _wet_cells: PackedByteArray = PackedByteArray()    # 1 river, 2 lake (roads bridge / avoid)
 var lakes: Array[Dictionary] = []                       # {c: Vector2 (world), r, level}
 var hamlets: Array[Dictionary] = []                     # {key, w: Vector2 (world), parcel}
@@ -416,6 +417,8 @@ func _heights() -> void:
 	_aux.resize(cells)
 	_aux2.resize(cells)
 	_crag.resize(cells)
+	_biome_cell.resize(cells)
+	_biome_cell.fill(Biome.HEARTLAND)
 	_keep.resize(cells)
 	_keep.fill(0)
 	_wet_cells.resize(cells)
@@ -449,6 +452,11 @@ func _heights() -> void:
 			if land > 0.0:
 				var ws: PackedFloat32Array = _seat_weights(m)
 				var bw: PackedFloat32Array = _biome_weights(ws)
+				var top: int = 0
+				for b0: int in BIOMES:
+					if bw[b0] > bw[top]:
+						top = b0
+				_biome_cell[i] = top
 				var hills: float = _hills.get_noise_2d(x, z)
 				var swell: float = _hills.get_noise_2d(x * 0.45 + 300.0, z * 0.45 - 120.0)
 				var shore: float = (1.0 - edge) * 50.0        # leagues inland
@@ -1495,11 +1503,11 @@ func _scatter() -> void:
 			density += smoothstep(0.05, 0.25, forest) * (1.0 - smoothstep(0.25, 0.5, forest)) * 0.2   # woodland fringe
 			if r >= density:
 				continue
-			var n_trees: int = 1 + (1 if density > 0.8 and _rand(sv, 9) < 0.75 else 0)
+			var n_trees: int = 1 + (1 if density > 0.7 and _rand(sv, 9) < 0.9 else 0) + (1 if density > 0.9 and _rand(sv, 22) < 0.15 else 0)
 			for t: int in n_trees:
-				var tp: Vector2 = p + (Vector2(_rand(sv, 10 + t), _rand(sv, 12 + t)) - Vector2(0.5, 0.5)) * spacing * 0.9 * float(t)
+				var tp: Vector2 = p + (Vector2(_rand(sv, 10 + t), _rand(sv, 12 + t)) - Vector2(0.5, 0.5)) * spacing * 0.9 * float(mini(t, 1)) + (Vector2(0.45, -0.4) * spacing if t == 2 else Vector2.ZERO)
 				var th: float = height_at(tp)
-				var kind: StringName = _tree_kind(sv, t, mk, th, forest, moor, wet)
+				var kind: StringName = _tree_kind(sv, t, mk, th, forest, moor, wet, _biome_cell[i])
 				var spec: Dictionary = TREE_KINDS[kind]
 				var sc: float = (0.75 + _rand(sv, 8 + t) * 0.7) * (1.12 if density > 0.6 else 0.95) * float(spec.get("scale", 1.0))
 				var tints: Array = spec["tints"]
@@ -1507,21 +1515,61 @@ func _scatter() -> void:
 				if kind == &"oak" and _rand(sv, 16 + t) < 0.035:
 					tint = Color(0.36, 0.30, 0.13)   # an early-turning oak
 				var slim: float = float(spec.get("slim", 1.0))
-				var xf: Transform3D = Transform3D(Basis(Vector3.UP, rot + float(t)).scaled(Vector3(sc * slim, sc * (0.9 + _rand(sv, 17 + t) * 0.25), sc * slim)), Vector3(tp.x, th - 0.1, tp.y))
-				_add_tree(kind, _hash(sv, 18 + t) % 3, xf, tint)
+				var bs: Basis = Basis(Vector3.UP, rot + float(t)).scaled(Vector3(sc * slim, sc * (0.9 + _rand(sv, 17 + t) * 0.25), sc * slim))
+				if _biome_cell[i] == Biome.COAST and kind == &"pine":
+					bs = Basis(Vector3(0.8, 0.0, 0.6), 0.16 + _rand(sv, 23) * 0.12) * bs   # bent by the sea wind
+				var xf: Transform3D = Transform3D(bs, Vector3(tp.x, th - 0.1, tp.y))
+				var vs: Array = spec.get("variants", [0, 1, 2])
+				_add_tree(kind, int(vs[_hash(sv, 18 + t) % vs.size()]), xf, tint)
 
-## Which tree grows here: pines on the heights and the highlands, mixed oak,
-## birch and pine in the woods, scrub and gorse at the edges and on the moor.
-func _tree_kind(sv: Vector2i, t: int, mk: Color, th: float, forest: float, moor: float, wet: float) -> StringName:
+## Which tree grows here, by province and ground: Greywood oak, beech and
+## birch with dead trees; the highlands pine and spruce with snags; lone
+## oaks and hedgerow bushes on the plains; wind-bent pines and bushes on the
+## coast; birch and snags in the fen; ferns and saplings at wood edges.
+func _tree_kind(sv: Vector2i, t: int, mk: Color, th: float, forest: float, moor: float, wet: float, biome: int) -> StringName:
 	var u: float = _rand(sv, 7 + t)
-	if forest < 0.3 and (moor > 0.3 or _rand(sv, 14 + t) < 0.4):
-		return &"scrub"
+	var v: float = _rand(sv, 21 + t)
+	if forest > 0.05 and forest < 0.45:
+		# woodland fringe: undergrowth and young trees
+		if u < 0.3:
+			return &"fern"
+		if u < 0.5:
+			return &"sapling"
+		if u < 0.62:
+			return &"bush"
+	elif forest < 0.05:
+		if moor > 0.3:
+			return &"bush" if u < 0.7 else &"snag"
+		if mk.b > 0.2 and u < 0.55:
+			return &"bush"           # hedgerows
 	if wet > 0.3:
-		return &"birch" if u < 0.5 else &"scrub"
-	var pine: float = mk.r * 0.95 + smoothstep(4.0, 9.0, th) * 0.6 + mk.a * 0.5 + 0.18
-	if u < pine:
-		return &"pine"
-	return &"birch" if _rand(sv, 21 + t) < 0.22 else &"oak"
+		return &"birch" if u < 0.55 else (&"snag" if u < 0.75 else &"bush")
+	if mk.r > 0.5 or th > 8.0 or biome == Biome.MOUNTAIN:
+		if u < 0.06:
+			return &"snag"
+		return &"pine" if v < 0.5 else &"spruce"
+	match biome:
+		Biome.FOREST:
+			if u < 0.07:
+				return &"dead"
+			if u < 0.4:
+				return &"oak"
+			if u < 0.72:
+				return &"beech"
+			if u < 0.92:
+				return &"birch"
+			return &"pine"
+		Biome.COAST:
+			return &"pine" if u < 0.6 else &"bush"
+		Biome.PLAINS:
+			return &"oak" if u < 0.8 else &"birch"
+		Biome.FEN:
+			return &"birch" if u < 0.5 else (&"dead" if u < 0.65 else &"oak")
+	if u < 0.55:
+		return &"oak"
+	if u < 0.75:
+		return &"beech"
+	return &"birch" if u < 0.9 else &"pine"
 
 # ---- tree kinds -------------------------------------------------------------------
 ## Model-agnostic tree lookup. Each kind is drawn by the procedural Foliage
@@ -1529,14 +1577,30 @@ func _tree_kind(sv: Vector2i, t: int, mk: Color, th: float, forest: float, moor:
 ## .tscn / .gltf): then that model is baked once and drawn instead (scale =
 ## map units per model metre; its own materials, no tint).
 const TREE_MODEL_DIR: String = "res://assets/models/trees/realm/"
+## The approved models are ~35% slimmer in the crown than the old trees, so
+## the realm draws them at 1.35x (scale).
 const TREE_KINDS: Dictionary = {
-	&"pine": {"foliage": Foliage.Kind.CONIFER, "model_scale": 0.32, "scale": 1.0,
+	&"pine": {"foliage": Foliage.Kind.CONIFER, "model_scale": 0.32, "scale": 1.35,
 		"tints": [Color(0.12, 0.19, 0.11), Color(0.17, 0.23, 0.12)]},
-	&"oak": {"foliage": Foliage.Kind.BROADLEAF, "model_scale": 0.3, "scale": 1.0,
+	&"spruce": {"foliage": Foliage.Kind.SPRUCE, "model_scale": 0.32, "scale": 1.35,
+		"tints": [Color(0.11, 0.17, 0.11), Color(0.15, 0.21, 0.12)]},
+	&"oak": {"foliage": Foliage.Kind.BROADLEAF, "variants": [0], "model_scale": 0.3, "scale": 1.35,
 		"tints": [Color(0.21, 0.28, 0.11), Color(0.31, 0.32, 0.13)]},
-	&"birch": {"foliage": Foliage.Kind.BROADLEAF, "model_scale": 0.3, "scale": 0.85, "slim": 0.75,
+	&"beech": {"foliage": Foliage.Kind.BROADLEAF, "variants": [1, 2], "model_scale": 0.3, "scale": 1.35,
+		"tints": [Color(0.22, 0.29, 0.12), Color(0.30, 0.33, 0.14)]},
+	&"birch": {"foliage": Foliage.Kind.BIRCH, "model_scale": 0.3, "scale": 1.3,
 		"tints": [Color(0.30, 0.34, 0.15), Color(0.38, 0.38, 0.17)]},
-	&"scrub": {"foliage": Foliage.Kind.SCRUB, "model_scale": 0.3, "scale": 1.0,
+	&"dead": {"foliage": Foliage.Kind.DEAD, "model_scale": 0.3, "scale": 1.3,
+		"tints": [Color(0.25, 0.22, 0.18), Color(0.30, 0.27, 0.22)]},
+	&"snag": {"foliage": Foliage.Kind.SNAG, "model_scale": 0.3, "scale": 1.3,
+		"tints": [Color(0.25, 0.22, 0.18), Color(0.30, 0.27, 0.22)]},
+	&"sapling": {"foliage": Foliage.Kind.SAPLING, "model_scale": 0.3, "scale": 1.35,
+		"tints": [Color(0.22, 0.29, 0.12), Color(0.30, 0.33, 0.14)]},
+	&"bush": {"foliage": Foliage.Kind.BUSH, "model_scale": 0.3, "scale": 1.35,
+		"tints": [Color(0.23, 0.25, 0.12), Color(0.30, 0.25, 0.15)]},
+	&"fern": {"foliage": Foliage.Kind.FERN, "model_scale": 0.3, "scale": 1.35,
+		"tints": [Color(0.20, 0.27, 0.11), Color(0.26, 0.30, 0.12)]},
+	&"scrub": {"foliage": Foliage.Kind.SCRUB, "model_scale": 0.3, "scale": 1.35,
 		"tints": [Color(0.23, 0.25, 0.12), Color(0.30, 0.25, 0.15)]},
 }
 
@@ -1560,6 +1624,10 @@ static func tree_model(kind: StringName) -> ArrayMesh:
 ## swap to a cheap LOD in the distance.
 const TREE_CHUNK: float = 56.0
 const TREE_LOD_DIST: float = 115.0
+## The model trees switch to their far LOD sooner (LOD1 is ~1k triangles).
+const MODEL_LOD_DIST: float = 50.0
+## Undergrowth casts no shadow (a few pixels of shade, many triangles).
+const NO_SHADOW_KINDS: Array[StringName] = [&"fern", &"bush", &"sapling", &"scrub"]
 var _tree_batches: Dictionary = {}     # "kind|variant|cx|cz" -> [xforms, tints]
 
 func _add_tree(kind: StringName, variant: int, xf: Transform3D, tint: Color) -> void:
@@ -1603,16 +1671,18 @@ func _flush_trees() -> void:
 					mm.set_instance_color(i, Color(t.r, t.g, t.b, 1.0))
 			var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 			mmi.multimesh = mm
-			if model == null:
+			if model == null and mat != null:
 				mmi.material_override = mat
 			if model != null:
 				pass
 			elif lod == 0:
-				mmi.visibility_range_end = TREE_LOD_DIST
+				mmi.visibility_range_end = MODEL_LOD_DIST if Foliage.uses_models() else TREE_LOD_DIST
+				if NO_SHADOW_KINDS.has(kind):
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mmi.visibility_range_end_margin = 20.0
 				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			else:
-				mmi.visibility_range_begin = TREE_LOD_DIST
+				mmi.visibility_range_begin = MODEL_LOD_DIST if Foliage.uses_models() else TREE_LOD_DIST
 				mmi.visibility_range_begin_margin = 20.0
 				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

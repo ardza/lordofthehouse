@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqv6jk1xue4y4"
-path="res://.godot/imported/Leaves.png-253c7ca1bc8edb217c08598ef3a6195f.ctex"
+uid="uid://cf6v5gi7nfrwp"
+path="res://.godot/imported/Flowers.png-058a55a525ce3003a7e6427c537dc063.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/candidates/trees/snm/Leaves.png"
-dest_files=["res://.godot/imported/Leaves.png-253c7ca1bc8edb217c08598ef3a6195f.ctex"]
+source_file="res://assets/nature/trees/Flowers.png"
+dest_files=["res://.godot/imported/Flowers.png-058a55a525ce3003a7e6427c537dc063.ctex"]
 
 [params]
 
