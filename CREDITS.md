@@ -106,3 +106,30 @@ the CC0 sources above.
   `assets/buildings/materials/`).
 
 All of these are original and CC0.
+
+## Art candidates (not used by the game; awaiting approval)
+
+Everything under `assets/candidates/animals/`, `assets/candidates/robe/` and
+`assets/candidates/props/` is for art review only (renders in
+`docs/screenshots/candidates_*.png`). Nothing in the game loads them.
+
+- `animals/Horse.fbx`, `Cow.fbx`, `Pig.fbx`, `Sheep.fbx`: "LowPoly Animated
+  Farm Animal Pack" by Quaternius, CC0 (bundled License.txt).
+  https://opengameart.org/content/lowpoly-animated-farm-animal-pack
+- `animals/chicken.glb` (+ textures): "Chicken (animated)" by Cestmir Dammer,
+  CC0 (bundled license.txt; texture derived from photos by Rick Hoppmann).
+  Materials rebuilt for glTF export.
+  https://opengameart.org/content/chicken-animated
+- `animals/goose.glb`: modified from "Rigged Duck" by weirdybeardyman, CC0
+  (longer, thinner neck, larger body, grey-goose colours).
+  https://opengameart.org/content/rigged-duck
+- `animals/dog.glb`: dog from "Animated Animals Low Poly (Animal Pack Vol.2)",
+  CC0, recoloured (the source has no texture).
+  https://opengameart.org/content/animated-animales-low-poly
+- `robe/robe_dark.glb`, `robe/robe_brown.glb`: robe, bell sleeves, hood and
+  mantle modelled for this game on the MRPG armature (CC0). The cloth texture
+  is Poly Haven "hessian_380" (CC0), tinted.
+  https://polyhaven.com/a/hessian_380
+- `props/Bench.gltf` (+ trim textures, downsized to 1K): Fantasy Props
+  MegaKit (free version) by Quaternius, CC0 (bundled License_Standard.txt).
+  https://opengameart.org/content/fantasy-props-megakit
