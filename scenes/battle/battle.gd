@@ -1681,9 +1681,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		match phase:
 			Phase.INTRO:
 				start_fight()
+				EventBus.player_action.emit(&"battle_start", "")
 			Phase.FIGHT:
 				sim_speed = 2.0 if sim_speed < 1.5 else 1.0
 				_update_hud()
+				EventBus.player_action.emit(&"battle_speed", str(sim_speed))
 			Phase.ENDED:
 				if _result_shown:
 					emit_result()
@@ -1693,14 +1695,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"tab_next") or event.is_action_pressed(&"tab_prev"):
 		_cycle_focus(1 if event.is_action_pressed(&"tab_next") else -1)
 		get_viewport().set_input_as_handled()
+		EventBus.player_action.emit(&"cycle_regiment", "")
 	elif event.is_action_pressed(&"action_triangle"):
 		camera.set_mode(BattleCamera.Mode.FREE if camera.mode == BattleCamera.Mode.FOLLOW_GENERAL else BattleCamera.Mode.FOLLOW_GENERAL)
 		if camera.mode == BattleCamera.Mode.FOLLOW_GENERAL:
 			camera.dist = minf(camera.dist, 30.0)
 		get_viewport().set_input_as_handled()
+		EventBus.player_action.emit(&"follow_general", "on" if camera.mode == BattleCamera.Mode.FOLLOW_GENERAL else "off")
 	elif event.is_action_pressed(&"action_square"):
 		camera.set_mode(BattleCamera.Mode.FREE if camera.mode == BattleCamera.Mode.AUTO else BattleCamera.Mode.AUTO)
 		get_viewport().set_input_as_handled()
+		EventBus.player_action.emit(&"auto_camera", "on" if camera.mode == BattleCamera.Mode.AUTO else "off")
 
 func _cycle_focus(dir: int) -> void:
 	var list: Array[BattleRegiment] = []

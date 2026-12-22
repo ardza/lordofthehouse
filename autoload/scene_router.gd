@@ -50,6 +50,7 @@ func goto(key: StringName) -> void:
 		_swap_to_node(ps.instantiate())
 	_current_key = key
 	RealmClock.running = key == &"realm"
+	EventBus.scene_changed.emit(key)
 
 func enter_city() -> void:
 	RealmClock.suspend()
@@ -96,6 +97,7 @@ func _load_into(key: StringName) -> void:
 	_swap_to_node(ps.instantiate())
 	_current_key = key
 	RealmClock.running = false
+	EventBus.scene_changed.emit(key)
 
 func _swap_to_node(node: Node) -> void:
 	var tree: SceneTree = get_tree()

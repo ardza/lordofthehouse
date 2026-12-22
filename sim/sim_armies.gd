@@ -256,7 +256,7 @@ static func _watch_points(c: SimCampaign) -> Array[Vector2]:
 
 ## "seen" | "rumoured" | "hidden"
 static func visibility(c: SimCampaign, a: Dictionary, points: Array[Vector2]) -> String:
-	if String(a["owner"]) in ["player", "progress", "rebel"]:
+	if String(a["owner"]) in ["player", "progress", "rebel"] or bool(a.get("always_seen", false)):
 		return "seen"
 	var p: Vector2 = SimRoads.pos_now(c, a)
 	var best: float = INF

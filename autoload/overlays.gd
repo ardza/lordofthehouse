@@ -131,6 +131,7 @@ func open(key: StringName, args: Dictionary = {}) -> Control:
 		_paused_before = get_tree().paused
 		get_tree().paused = true
 	AudioDirector.ui(&"page")
+	EventBus.overlay_opened.emit(key)
 	return inst
 
 func close_top() -> void:
@@ -177,6 +178,8 @@ func toast(text: String, kind: StringName = &"info") -> void:
 func hint(hint_id: String) -> void:
 	if not Settings.tutorials_enabled or Settings.is_hint_seen(hint_id):
 		return
+	if TutorialDirector.active:
+		return   # the guided tutorial explains things itself; keep the tip for later
 	if _hint.is_showing():
 		if hint_id != _hint.hint_id and not (hint_id in _hint_queue):
 			_hint_queue.append(hint_id)
