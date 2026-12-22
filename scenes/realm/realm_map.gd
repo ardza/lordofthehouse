@@ -322,11 +322,18 @@ func _build_world() -> void:
 	_assign_variants()
 
 	fiefs = RealmFiefs.new()
-	# Spread the seats for this campaign's seed and bend the map to match.
 	var seed_v: int = _world_seed()
-	var sim_parcels: Array[Dictionary] = fiefs.parcels()
-	layout = RealmLayout.solve(seed_v, seats, sim_parcels)
-	fiefs.layout = layout
+	if _has_campaign():
+		# The Simulation already spread the seats for this seed (SimLayout) and
+		# hands out final positions: the map draws them as they are.
+		layout = RealmLayout.identity()
+		layout.seed_value = seed_v
+		fiefs.layout = null
+	else:
+		# Dev scene / no campaign: spread the template seats here.
+		var sim_parcels: Array[Dictionary] = fiefs.parcels()
+		layout = RealmLayout.solve(seed_v, seats, sim_parcels)
+		fiefs.layout = layout
 	for s: Dictionary in seats:
 		s["sim_pos"] = s["map_pos"]
 		s["map_pos"] = layout.seat_to.get(String(s["key"]), s["map_pos"])

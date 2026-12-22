@@ -8,7 +8,7 @@ extends RefCounted
 ## the roads they use; unused paths grass over. Routing prefers roads, so
 ## popular routes reinforce themselves.
 
-const BASE_SPEED: float = 5.5          # cost-leagues a day on open ground
+const BASE_SPEED: float = 8.0          # cost-leagues a day on open ground (tuned to the spread layout)
 const LEVEL_AT: Array[float] = [0.0, 15.0, 45.0, 85.0]
 const LEVEL_NAMES: Array[String] = ["none", "trail", "road", "king's road"]
 const ROAD_SPEED: Array[float] = [1.0, 1.2, 1.45, 1.8]

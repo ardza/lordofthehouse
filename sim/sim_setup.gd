@@ -78,6 +78,7 @@ static func new_campaign(c: SimCampaign, house_name: String, sigil: Dictionary, 
 	_make_provinces(c, b)
 	_make_rival(c)
 	SimIntel.init(c)
+	SimLayout.compute(c)
 	SimLand.st(c)
 	SimRoads.init(c)
 	SimArmies.st(c)

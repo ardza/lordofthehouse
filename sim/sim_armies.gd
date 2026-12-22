@@ -321,21 +321,27 @@ static func hostile_near(c: SimCampaign, node: String, to_owner: String) -> Dict
 # ------------------------------------------------------------------ daily
 static func daily(c: SimCampaign) -> void:
 	var pts: Array[Vector2] = _watch_points(c)
+	# Half-day steps so fast hosts cannot slip past each other unseen.
+	for step: int in 2:
+		for a: Variant in all(c).duplicate():
+			var ad: Dictionary = a
+			if get_army(c, String(ad["id"])).is_empty():
+				continue
+			if String(ad["state"]) in ["marching", "returning", "retreating"]:
+				if SimRoads.advance(c, ad, 0.5):
+					_arrive(c, ad)
+		_meetings(c)
 	for a: Variant in all(c).duplicate():
 		var ad: Dictionary = a
 		if get_army(c, String(ad["id"])).is_empty():
 			continue
 		if String(ad["state"]) in ["marching", "returning", "retreating"]:
-			var arrived: bool = SimRoads.advance(c, ad, 1.0)
 			_supply(c, ad)
-			if arrived:
-				_arrive(c, ad)
 		elif String(ad["state"]) == "visiting" and c.day() >= int(ad["stay_until"]):
 			_reroute(c, ad, "capital")
 			ad["state"] = "returning"
 			ad["intent"] = "return"
 		_warn(c, ad, pts)
-	_meetings(c)
 
 static func _supply(c: SimCampaign, a: Dictionary) -> void:
 	var node: String = SimRoads.node_now(a)

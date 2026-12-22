@@ -74,29 +74,32 @@ static func send_raiders(c: SimCampaign) -> String:
 	var existing: String = String(t.get("raiders", ""))
 	if existing != "" and not SimArmies.get_army(c, existing).is_empty():
 		return existing
+	# Start on a foreign parcel about three days out, so the raiders arrive in
+	# four or five (they loot as they go) whatever this seed's map looks like.
 	var best: String = ""
 	var best_d: float = INF
-	for pid: String in c.province_ids():
-		if String(c.prov(pid).get("owner", "")) == "player":
+	for parcel: String in SimLand.parcel_ids(c):
+		var prov: String = String(SimLand.pdef(c, parcel).get("province_id", ""))
+		if c.prov(prov).is_empty() or String(c.prov(prov).get("owner", "")) == "player":
 			continue
-		var d: float = SimRoads.days_between(c, "capital", pid)
-		# Close enough to reach soon, far enough to watch the march.
-		var score: float = absf(d - 4.0)
+		var d: float = SimRoads.days_between(c, "capital", parcel)
+		var score: float = absf(d - 3.0)
 		if score < best_d:
 			best_d = score
-			best = pid
+			best = parcel
 	if best == "":
 		return ""
+	var best_prov: String = String(SimLand.pdef(c, best).get("province_id", ""))
 	var rec: Dictionary = SimArmies._new(c, "rival", RAIDER_GENERAL, RAIDER_TROOPS, best, "capital", "attack")
 	rec["name"] = "Morcant Raiders"
 	rec["seen"] = true
 	rec["warned"] = true
 	rec["always_seen"] = true   # the tutorial points at them on the map
 	# Slow: they loot as they go. The player has time to answer.
-	rec["speed"] = snappedf(float(rec["speed"]) * 0.5, 0.01)
+	rec["speed"] = snappedf(float(rec["speed"]) * 0.7, 0.01)
 	t["raiders"] = String(rec["id"])
 	c.emit("army_changed", [String(rec["id"])])
-	c.notify("Raiders under Morcant colours were seen in %s." % String(c.defs.ref("provinces", best).get("name", best)), "bad")
+	c.notify("Raiders under Morcant colours were seen in %s." % String(c.defs.ref("provinces", best_prov).get("name", best_prov)), "bad")
 	return String(rec["id"])
 
 ## A battle right now against the raiders (resuming the battle chapter).

@@ -77,6 +77,7 @@ static func from_dict(c: SimCampaign, d: Dictionary) -> void:
 	c.s = s
 	if not s.has("intel"):
 		SimIntel.init(c)
+	SimLayout.ensure(c)
 	if not s.has("land"):
 		SimLand.st(c)
 	if not s.has("roads"):

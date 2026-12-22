@@ -13,6 +13,7 @@ func _start(seed_value: int = 99) -> SimCampaign:
 func run(_tree: SceneTree) -> Array[String]:
 	var saved: Dictionary = Game.to_save_dict()
 	var saved_flag: bool = Game.battle_requests_enabled
+	_test_layout()
 	_test_roads_shape()
 	_test_wear_and_decay()
 	_test_eta()
@@ -210,3 +211,36 @@ func _test_progress() -> void:
 			break
 	if SimArmies.king_away(c):
 		f.append("the King should come home")
+
+func _test_layout() -> void:
+	var c: SimCampaign = _start(99)
+	var lay: Dictionary = c.s.get("layout", {})
+	if (lay.get("parcels", {}) as Dictionary).size() < 40 or (lay.get("seats", {}) as Dictionary).size() < 6:
+		f.append("campaign should store its spread seat and parcel positions")
+		return
+	# Seats are spread (no bunching) and the sim uses the stored spots.
+	var keys: Array[Vector2] = [(Game.get_capitals()["player"] as Dictionary)["map_pos"], (Game.get_capitals()["rival"] as Dictionary)["map_pos"]]
+	for pv: Dictionary in Game.get_provinces():
+		keys.append(pv["map_pos"])
+	for i: int in keys.size():
+		for j: int in range(i + 1, keys.size()):
+			if keys[i].distance_to(keys[j]) < RealmLayout.min_seat_dist() - 0.5:
+				f.append("seats too close: %s %s" % [keys[i], keys[j]])
+	var cap_parcel: Vector2 = SimLand.pos(c, SimLand.seat_parcel(c, "capital"))
+	if cap_parcel.distance_to(keys[0]) > 0.05:
+		f.append("the capital's seat parcel should sit on the capital")
+	var d_sim: float = SimRoads.route(c, SimRoads.node_of(c, "capital"), SimRoads.node_of(c, "horse_plains"), 1.0)["leagues"]
+	var hp: Vector2 = Game.get_province("horse_plains")["map_pos"]
+	if d_sim < keys[0].distance_to(hp) - 0.05:
+		f.append("travel distance should follow the spread map")
+	# Old save without a layout: recomputed from the seed, identically.
+	var before: Dictionary = Game.to_save_dict()
+	var old: Dictionary = before.duplicate(true)
+	old.erase("layout")
+	Game.from_save_dict(old)
+	var after: Dictionary = Game.to_save_dict()
+	if JSON.stringify(before.get("layout", {})) != JSON.stringify(after.get("layout", {})):
+		f.append("old saves should recompute the same layout from the seed")
+	var c2: SimCampaign = _start(100)
+	if JSON.stringify(c2.s["layout"]) == JSON.stringify(before["layout"]):
+		f.append("another seed should give another layout")

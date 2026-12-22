@@ -96,7 +96,7 @@ static func seat_parcel(c: SimCampaign, prov: String) -> String:
 
 static func pos(c: SimCampaign, parcel_id: String) -> Vector2:
 	var mp: Array = pdef(c, parcel_id).get("map_pos", [50, 50])
-	return Vector2(float(mp[0]), float(mp[1]))
+	return SimLayout.parcel_pos(c, parcel_id, Vector2(float(mp[0]), float(mp[1])))
 
 static func _value(y: Dictionary) -> float:
 	var v: float = 0.0

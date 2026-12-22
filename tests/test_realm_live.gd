@@ -33,6 +33,19 @@ func run(tree: SceneTree) -> Array[String]:
 	for p: Dictionary in terrain.parcels:
 		if String(p["id"]) == seat_parcel and (p["map_pos"] as Vector2).distance_to(lay.to_view(cap)) > 0.5:
 			f.append("live: the capital's seat parcel should move with the capital")
+	# The map draws the Simulation's own positions (SimLayout): no second warp.
+	var gp: Dictionary = {}
+	for p: Dictionary in Game.get_parcels():
+		gp[String(p["id"])] = p["map_pos"]
+	for p: Dictionary in terrain.parcels:
+		var id: String = String(p["id"])
+		if gp.has(id) and (p["map_pos"] as Vector2).distance_to(gp[id] as Vector2) > 0.05:
+			f.append("live: map parcel %s drawn away from its sim position" % id)
+			break
+	for pv: Dictionary in Game.get_provinces():
+		var w: Vector3 = terrain.seat_world.get(String(pv["id"]), Vector3.INF)
+		if w != Vector3.INF and terrain.map_to_world(pv["map_pos"] as Vector2).distance_to(Vector2(w.x, w.z)) > 1.0:
+			f.append("live: seat %s not at its sim position" % pv["id"])
 	var terr: RealmTerrain = realm.get("terrain")
 	if terr.parcels.size() != mini(Game.get_parcels().size(), RealmParcels.MAX_PARCELS):
 		f.append("live: map parcels should come from Game.get_parcels()")

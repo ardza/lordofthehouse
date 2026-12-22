@@ -28,7 +28,7 @@ static func view(c: SimCampaign, pid: String) -> Dictionary:
 		"specialty": String(pd.get("specialty", "")),
 		"specialty_text": String(pd.get("specialty_text", "")),
 		"benefits_text": String(pd.get("benefits_text", "")),
-		"map_pos": Vector2(float(mp[0]), float(mp[1])),
+		"map_pos": SimLayout.seat_pos(c, pid, Vector2(float(mp[0]), float(mp[1]))),
 		"garrison": int(p["garrison"]),
 		"unrest": float(p["unrest"]),
 		"warden": warden,
@@ -74,8 +74,8 @@ static func capitals(c: SimCampaign) -> Dictionary:
 	var pm: Array = pc.get("map_pos", [30, 60])
 	var rm: Array = rc.get("map_pos", [75, 30])
 	return {
-		"player": {"id": "capital", "name": land_name(c), "map_pos": Vector2(float(pm[0]), float(pm[1]))},
-		"rival": {"id": "rival_capital", "name": String(c.rival()["seat"]), "map_pos": Vector2(float(rm[0]), float(rm[1])), "defeated": bool(c.rival()["defeated"])},
+		"player": {"id": "capital", "name": land_name(c), "map_pos": SimLayout.seat_pos(c, "capital", Vector2(float(pm[0]), float(pm[1])))},
+		"rival": {"id": "rival_capital", "name": String(c.rival()["seat"]), "map_pos": SimLayout.seat_pos(c, "rival_capital", Vector2(float(rm[0]), float(rm[1]))), "defeated": bool(c.rival()["defeated"])},
 	}
 
 static func rival_view(c: SimCampaign) -> Dictionary:
