@@ -57,7 +57,7 @@ pel_z = B["pelvis"][0].z
 hip_rx, hip_ry, hip_cy = ext(pel_z - 0.1, 0.2)
 hem_rx, hem_ry, hem_cy = ext(0.25, 0.3)
 hip_rx = hip_rx * 1.1 + 0.06; hip_ry = hip_ry * 1.15 + 0.07
-hem_rx = max(hem_rx + 0.14, hip_rx * 1.3); hem_ry = max(hem_ry + 0.16, hip_ry * 1.45)
+hem_rx = max(hem_rx + 0.13, hip_rx * 1.26); hem_ry = max(hem_ry + 0.14, hip_ry * 1.34)
 zs = list(np.linspace(3.32, 0.08, 22))
 rings = []
 for k, z in enumerate(zs):
@@ -187,17 +187,21 @@ def robe_w(p):
         if p.z < 2.6:
             w["pelvis"] = 1.0 - smooth(2.3, 2.6, p.z)
         return w
-    # Front panel follows the thighs (so a seated figure's lap is covered and
-    # the hem drops from the knees); the back panel stays with the pelvis.
-    front = smooth(0.05, -0.25, p.y - hip_cy)          # -Y is forward
-    t = smooth(pel_z + 0.1, pel_z - 0.45, p.z)
-    lw = t * (0.35 + 0.6 * front)
-    sL = smooth(-0.25, 0.25, p.x)
-    upper = smooth(1.0, 1.5, p.z)
-    w = {"pelvis": 1.0 - lw}
+    # Above the knee line the front panel rides on the thighs and the back
+    # panel stays with the pelvis; below the knee line the whole skirt hangs
+    # from the shins. Seated, the robe drapes over the lap and knees and falls
+    # straight from the knee line; standing and walking it hangs as before.
+    knee_z = B["leg_lower_L"][0].z
+    front = smooth(0.1, -0.3, p.y - hip_cy)          # -Y is forward
+    t = smooth(pel_z + 0.12, pel_z - 0.3, p.z)
+    below = 1.0 - smooth(knee_z - 0.2, knee_z + 0.15, p.z)
+    sL = smooth(-0.22, 0.22, p.x)
+    thigh = t * (0.45 + 0.55 * front) * (1.0 - below)
+    shin = t * below
+    w = {"pelvis": max(0.0, 1.0 - thigh - shin)}
     for side, sh in (("L", sL), ("R", 1 - sL)):
-        w["leg_upper_" + side] = lw * sh * upper
-        w["leg_lower_" + side] = lw * sh * (1 - upper)
+        w["leg_upper_" + side] = thigh * sh
+        w["leg_lower_" + side] = shin * sh
     return w
 def sleeve_w(side):
     sh, el = B["arm_upper_" + side]; _, wr = B["arm_lower_" + side]
