@@ -147,3 +147,18 @@ The Blender scripts that built the goose and the robes are in
 - `assets/props/bench/Bench.gltf` (+ trim textures, downsized to 1K): Fantasy Props
   MegaKit (free version) by Quaternius, CC0 (bundled License_Standard.txt).
   https://opengameart.org/content/fantasy-props-megakit
+
+## Tree candidates (not used by the game; awaiting approval)
+
+Review renders: `docs/screenshots/candidates_trees_*.png`
+(`tools/render_trees.gd`). LOD script: `assets/candidates/trees/_build/tree_lods.py`.
+
+- `assets/candidates/trees/snm/`: trees, saplings, bushes and undergrowth from
+  "Stylized Nature MegaKit" (standard version) by Quaternius, CC0 (bundled
+  License_Standard.txt, kept as `LICENSE_Quaternius_StylizedNatureMegaKit.txt`).
+  https://opengameart.org/content/stylized-nature-megakit
+  Modified: LOD1 and LOD2 meshes added to each tree (bark decimated, leaf cards
+  thinned and enlarged), textures downsized to 1K, bark desaturated to a grey
+  brown. `Bark_Birch.png` and `Leaves_Birch_C.png` are derived from the pack's
+  bark and leaf textures; `Birch_1`/`Birch_2` reuse the meshes of
+  `CommonTree_3`/`CommonTree_5` with those textures.
