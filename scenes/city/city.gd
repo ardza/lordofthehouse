@@ -195,8 +195,8 @@ func _ready() -> void:
 	EventBus.resources_changed.connect(_refresh_resources)
 
 	var house: Dictionary = Game.get_player_house()
-	if house.has("name"):
-		hud.set_title("Capital of %s" % String(house["name"]))
+	if house.has("land"):
+		hud.set_title(String(house["land"]))
 	_refresh_resources()
 	_refresh_prompts()
 	_apply_daylight(day_phase)
