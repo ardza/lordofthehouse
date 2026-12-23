@@ -90,6 +90,8 @@ func visible_count() -> int:
 func rebuild() -> void:
 	_dirty = false
 	for a: Animal in _animals:
+		if a.role == Role.HERD and citizens != null:
+			citizens.set_pace(a.walker, 1.0)
 		_release(a)
 	_animals.clear()
 	var plan: Array[Dictionary] = _plan()
@@ -138,7 +140,7 @@ func _plan() -> Array[Dictionary]:
 	# Market-day drover: a goose (or a pig) driven to the square.
 	var herders: int = clampi(population / 120 + 1, 1, 2) if population > 20 else 0
 	for i: int in herders:
-		out.append({"kind": &"goose" if i % 2 == 0 or rng.randf() < 0.6 else &"pig", "role": Role.HERD, "walker": -1})
+		out.append({"kind": &"goose", "role": Role.HERD, "walker": -1})
 	# Poultry in back yards: a flock per few homes, more as the town grows.
 	homes.shuffle()
 	var flocks: int = clampi(homes.size() / 4, 0, 10)
@@ -260,7 +262,10 @@ func _process(delta: float) -> void:
 	var cam_pos: Vector3 = _cam.global_position if _cam != null else Vector3.ZERO
 	for a: Animal in _animals:
 		var d: float = Vector2(a.pos.x - cam_pos.x, a.pos.y - cam_pos.z).length()
-		var show: bool = d < HIDE_DIST
+		# A drover's goose waits out of sight until it has a drover.
+		var show: bool = d < HIDE_DIST and not (a.role == Role.HERD and a.walker < 0)
+		if a.role == Role.HERD and a.walker < 0:
+			_follow(a, delta, true)
 		if show != a.node.visible:
 			a.node.visible = show
 		if not show:
@@ -268,6 +273,9 @@ func _process(delta: float) -> void:
 		match a.role:
 			Role.PEN, Role.YARD:
 				_graze(a, delta)
+			Role.DOG_DOOR:
+				if citizens != null:
+					_avoid_crowd(a, delta)
 			Role.DOG_FOLLOW:
 				_follow(a, delta, false)
 			Role.HERD:
@@ -311,32 +319,55 @@ func _graze(a: Animal, delta: float) -> void:
 
 ## Dogs at heel / a goose driven ahead of its owner. A herder picks a
 ## townsman bound for the market and walks with him until he gets there.
+## When the owner stops, the animal settles a couple of metres off rather
+## than standing in among the folk he stops with; it is also nudged out of
+## any crowd it wanders into.
 func _follow(a: Animal, delta: float, herd: bool) -> void:
 	if citizens == null:
 		return
 	var info: Dictionary = citizens.walker_info(a.walker)
 	if herd and (info.is_empty() or not bool(info.get("market", false))):
-		a.walker = _find_market_walker()
-		info = citizens.walker_info(a.walker)
-		if info.is_empty():
-			a.node.visible = false
-			return
-		a.pos = (info["pos"] as Vector2) + Vector2(sin(float(info["face"])), cos(float(info["face"]))) * 1.6
-		_place(a)
+		a.timer -= delta
+		# Find a new drover only after a while, and only off-camera, so the
+		# goose never pops from one man to another in view.
+		if a.timer < 0.0 and (a.walker < 0 or not _in_view(a.pos)):
+			var i: int = _find_market_walker()
+			var ni: Dictionary = citizens.walker_info(i)
+			if not ni.is_empty():
+				var np: Vector2 = (ni["pos"] as Vector2) + Vector2(sin(float(ni["face"])), cos(float(ni["face"]))) * 1.6
+				if not _in_view(np):
+					citizens.set_pace(a.walker, 1.0)
+					a.walker = i
+					citizens.set_pace(i, 0.72)
+					a.pos = np
+					_place(a)
+					a.timer = 15.0
+					return
+		_settle(a, delta)
+		return
 	if info.is_empty() or not bool(info.get("visible", true)):
-		if a.moving:
-			a.moving = false
-			_play_idle(a)
+		_settle(a, delta)
 		return
 	var wp: Vector2 = info["pos"]
 	var wf: float = float(info["face"])
 	var fwd: Vector2 = Vector2(sin(wf), cos(wf))
 	var side: Vector2 = Vector2(-fwd.y, fwd.x)
-	var goal: Vector2 = wp + (fwd * 1.5 + side * 0.3 if herd else -fwd * 1.1 + side * 0.6)
 	var sp: Dictionary = AnimalLibrary.spec(a.kind)
-	var pace: float = 1.45 if a.kind == &"dog" else 1.3
+	var goal: Vector2
+	if bool(info.get("walking", false)):
+		goal = wp + (fwd * 1.6 + side * 0.3 if herd else -fwd * 1.2 + side * 0.7)
+		a.target = Vector2.INF
+	else:
+		# Owner stopped: pick (once) a spot 2-3 m off, away from the crowd.
+		if a.target == Vector2.INF or a.target.distance_to(wp) > 4.0:
+			var away: Vector2 = citizens.crowd_push(wp, 3.0, a.walker)
+			var dir: Vector2 = away.normalized() if away.length() > 0.05 else (a.pos - wp).normalized()
+			if dir == Vector2.ZERO:
+				dir = -fwd
+			a.target = wp + dir * _rng.randf_range(2.2, 3.0)
+		goal = a.target
 	var dist: float = a.pos.distance_to(goal)
-	if dist > 18.0:
+	if dist > 18.0 and not _in_view(a.pos) and not _in_view(goal):
 		a.pos = goal
 		_place(a)
 		return
@@ -345,12 +376,46 @@ func _follow(a: Animal, delta: float, herd: bool) -> void:
 			a.moving = true
 			var walk: String = String(sp["walk"])
 			_play(a, walk if walk != "" else String(sp["hop"]))
-		_step_toward(a, goal, pace * clampf(dist / 1.2, 0.6, 1.6), delta)
+		var pace: float = (1.0 if herd else float(sp["speed"])) * clampf(dist / 1.5, 0.7, 1.5)
+		_step_toward(a, goal, pace, delta)
+		if a.ap != null:
+			# Tie the gait to ground speed so paws/feet don't skate.
+			a.ap.speed_scale = clampf(pace / maxf(float(sp["speed"]), 0.5), 0.7, 1.5)
 	elif a.moving:
 		a.moving = false
+		if a.ap != null:
+			a.ap.speed_scale = 1.0
 		_play_idle(a)
-		if bool(info.get("walking", false)):
-			a.face = wf
+		var to_w: Vector2 = wp - a.pos
+		a.face = atan2(to_w.x, to_w.y)
+		_place(a)
+	_avoid_crowd(a, delta)
+
+## Owner gone or lost: stand / peck where it is, out of the way.
+func _settle(a: Animal, delta: float) -> void:
+	if a.moving:
+		a.moving = false
+		if a.ap != null:
+			a.ap.speed_scale = 1.0
+		_play_idle(a)
+	_avoid_crowd(a, delta)
+
+## Eases an animal out from among townsfolk (keeps 1.1 m clear).
+func _avoid_crowd(a: Animal, delta: float) -> void:
+	var push: Vector2 = citizens.crowd_push(a.pos, 1.1, a.walker)
+	if push.length() < 0.02:
+		return
+	var np: Vector2 = a.pos + push.limit_length(0.8) * 2.0 * delta
+	if roads.cell_at(np) == CityRoads.Cell.BUILDING or terrain.is_water(np.x, np.y):
+		return
+	a.pos = np
+	_place(a)
+
+func _in_view(p: Vector2) -> bool:
+	if _cam == null:
+		return false
+	var p3: Vector3 = Vector3(p.x, terrain.height_at(p.x, p.y) + 0.4, p.y)
+	return _cam.global_position.distance_to(p3) < HIDE_DIST and not _cam.is_position_behind(p3) and get_viewport().get_visible_rect().has_point(_cam.unproject_position(p3))
 
 func _find_market_walker() -> int:
 	var n: int = citizens.count()
