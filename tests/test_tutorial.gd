@@ -101,6 +101,14 @@ func run(tree: SceneTree) -> Array[String]:
 	await _until(func() -> bool: return TutorialDirector.step_index == 1, 60)
 	if TutorialDirector.step_index != 1:
 		_f.append("skip_step did not move on")
+	# An event that lands between steps (during the done pause) is kept for
+	# the next step, so a quick player can't strand it (battle "begin").
+	td.set("_waiting_done", true)
+	td.call("_signal_hit", "player_action", ["battle_start"])
+	if (td.get("_between") as Array).size() != 1:
+		_f.append("an event between steps was dropped instead of kept for the next step")
+	td.set("_waiting_done", false)
+	td.set("_between", [])
 	return _cleanup(old_path, old_saves, old_pause, old_guard, old_battles)
 
 # ------------------------------------------------------------------ data

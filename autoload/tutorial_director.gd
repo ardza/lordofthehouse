@@ -85,6 +85,11 @@ var _hits: int = 0
 var _token: int = 0
 var _waiting_done: bool = false
 var _busy: bool = false
+## Signals that arrived between steps (during the done pause or a setup).
+## A player who acts quickly, e.g. presses Cross to read on and again to
+## start the battle, must not leave the next step waiting for an event
+## that has already happened. Replayed once when the next step shows.
+var _between: Array = []
 var _step_started_ms: int = 0
 var _poll_t: float = 0.0
 var _layer: CanvasLayer
@@ -225,6 +230,7 @@ func leave() -> void:
 func _begin_chapter(ci: int) -> void:
 	chapter_index = ci
 	step_index = -1
+	_between = []
 	resume_chapter = String((chapters[ci] as Dictionary).get("id", ""))
 	save_progress()
 	_token += 1
@@ -259,6 +265,10 @@ func _begin_step(si: int) -> void:
 	Trace.watch("tutorial step %s/%s" % [String(current_chapter().get("id", "")), String(st.get("id", str(si)))])
 	step_started.emit(String(current_chapter().get("id", "")), String(st.get("id", str(si))))
 	_poll_t = POLL_SECONDS   # check state-based conditions at once
+	var early: Array = _between
+	_between = []
+	for e: Array in early:
+		_signal_hit(String(e[0]), e[1] as Array)
 
 func _finish_chapter() -> void:
 	var id: String = String(current_chapter().get("id", ""))
@@ -296,6 +306,14 @@ func _complete(tok: int = -1) -> void:
 	await get_tree().create_timer(done_pause, true).timeout
 	if now == _token and active:
 		_advance()
+
+## A chapter bound to a scene ("scene": "battle") ends when the player has
+## left that scene, e.g. the battle was fought out faster than the steps.
+func _left_chapter_scene() -> bool:
+	var sc: String = UiStyle.s(current_chapter(), "scene")
+	if sc == "":
+		return false
+	return Time.get_ticks_msec() - _step_started_ms > 1500 and String(SceneRouter.current_key()) != sc
 
 func _advance() -> void:
 	_begin_step(step_index + 1)
@@ -336,7 +354,10 @@ func _on_overlay_closed(key: StringName) -> void:
 	_signal_hit("overlay_closed", [key])
 
 func _signal_hit(sig: String, args: Array) -> void:
-	if not active or _waiting_done or _busy:
+	if active and (_waiting_done or _busy):
+		_between.append([sig, args])
+		return
+	if not active:
 		return
 	var w: Dictionary = _wait(current_step())
 	var alts: Array = w.get("any", [w])
@@ -607,6 +628,9 @@ func _process(delta: float) -> void:
 	if _poll_t < POLL_SECONDS:
 		return
 	_poll_t = 0.0
+	if _left_chapter_scene():
+		_finish_chapter()
+		return
 	var w: Dictionary = _wait(current_step())
 	var chk: String = String(w.get("check", ""))
 	if chk != "" and check_state(chk):

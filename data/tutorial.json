@@ -1004,7 +1004,8 @@
       "on": "battle_finished"
      }
     }
-   ]
+   ],
+   "scene": "battle"
   },
   {
    "id": "lands",
