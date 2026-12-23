@@ -1735,7 +1735,8 @@ func _flush_trees() -> void:
 			var mm: MultiMesh = MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = model == null
-			mm.mesh = model if model != null else Foliage.mesh(spec["foliage"] as Foliage.Kind, variant, lod)
+			# near trees carry the realm's own materials (near-camera canopy fade)
+			mm.mesh = model if model != null else (Foliage.mesh_in(spec["foliage"] as Foliage.Kind, variant, lod, &"realm") if lod == 0 else Foliage.mesh(spec["foliage"] as Foliage.Kind, variant, lod))
 			mm.instance_count = xs.size()
 			var ms: float = float(spec.get("model_scale", 1.0))
 			for i: int in xs.size():
@@ -1754,8 +1755,13 @@ func _flush_trees() -> void:
 				pass
 			elif lod == 0:
 				mmi.visibility_range_end = MODEL_LOD_DIST if Foliage.uses_models() else TREE_LOD_DIST
-				mmi.visibility_range_end_margin = 6.0
-				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				mmi.visibility_range_end_margin = 4.0
+				# No fade with the model trees: a fading instance is drawn in the
+				# transparent pass, where the alpha-scissor leaves dropped out and
+				# whole woods showed bare branches mid-zoom. The near and far
+				# models match closely, so a hard switch (margin = hysteresis)
+				# is all but invisible.
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED if Foliage.uses_models() else GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				if NO_SHADOW_KINDS.has(kind):
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				elif Foliage.uses_models():
@@ -1773,16 +1779,16 @@ func _flush_trees() -> void:
 					sh.multimesh = smm
 					sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 					sh.visibility_range_end = MODEL_LOD_DIST
-					sh.visibility_range_end_margin = 6.0
+					sh.visibility_range_end_margin = 4.0
 					sh.set_meta(&"shadow", true)
 					holder.add_child(sh)
 			else:
 				mmi.visibility_range_begin = MODEL_LOD_DIST if Foliage.uses_models() else TREE_LOD_DIST
-				mmi.visibility_range_begin_margin = 6.0
+				mmi.visibility_range_begin_margin = 4.0
 				if NO_SHADOW_KINDS.has(kind):
 					mmi.visibility_range_end = UNDERGROWTH_DIST
 					mmi.visibility_range_end_margin = 10.0
-				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED if Foliage.uses_models() else GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mmi)
 	_tree_batches.clear()
