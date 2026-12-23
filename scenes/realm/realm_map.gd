@@ -39,6 +39,8 @@ const SNAP_RADIUS: float = 9.0
 const CURSOR_SPEED: float = 46.0          # world units / s at ZOOM_DEFAULT; scales with zoom
 const ZOOM_MIN: float = 10.0
 const ZOOM_MAX: float = 240.0
+## Below this camera distance the canopy near the camera fades out.
+const CANOPY_FADE_ZOOM: float = 34.0
 const ZOOM_DEFAULT: float = 70.0
 const PITCH_DEFAULT: float = 54.0
 const YAW_LIMIT: float = 35.0
@@ -1420,6 +1422,20 @@ func _update_camera(delta: float) -> void:
 	var t: float = 1.0 if delta >= 1.0 else 1.0 - exp(-delta * 7.0)
 	camera.position = camera.position.lerp(target_pos, t)
 	camera.look_at(camera.position + (look - target_pos), Vector3.UP)
+	_update_canopy_fade()
+
+## Close in, the canopy between the camera and the ground thins away
+## (dithered, in the tree materials) so the ground, armies and markers under
+## the focus stay visible. Off from a mid zoom out.
+var _canopy_fade: Vector2 = Vector2(-1.0, -1.0)
+func _update_canopy_fade() -> void:
+	var d: float = camera.position.distance_to(focus)
+	var k: float = 1.0 - smoothstep(CANOPY_FADE_ZOOM * 0.6, CANOPY_FADE_ZOOM, d)
+	var f: Vector2 = Vector2(d * 0.62, d * 0.9) * k
+	if f.distance_to(_canopy_fade) < 0.05:
+		return
+	_canopy_fade = f
+	Foliage.set_near_fade(&"realm", f.x, f.y)
 
 func _update_cursor() -> void:
 	if cursor == null:

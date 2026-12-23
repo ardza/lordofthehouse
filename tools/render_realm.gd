@@ -99,12 +99,12 @@ func _run() -> void:
 			realm.set("zoom", 30.0)
 			realm.set("pitch", 40.0)
 			realm.set("yaw", 0.0)
-		"forest", "close_farm", "mid":
+		"forest", "close_farm", "mid", "forest_deep":
 			# close zoom over woodland / farmland, or a mid zoom over a province
 			var terrain: RealmTerrain = realm.get("terrain")
 			var at: String = OS.get_environment("KEY")
 			if at == "":
-				at = "greywood" if shot == "forest" else "capital"
+				at = "greywood" if shot.begins_with("forest") else "capital"
 			var spot: Vector3 = realm.call("_seat_pos", at)
 			spot = _find_spot(terrain, spot, shot)
 			realm.call("select", "")
@@ -180,6 +180,22 @@ func _run() -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
 			cpu / float(n), gpu / float(n), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			(realm.get("terrain") as RealmTerrain).tree_count()])
+	# ZOOMS="60,40,34,...": a zoom-in sequence (frame every ZSTEP frames),
+	# saved as OUT with _00, _01 ... before the extension.
+	if OS.get_environment("ZOOMS") != "":
+		var base_out: String = OS.get_environment("OUT")
+		var step: int = int(OS.get_environment("ZSTEP")) if OS.get_environment("ZSTEP") != "" else 3
+		var zi: int = 0
+		for zs: String in OS.get_environment("ZOOMS").split(","):
+			realm.set("zoom", float(zs))
+			for i: int in step:
+				await process_frame
+			var cam: Camera3D = realm.get("camera")
+			print("ZOOM %02d zoom=%s cam_dist=%.1f" % [zi, zs, cam.position.distance_to(realm.get("focus") as Vector3)])
+			root.get_texture().get_image().save_png(base_out.get_basename() + "_%02d.png" % zi)
+			zi += 1
+		quit()
+		return
 	var img: Image = root.get_texture().get_image()
 	var out: String = OS.get_environment("OUT")
 	if out == "":
@@ -200,7 +216,7 @@ func _find_spot(terrain: RealmTerrain, from: Vector3, shot: String) -> Vector3:
 			var w: Vector2 = Vector2(from.x, from.z) + Vector2(cos(a), sin(a)) * float(r)
 			var mk: Color = terrain.mask_at(w)
 			# a wood's edge (so the trees, glades and undergrowth read), or open fields
-			var ok: bool = (mk.g > 0.35 and mk.g < 0.75) if shot == "forest" else (mk.b > 0.6 and mk.g < 0.2)
+			var ok: bool = (mk.g > 0.35 and mk.g < 0.75) if shot == "forest" else (mk.g > 0.85 if shot == "forest_deep" else (mk.b > 0.6 and mk.g < 0.2))
 			if ok and float(r) < bd:
 				bd = float(r)
 				best = Vector3(w.x, terrain.surface_at(w), w.y)

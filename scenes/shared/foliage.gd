@@ -57,6 +57,51 @@ static func mesh(kind: Kind, variant: int, lod: int) -> ArrayMesh:
 	_cache[key] = m
 	return m
 
+## The same tree mesh with its own copies of the materials for a `group`
+## (the realm map), so the group's near-camera canopy fade (set_near_fade)
+## does not touch the city or battle trees.
+static func mesh_in(kind: Kind, variant: int, lod: int, group: StringName) -> ArrayMesh:
+	var key: String = "%d_%d_%d_%s" % [kind, variant, lod, group]
+	if _cache.has(key):
+		return _cache[key]
+	var base: ArrayMesh = mesh(kind, variant, lod)
+	if not uses_models():
+		_cache[key] = base
+		return base
+	var m: ArrayMesh = base.duplicate() as ArrayMesh
+	var mats: Array = _group_mats(group)
+	for s: int in m.get_surface_count():
+		var src: BaseMaterial3D = m.surface_get_material(s) as BaseMaterial3D
+		if src == null:
+			continue
+		var gk: String = "grp_%s_%d" % [group, src.get_instance_id()]
+		if not _cache.has(gk):
+			var gm: BaseMaterial3D = src.duplicate() as BaseMaterial3D
+			# Always dithered (switching modes would recompile shaders mid-zoom);
+			# min = max = 0 leaves everything opaque.
+			gm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			gm.distance_fade_min_distance = 0.0
+			gm.distance_fade_max_distance = 0.0
+			_cache[gk] = gm
+			mats.append(gm)
+		m.surface_set_material(s, _cache[gk] as Material)
+	_cache[key] = m
+	return m
+
+static func _group_mats(group: StringName) -> Array:
+	var k: String = "grpmats_" + String(group)
+	if not _cache.has(k):
+		_cache[k] = []
+	return _cache[k]
+
+## Dithers away a group's trees closer to the camera than `near`, fading in
+## by `far`, so the ground under a close camera shows through the canopy.
+## near = far = 0 turns it off.
+static func set_near_fade(group: StringName, near: float, far: float) -> void:
+	for m: BaseMaterial3D in _group_mats(group):
+		m.distance_fade_min_distance = near
+		m.distance_fade_max_distance = far
+
 ## One LOD of a model, stood on the origin and scaled to `height`.
 static func _model(file: String, height: float, lod_name: String) -> ArrayMesh:
 	var ps: PackedScene = load(MODEL_DIR + file + ".gltf") as PackedScene
