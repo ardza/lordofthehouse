@@ -21,7 +21,7 @@ const SPECS: Dictionary = {
 	&"chicken": {"file": "chicken.glb", "scale": 0.036, "yaw": 0.0,
 		"idle": ["Idle1", "Idle2", "Eating", "Pecking1"], "walk": "Walk", "hop": "", "speed": 0.35},
 	&"goose": {"file": "goose.glb", "scale": 0.30, "yaw": -PI * 0.5,
-		"idle": ["Peck"], "walk": "Waddle", "hop": "", "speed": 0.45},
+		"idle": ["Peck"], "walk": "Waddle", "hop": "", "speed": 0.8},
 	&"dog": {"file": "dog.glb", "scale": 0.175, "yaw": -PI * 0.5,
 		"idle": ["Idle"], "walk": "Walking", "hop": "", "speed": 1.35},
 }

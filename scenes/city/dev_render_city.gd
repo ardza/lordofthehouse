@@ -17,6 +17,10 @@ func _run() -> void:
 		await _campaign_shot()
 		quit()
 		return
+	if only == "gate":
+		await _gate_sequence()
+		quit()
+		return
 	var ps: PackedScene = load("res://scenes/city/city.tscn") as PackedScene
 	var city: Node3D = ps.instantiate() as Node3D
 	city.set(&"day_cycle", false)
@@ -63,6 +67,59 @@ func _campaign_shot() -> void:
 	var out: String = "res://docs/screenshots/city_r2_campaign.png"
 	root.get_texture().get_image().save_png(ProjectSettings.globalize_path(out))
 	print("saved ", out)
+
+## Townsfolk movement check: a fresh campaign (keep + market, the town the
+## player first walks into), camera close on the keep gate, FRAMES captures
+## STEP seconds apart. Run with --fixed-fps 60 so every frame is 1/60 s of
+## game time; rendering is switched off between captures. Writes
+## <OUT>_<n>.png (OUT defaults to user://gate).
+func _gate_sequence() -> void:
+	var data: Node = root.get_node(^"Data")
+	var game: Node = root.get_node(^"Game")
+	var boons: Array = data.call(&"table", "boons") as Array
+	var boon: String = String((boons[0] as Dictionary)["id"]) if not boons.is_empty() else ""
+	game.call(&"new_campaign", "House Render", {"emblem": "wolf", "primary": Color(0.55, 0.14, 0.12), "secondary": Color.GOLD}, boon, 77)
+	var city: Node3D = (load("res://scenes/city/city.tscn") as PackedScene).instantiate() as Node3D
+	city.set(&"day_cycle", false)
+	root.add_child(city)
+	current_scene = city
+	var cam: Node3D = city.get(&"cam") as Node3D
+	cam.set_process(false)
+	var cam3d: Camera3D = cam.get(&"camera") as Camera3D
+	var terrain: Node3D = city.get(&"terrain") as Node3D
+	var focus: Vector3 = Vector3.ZERO
+	var eye: Vector3 = Vector3(0, 10, 16)
+	for f: Dictionary in city.call(&"footprints") as Array[Dictionary]:
+		if String(f["def_id"]) != "keep":
+			continue
+		var c: Vector2 = f["c"]
+		var rot: float = float(f["rot"])
+		var az: Vector2 = Vector2(sin(rot), cos(rot))
+		var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+		var door: Vector2 = c + az * ((f["fp"] as Vector2).y * 0.5 + 3.0)
+		var e: Vector2 = door + az * 15.0 + ax * 4.0
+		focus = Vector3(door.x, float(terrain.call(&"height_at", door.x, door.y)) + 0.8, door.y)
+		eye = Vector3(e.x, focus.y + 9.0, e.y)
+		break
+	var warm_s: float = float(OS.get_environment("WARM_S")) if OS.get_environment("WARM_S") != "" else 20.0
+	var step_s: float = float(OS.get_environment("STEP")) if OS.get_environment("STEP") != "" else 0.5
+	var frames: int = int(OS.get_environment("FRAMES")) if OS.get_environment("FRAMES") != "" else 8
+	var out: String = OS.get_environment("OUT") if OS.get_environment("OUT") != "" else "user://gate"
+	RenderingServer.render_loop_enabled = false
+	for i: int in int(warm_s * 60.0):
+		await process_frame
+	for k: int in frames:
+		for i: int in maxi(int(step_s * 60.0) - 2, 0):
+			await process_frame
+		RenderingServer.render_loop_enabled = true
+		cam3d.global_position = eye
+		cam3d.look_at(focus, Vector3.UP)
+		await process_frame
+		await process_frame
+		var path: String = "%s_%d.png" % [out, k]
+		root.get_texture().get_image().save_png(path if path.begins_with("/") else ProjectSettings.globalize_path(path))
+		RenderingServer.render_loop_enabled = false
+		print("saved ", path, "  walkers vis ", (city.get(&"citizens") as Node).call(&"visible_count"))
 
 func _shot(city: Node3D, cam: Node3D, shot: String) -> void:
 	var cam3d: Camera3D = cam.get(&"camera") as Camera3D

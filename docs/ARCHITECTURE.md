@@ -310,6 +310,17 @@ Map space is in **leagues** (0..100). **Positions are per campaign**: at campaig
 
 **Townsfolk.** `CityCitizens` pools 12–80 walkers (`mrpg_peasant`, `mrpg_peasant_f`, `mrpg_smith`), a third of the population up to the cap. Each wears a dyed homespun palette (cloth surfaces are multiplied by one of 8 earthy dyes, leathers by one of 3; the materials are shared). They walk the road graph between home, work and market, and play work or idle animations at buildings. A spatial-hash separation keeps them at least 0.85 m apart, and they stand at free spots near doors and stalls. Animation is advanced manually: every frame under 28 m, every 2nd under 55 m, every 4th beyond. Only walkers within 45 m cast shadows, and walkers are hidden beyond 135 m.
 
+**Townsfolk movement.**
+- Each trip ends at a standing spot that `CityCitizens` chooses and reserves when the trip starts. Spots are at least 1.15 m from anyone else's spot and keep the doorway clear. When an area is full, the walker picks another destination, so nobody piles onto a door.
+- The last stretch from the street to that spot is walked, not snapped.
+- The keep-right lane offset is taken from the street segment, not the walker's position, so walkers no longer circle a node.
+- Walkers step round anyone who is standing, and standing folk are never shoved.
+- Walk playback rate is speed / `WALK_CLIP_SPEED` (1.47 m/s, measured from the planted foot), so feet don't skate.
+- Only crafts (farm, mill, quarry, smithy) play the work clip. At the keep and other halls, "work" means standing by.
+- Some visitors stop to chat in pairs, facing each other.
+- Dogs and the drover's goose settle 2–3 m away from where their owner stops and are nudged out of crowds (`crowd_push`).
+- Check it with `SHOT=gate` plus `--fixed-fps 60`: a fresh campaign, camera on the keep gate, frames 0.5 s apart.
+
 **Animals.** `CityAnimals` keeps at most 60 farm animals, pooled per kind; the models are found through `AnimalLibrary`, so moving the files means changing its `DIR`.
 - Cows, sheep and pigs live in the stock pen beside each farm (`CityDressing.farm_pen`, fenced by the farm's yard dressing) and in the outskirt paddocks (`CityNature.paddocks`).
 - They graze and wander; sheep and pigs have no walk clip, so they shuffle slowly and hop now and then.

@@ -11,6 +11,12 @@ extends Node3D
 ## skeletons run in manual mode and advance every 1/2/4 frames by camera
 ## distance, and walkers beyond HIDE_DIST are hidden (they keep walking, so
 ## wear and timing stay honest). No physics; heights come from the terrain.
+##
+## Movement: every trip ends at a standing spot chosen (and reserved) when the
+## trip starts, so folk spread along a frontage instead of converging on the
+## door; the last leg is walked, never snapped. Walkers give way to anyone
+## standing; standing folk are never shoved. The walk clip's playback rate is
+## tied to ground speed (WALK_CLIP_SPEED) so feet don't skate.
 
 const MAX_WALKERS: int = 80
 const MIN_WALKERS: int = 12
@@ -28,6 +34,12 @@ const CLOTH: Array[Color] = [
 ]
 const LEATHER: Array[Color] = [Color(0.36, 0.27, 0.20), Color(0.28, 0.22, 0.17), Color(0.44, 0.33, 0.24)]
 const PERSONAL_SPACE: float = 0.85   ## metres two townsfolk keep between them
+const STAND_SPACE: float = 1.15      ## metres between reserved standing spots
+## Ground speed the MRPG walk clip covers at playback rate 1 (measured from
+## the planted foot): playback rate = speed / this.
+const WALK_CLIP_SPEED: float = 1.47
+## Trades that get the hands-on work clip; elsewhere work means standing by.
+const CRAFTS: Array[String] = ["farm", "lumber_mill", "quarry", "smithy"]
 static var _cloth_mats: Dictionary = {}   # "src id|colour idx" -> material
 
 enum S { WALK, WORK, INSIDE, IDLE, GATHER }
@@ -50,7 +62,13 @@ class Walker:
 	var pos: Vector2 = Vector2.ZERO
 	var face: float = 0.0
 	var face_target: float = 0.0
-	var stand: Vector2 = Vector2.ZERO
+	var stand: Vector2 = Vector2.ZERO   # reserved standing spot (trip end / where stood)
+	var seg_from: Vector2 = Vector2.ZERO   # start of the segment being walked
+	var final_leg: bool = false          # walking the last stretch off the street
+	var leg_t: float = 0.0
+	var chat: Walker = null              # partner to face on arrival
+	var tempo: float = 1.0               # idle clip rate (desyncs a crowd)
+	var pace: float = 1.0                # walking-speed multiplier (a drover slows to his goose)
 	var smith: bool = false
 	var id: int = 0
 	var geo: Array[GeometryInstance3D] = []
@@ -66,6 +84,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _frame: int = 0
 var _next_id: int = 0
 var _cam: Camera3D
+var _grid: Dictionary = {}   # Vector2i(1 m cell) -> Array[Walker], rebuilt each frame
 
 func _ready() -> void:
 	_rng.seed = 99
@@ -86,6 +105,15 @@ func walker_info(i: int) -> Dictionary:
 		return {}
 	var w: Walker = _walkers[i]
 	return {"pos": w.pos, "face": w.face, "walking": w.state == S.WALK, "visible": w.state != S.INSIDE, "market": w.dest_uid == -2 and w.state == S.WALK}
+
+## Slows (or restores) one walker's pace, e.g. a man driving a goose.
+func set_pace(i: int, mult: float) -> void:
+	if i < 0 or i >= _walkers.size():
+		return
+	var w: Walker = _walkers[i]
+	w.pace = mult
+	if w.state == S.WALK:
+		w.vis.set_speed_scale(w.speed * w.pace / WALK_CLIP_SPEED)
 
 func count() -> int:
 	return _walkers.size()
@@ -127,7 +155,8 @@ func _spawn() -> void:
 		w.geo.append(gi as GeometryInstance3D)
 	_dress(w.vis)
 	w.lane = _rng.randf_range(0.45, 0.95)
-	w.speed = WALK_SPEED * _rng.randf_range(0.85, 1.15)
+	w.speed = WALK_SPEED * _rng.randf_range(0.88, 1.12)
+	w.tempo = _rng.randf_range(0.85, 1.1)
 	# Start somewhere along the network so the town looks busy at once.
 	var start: int = roads.nearest_node(Vector2(_rng.randf_range(-30.0, 30.0), _rng.randf_range(-10.0, 45.0)))
 	if start < 0:
@@ -138,8 +167,9 @@ func _spawn() -> void:
 	_choose_next(w, start)
 	# Spread arrivals: begin part way along the first path.
 	if w.path.size() > 2:
-		w.idx = _rng.randi_range(0, w.path.size() - 2)
-		w.pos = roads.nodes[w.path[w.idx]]
+		w.idx = _rng.randi_range(1, w.path.size() - 1)
+		w.seg_from = roads.nodes[w.path[w.idx - 1]]
+		w.pos = w.seg_from
 
 ## Varied earthy clothes. The MRPG cloth textures are pale undyed linen, so
 ## tunic, skirt and hair surfaces are multiplied by a dye; boots and gloves by
@@ -182,30 +212,35 @@ func _dress(vis: CharacterVisual) -> void:
 				_cloth_mats[key] = m
 			mi.set_surface_override_material(i, m)
 
-## Small separation steering so townsfolk don't stand inside one another:
-## walkers sidestep, standing folk shuffle apart (never into a building).
+## Separation on a 1 m spatial hash. Walkers step aside for everyone (more
+## for those standing); standing folk only ease apart from each other, so a
+## passer-by never shoves someone at a stall. Never into a building.
 func _separate(delta: float) -> void:
-	var grid: Dictionary = {}
+	_grid.clear()
 	for w: Walker in _walkers:
 		if w.state == S.INSIDE:
 			continue
 		var k: Vector2i = Vector2i(floori(w.pos.x), floori(w.pos.y))
-		if not grid.has(k):
-			grid[k] = [] as Array[Walker]
-		(grid[k] as Array[Walker]).append(w)
+		if not _grid.has(k):
+			_grid[k] = [] as Array[Walker]
+		(_grid[k] as Array[Walker]).append(w)
 	for w: Walker in _walkers:
 		if w.state == S.INSIDE:
 			continue
+		var walking: bool = w.state == S.WALK
 		var k: Vector2i = Vector2i(floori(w.pos.x), floori(w.pos.y))
 		var push: Vector2 = Vector2.ZERO
 		for dj: int in range(-1, 2):
 			for di: int in range(-1, 2):
-				var cell: Variant = grid.get(k + Vector2i(di, dj))
+				var cell: Variant = _grid.get(k + Vector2i(di, dj))
 				if cell == null:
 					continue
 				for o: Walker in cell as Array[Walker]:
 					if o == w:
 						continue
+					var o_walking: bool = o.state == S.WALK
+					if not walking and o_walking:
+						continue   # walkers go round the standing, not through them
 					var d: Vector2 = w.pos - o.pos
 					var l: float = d.length()
 					if l >= PERSONAL_SPACE:
@@ -213,33 +248,67 @@ func _separate(delta: float) -> void:
 					if l < 0.01:
 						d = Vector2(cos(float(w.id)), sin(float(w.id)))
 						l = 0.01
-					push += d / l * (PERSONAL_SPACE - l)
+					var weight: float = 1.6 if (walking and not o_walking) else 1.0
+					push += d / l * (PERSONAL_SPACE - l) * weight
 		if push == Vector2.ZERO:
 			continue
-		var rate: float = 2.2 if w.state == S.WALK else 1.4
-		var np: Vector2 = w.pos + push.limit_length(0.5) * rate * delta
-		if roads.cell_at(np) == CityRoads.Cell.BUILDING or roads.cell_at(np) == CityRoads.Cell.WATER:
+		var rate: float = 2.4 if walking else 0.7
+		var np: Vector2 = w.pos + push.limit_length(0.6) * rate * delta
+		var cell_np: int = roads.cell_at(np)
+		if cell_np == CityRoads.Cell.BUILDING or cell_np == CityRoads.Cell.WATER:
 			continue
 		w.pos = np
-		if w.state != S.WALK:
-			w.vis.position = Vector3(np.x, terrain.height_at(np.x, np.y), np.y)
+		if not walking:
+			w.stand = np
+		w.vis.position = Vector3(np.x, terrain.height_at(np.x, np.y), np.y)
 
-## A standing spot near `p` that nobody else already occupies.
-func _free_spot(p: Vector2, spread: float) -> Vector2:
-	var best: Vector2 = p
-	for attempt: int in 8:
-		var q: Vector2 = p if attempt == 0 else p + Vector2(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread))
-		if roads.cell_at(q) == CityRoads.Cell.BUILDING:
+## Push (m) that would move point `p` out of the townsfolk within `r` metres;
+## `owner` (walker index, or -1) is ignored. Keeps animals out of crowds.
+func crowd_push(p: Vector2, r: float, owner: int = -1) -> Vector2:
+	var skip: Walker = _walkers[owner] if owner >= 0 and owner < _walkers.size() else null
+	var push: Vector2 = Vector2.ZERO
+	var k: Vector2i = Vector2i(floori(p.x), floori(p.y))
+	var reach: int = int(ceil(r))
+	for dj: int in range(-reach, reach + 1):
+		for di: int in range(-reach, reach + 1):
+			var cell: Variant = _grid.get(k + Vector2i(di, dj))
+			if cell == null:
+				continue
+			for o: Walker in cell as Array[Walker]:
+				if o == skip:
+					continue
+				var d: Vector2 = p - o.pos
+				var l: float = d.length()
+				if l < r:
+					push += (d / l if l > 0.01 else Vector2.RIGHT) * (r - l)
+	return push
+
+## A standing spot near `p` that no one else stands on or has claimed for
+## the end of their trip; widens the search as it goes. Vector2.INF when the
+## area is full (the caller sends the walker elsewhere).
+func _free_spot(p: Vector2, spread: float, me: Walker = null, ok_cell: Callable = Callable()) -> Vector2:
+	for attempt: int in 14:
+		var r: float = spread * (1.0 + float(attempt) * 0.15)
+		var q: Vector2 = p if attempt == 0 else p + Vector2(_rng.randf_range(-r, r), _rng.randf_range(-r, r))
+		var cell: int = roads.cell_at(q)
+		if cell == CityRoads.Cell.BUILDING or cell == CityRoads.Cell.WATER:
 			continue
-		var ok: bool = true
-		for o: Walker in _walkers:
-			if o.state != S.WALK and o.state != S.INSIDE and o.pos.distance_squared_to(q) < PERSONAL_SPACE * PERSONAL_SPACE * 1.4:
-				ok = false
-				break
-		if ok:
-			return q
-		best = q
-	return best
+		if ok_cell.is_valid() and not bool(ok_cell.call(q)):
+			continue
+		if _spot_taken(q, me):
+			continue
+		return q
+	return Vector2.INF
+
+func _spot_taken(q: Vector2, me: Walker) -> bool:
+	for o: Walker in _walkers:
+		if o == me or o.state == S.INSIDE:
+			continue
+		if o.stand.distance_squared_to(q) < STAND_SPACE * STAND_SPACE:
+			return true
+		if o.state != S.WALK and o.pos.distance_squared_to(q) < STAND_SPACE * STAND_SPACE:
+			return true
+	return false
 
 func _uids_of(ids: Array[String]) -> Array[int]:
 	return city.call(&"uids_of", ids) as Array[int]
@@ -251,46 +320,144 @@ func _def_id(uid: int) -> String:
 	return String(city.call(&"def_id_of", uid)) if uid >= 0 else ""
 
 func _choose_next(w: Walker, from_node: int) -> void:
-	var dest: int = -1
-	if evening:
+	w.chat = null
+	for attempt: int in 3:
+		var dest: int = _pick_dest(w, attempt)
+		if dest >= 0 and not (city.call(&"has_building", dest) as bool):
+			dest = -1
+		var spot: Vector2 = _trip_spot(w, dest)
+		if spot == Vector2.INF:
+			continue   # full there: think of somewhere else
+		w.dest_uid = dest
+		w.stand = spot
+		_start_trip(w, from_node, roads.nearest_node(spot))
+		return
+	# Everywhere busy: stroll to a quiet spot on the street.
+	w.dest_uid = -1
+	var n: int = _rng.randi() % maxi(roads.nodes.size(), 1)
+	var base: Vector2 = roads.nodes[n] if roads.nodes.size() > 0 else w.pos
+	var q: Vector2 = _free_spot(base, 3.0, w)
+	w.stand = q if q != Vector2.INF else base
+	_start_trip(w, from_node, roads.nearest_node(w.stand))
+
+func _pick_dest(w: Walker, attempt: int) -> int:
+	if evening and attempt == 0:
 		var taverns: Array[int] = _uids_of(["tavern"])
 		if not taverns.is_empty() and _rng.randf() < 0.7:
-			dest = taverns[_rng.randi() % taverns.size()]
-	if dest == -1:
-		var roll: float = _rng.randf()
-		if w.dest_uid == w.work_uid and w.home_uid >= 0 and roll < 0.6:
-			dest = w.home_uid
-		elif roll < 0.3:
-			dest = -2   # the market square
-		elif roll < 0.42:
-			var visits: Array[int] = _uids_of(VISIT_IDS)
-			if not visits.is_empty():
-				dest = visits[_rng.randi() % visits.size()]
-		if dest == -1:
-			dest = w.work_uid if w.work_uid >= 0 else w.home_uid
-	if dest >= 0 and not (city.call(&"has_building", dest) as bool):
-		dest = -1
-	w.dest_uid = dest
-	var target_node: int = -1
+			return taverns[_rng.randi() % taverns.size()]
+	var roll: float = _rng.randf()
+	if attempt == 0 and w.dest_uid == w.work_uid and w.home_uid >= 0 and roll < 0.6:
+		return w.home_uid
+	if roll < 0.32 or attempt == 2:
+		return -2   # the market square
+	if roll < 0.46:
+		var visits: Array[int] = _uids_of(VISIT_IDS)
+		if not visits.is_empty():
+			return visits[_rng.randi() % visits.size()]
+	return w.work_uid if w.work_uid >= 0 else w.home_uid
+
+## Where the trip ends, reserved now so nobody else heads for the same patch.
+func _trip_spot(w: Walker, dest: int) -> Vector2:
 	if dest == -2:
 		var spots: Array[Vector2] = CityDressing.market_spots()
-		w.stand = spots[_rng.randi() % spots.size()]
-		target_node = roads.nearest_node(w.stand)
-	elif dest >= 0:
-		target_node = _door_node(dest)
-	if target_node < 0:
-		target_node = _rng.randi() % maxi(roads.nodes.size(), 1)
-		if roads.adj[target_node].is_empty():
-			target_node = roads.nearest_node(roads.nodes[target_node])
+		# Most browse a stall; some join someone for a word.
+		if _rng.randf() < 0.35:
+			var partner: Walker = _chat_partner(w, CityRoads.PLAZA.get_center(), 14.0)
+			if partner != null:
+				return _chat_spot(w, partner)
+		return _free_spot(spots[_rng.randi() % spots.size()], 1.6, w)
+	if dest < 0:
+		return Vector2.INF
+	var did: String = _def_id(dest)
+	var info: Dictionary = city.call(&"building_info", dest) as Dictionary
+	var c: Vector2 = info.get("c", w.pos)
+	var fp: Vector2 = info.get("fp", Vector2(4, 4))
+	var rot: float = float(info.get("rot", 0.0))
+	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
+	var az: Vector2 = Vector2(sin(rot), cos(rot))
+	var front: float = fp.y * 0.5
+	if HOMES.has(did) and dest == w.home_uid:
+		return c + az * (front + 0.5)   # the doorstep (then inside)
+	# Leave the doorway itself clear.
+	var door_clear: float = minf(1.4, fp.x * 0.2)
+	var keep_off_door: Callable = func(q: Vector2) -> bool:
+		var local: Vector2 = Vector2((q - c).dot(ax), (q - c).dot(az))
+		return absf(local.x) > door_clear or local.y > front + 2.6
+	if evening and did == "tavern":
+		var a: float = _rng.randf() * TAU
+		return _free_spot(c + az * (front + 2.5) + Vector2(cos(a), sin(a)) * 1.5, 2.2, w, keep_off_door)
+	if WORK_IDS.has(did) and dest == w.work_uid:
+		if did == "farm" or did == "lumber_mill" or did == "quarry":
+			var side: float = 1.0 if _rng.randf() < 0.5 else -1.0
+			return _free_spot(c + ax * side * (fp.x * 0.5 + 1.2) + az * _rng.randf_range(-0.3, 0.3) * fp.y, 1.4, w)
+		var lx: float = _rng.randf_range(-0.45, 0.45) * fp.x
+		return _free_spot(c + ax * lx + az * (front + _rng.randf_range(0.9, 2.2)), 1.2, w, keep_off_door)
+	# A visit: loiter near the front, sometimes with someone already there.
+	if _rng.randf() < 0.4:
+		var partner: Walker = _chat_partner(w, c + az * (front + 2.0), maxf(fp.x, 6.0))
+		if partner != null:
+			return _chat_spot(w, partner)
+	return _free_spot(c + az * (front + _rng.randf_range(1.2, 3.0)) + ax * _rng.randf_range(-0.5, 0.5) * fp.x, 1.6, w, keep_off_door)
+
+## Someone standing idle near `p` that nobody is talking to yet.
+func _chat_partner(w: Walker, p: Vector2, r: float) -> Walker:
+	for o: Walker in _walkers:
+		if o == w or o.state != S.IDLE or o.timer < 5.0 or o.pos.distance_to(p) > r:
+			continue
+		var busy: bool = false
+		for x: Walker in _walkers:
+			if x.chat == o or o.chat == x:
+				busy = true
+				break
+		if not busy:
+			w.chat = o
+			return o
+	return null
+
+## A spot a little over a metre from the partner, on an open side.
+func _chat_spot(w: Walker, partner: Walker) -> Vector2:
+	var base: float = partner.face
+	for k: int in 6:
+		var a: float = base + float(k) * PI / 3.0 + _rng.randf_range(-0.3, 0.3)
+		var q: Vector2 = partner.pos + Vector2(sin(a), cos(a)) * 1.25
+		var cell: int = roads.cell_at(q)
+		if cell == CityRoads.Cell.BUILDING or cell == CityRoads.Cell.WATER:
+			continue
+		var clear: bool = true
+		for o: Walker in _walkers:
+			if o == w or o == partner or o.state == S.INSIDE:
+				continue
+			if o.stand.distance_to(q) < STAND_SPACE or (o.state != S.WALK and o.pos.distance_to(q) < STAND_SPACE):
+				clear = false
+				break
+		if clear:
+			return q
+	w.chat = null
+	return Vector2.INF
+
+func _start_trip(w: Walker, from_node: int, target_node: int) -> void:
 	if from_node < 0:
 		from_node = roads.nearest_node(w.pos)
-	w.path = roads.find_path_ids(from_node, target_node)
-	if w.path.is_empty():
+	w.path = roads.find_path_ids(from_node, target_node) if target_node >= 0 and from_node >= 0 else PackedInt32Array()
+	if w.path.is_empty() and target_node >= 0:
 		w.path = PackedInt32Array([target_node])
 	w.idx = 0
+	# Don't double back to a node behind us just to turn round there.
+	while w.idx + 1 < w.path.size():
+		var n0: Vector2 = roads.nodes[w.path[w.idx]]
+		var n1: Vector2 = roads.nodes[w.path[w.idx + 1]]
+		if (n0 - w.pos).dot(n1 - n0) < 0.0:
+			w.idx += 1
+		else:
+			break
+	# Destination just across the way: walk straight over.
+	if w.idx >= w.path.size() - 1 and w.pos.distance_to(w.stand) < 6.0:
+		w.idx = w.path.size()
+	w.seg_from = w.pos
+	w.final_leg = false
 	w.state = S.WALK
-	w.vis.play(&"walk")
-	w.vis.set_speed_scale(w.speed / WALK_SPEED)
+	w.vis.play(&"walk", 0.3)
+	w.vis.set_speed_scale(w.speed * w.pace / WALK_CLIP_SPEED)
 
 func _process(delta: float) -> void:
 	Trace.tick("citizens proc")
@@ -346,31 +513,46 @@ func _animate(w: Walker, delta: float, cam_pos: Vector3) -> void:
 		w.anim_acc = 0.0
 
 func _step_walk(w: Walker, delta: float) -> void:
+	var goal: Vector2
 	if w.idx >= w.path.size():
-		_arrive(w)
-		return
-	var nid: int = w.path[w.idx]
-	var target: Vector2 = roads.nodes[nid]
-	var last: bool = w.idx >= w.path.size() - 1
-	var seg_dir: Vector2 = target - w.pos
-	var dist: float = seg_dir.length()
-	if dist > 0.001:
-		seg_dir /= dist
-	# Keep to the right of the lane so passers-by don't walk through each other.
-	var half: float = roads.widths[nid] * 0.5
-	var lane_off: Vector2 = Vector2(-seg_dir.y, seg_dir.x) * minf(w.lane, maxf(half - 0.35, 0.0)) if not last else Vector2.ZERO
-	var goal: Vector2 = target + lane_off
-	var to_goal: Vector2 = goal - w.pos
-	var step: float = w.speed * delta
-	if to_goal.length() <= step + 0.05:
-		w.pos = goal
-		if w.idx > 0:
-			roads.add_wear(w.path[w.idx - 1], nid, CityRoads.WEAR_PER_PASS)
-		w.idx += 1
+		# Last stretch, off the street to the reserved spot.
+		if not w.final_leg:
+			w.final_leg = true
+			w.leg_t = 0.0
+			w.seg_from = w.pos
+		w.leg_t += delta
+		goal = w.stand
+		if w.pos.distance_to(goal) < 0.08 or w.leg_t > 10.0:
+			_arrive(w)
+			return
 	else:
-		w.pos += to_goal.normalized() * step
-		w.face_target = atan2(to_goal.x, to_goal.y)
-	w.face = lerp_angle(w.face, w.face_target, 1.0 - exp(-delta * 8.0))
+		var nid: int = w.path[w.idx]
+		var target: Vector2 = roads.nodes[nid]
+		# Keep to the right of the lane. The side comes from the street
+		# segment itself, not from where we stand, so it doesn't swing round
+		# as we near the node (that made folk circle a node on the spot).
+		var seg: Vector2 = target - w.seg_from
+		var lane_off: Vector2 = Vector2.ZERO
+		if seg.length() > 0.3:
+			var sd: Vector2 = seg.normalized()
+			var half: float = roads.widths[nid] * 0.5
+			lane_off = Vector2(-sd.y, sd.x) * minf(w.lane, maxf(half - 0.35, 0.0))
+		goal = target + lane_off
+		if w.pos.distance_to(goal) <= w.speed * w.pace * delta + 0.12:
+			if w.idx > 0:
+				roads.add_wear(w.path[w.idx - 1], nid, CityRoads.WEAR_PER_PASS)
+			w.seg_from = target
+			w.idx += 1
+			return
+	var to_goal: Vector2 = goal - w.pos
+	var l: float = to_goal.length()
+	var step: float = w.speed * w.pace * delta
+	if l > 0.001:
+		w.pos += to_goal / l * minf(step, l)
+		if l > 0.15:
+			w.face_target = atan2(to_goal.x, to_goal.y)
+	# Turn at a walker's pace, frame-rate independent.
+	w.face = lerp_angle(w.face, w.face_target, 1.0 - exp(-delta * 7.0))
 	w.vis.position = Vector3(w.pos.x, terrain.height_at(w.pos.x, w.pos.y), w.pos.y)
 	# CharacterVisual's model is turned to face -Z; our facing angle uses +Z.
 	w.vis.rotation.y = w.face + PI
@@ -380,61 +562,71 @@ func _place(w: Walker, p: Vector2) -> void:
 	w.vis.position = Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
 
 func _arrive(w: Walker) -> void:
+	w.final_leg = false
+	w.stand = w.pos
+	var partner: Walker = w.chat
+	w.chat = null
+	if partner != null and partner.state == S.IDLE:
+		# A word with a neighbour: face each other and talk a while.
+		var to_p: Vector2 = partner.pos - w.pos
+		w.face_target = atan2(to_p.x, to_p.y)
+		partner.face_target = atan2(-to_p.x, -to_p.y)
+		var t: float = _rng.randf_range(8.0, 16.0)
+		partner.timer = maxf(partner.timer, t + _rng.randf_range(-1.0, 2.0))
+		_set_idle(w, t)
+		return
 	if w.dest_uid == -2:
 		# Browsing the market: stand at a stall, look about.
-		_place(w, _free_spot(w.stand, 1.4))
 		var to_c: Vector2 = CityRoads.PLAZA.get_center() - w.pos
 		w.face_target = atan2(to_c.x, to_c.y) + _rng.randf_range(-1.2, 1.2)
 		_set_idle(w, _rng.randf_range(6.0, 14.0))
 		return
 	var did: String = _def_id(w.dest_uid)
 	if did == "":
-		_set_idle(w, _rng.randf_range(2.0, 5.0))
+		_set_idle(w, _rng.randf_range(3.0, 7.0))
 		return
 	var info: Dictionary = city.call(&"building_info", w.dest_uid) as Dictionary
 	var c: Vector2 = info.get("c", w.pos)
-	var fp: Vector2 = info.get("fp", Vector2(4, 4))
 	var rot: float = float(info.get("rot", 0.0))
-	var ax: Vector2 = Vector2(cos(rot), -sin(rot))
 	var az: Vector2 = Vector2(sin(rot), cos(rot))
 	if evening and did == "tavern":
-		var a: float = _rng.randf() * TAU
-		_place(w, _free_spot(w.pos + Vector2(cos(a), sin(a)) * _rng.randf_range(1.0, 3.0), 1.5))
 		w.state = S.GATHER
 		w.timer = _rng.randf_range(12.0, 25.0)
 		var to_c: Vector2 = c - w.pos
-		w.face_target = atan2(to_c.x, to_c.y)
-		w.vis.play(&"idle")
+		w.face_target = atan2(to_c.x, to_c.y) + _rng.randf_range(-0.6, 0.6)
+		_play_still(w, &"idle")
 		return
 	if HOMES.has(did) and w.dest_uid == w.home_uid:
 		w.state = S.INSIDE
 		w.timer = _rng.randf_range(5.0, 12.0)
 		w.vis.visible = false
+		w.stand = Vector2.INF
 		return
 	if WORK_IDS.has(did) and w.dest_uid == w.work_uid:
-		# Work along the front wall (or out in the yard), facing the job.
-		var lx: float = _rng.randf_range(-0.4, 0.4) * fp.x
-		var spot: Vector2 = c + ax * lx + az * (fp.y * 0.5 + 0.9)
-		if did == "farm" or did == "lumber_mill" or did == "quarry":
-			spot = c + ax * (fp.x * 0.5 + 1.2) * (1.0 if _rng.randf() < 0.5 else -1.0) + az * _rng.randf_range(-0.3, 0.3) * fp.y
-		spot = _free_spot(spot, 1.2)
-		if roads.cell_at(spot) != CityRoads.Cell.BUILDING:
-			_place(w, spot)
 		var tc: Vector2 = c - w.pos
-		w.face_target = atan2(tc.x, tc.y) + _rng.randf_range(-0.4, 0.4)
 		w.state = S.WORK
-		w.timer = _rng.randf_range(7.0, 15.0)
-		w.vis.play(&"work")
+		w.timer = _rng.randf_range(8.0, 16.0)
+		if CRAFTS.has(did):
+			# At the job, facing the building.
+			w.face_target = atan2(tc.x, tc.y) + _rng.randf_range(-0.4, 0.4)
+			_play_still(w, &"work")
+		else:
+			# Servants, clerks, guards: stand by, facing out to the street.
+			w.face_target = atan2(az.x, az.y) + _rng.randf_range(-0.7, 0.7)
+			_play_still(w, &"idle")
 		return
-	# A visit: loiter by the door a while.
-	_place(w, _free_spot(w.pos + az * 0.9 + ax * _rng.randf_range(-1.8, 1.8), 1.5))
-	w.face_target = atan2(az.x, az.y) + _rng.randf_range(-1.0, 1.0)
-	_set_idle(w, _rng.randf_range(3.0, 8.0))
+	# A visit: loiter near the front, looking about.
+	w.face_target = atan2(az.x, az.y) + _rng.randf_range(-1.3, 1.3)
+	_set_idle(w, _rng.randf_range(4.0, 10.0))
+
+func _play_still(w: Walker, clip: StringName) -> void:
+	w.vis.play(clip, 0.35)
+	w.vis.set_speed_scale(w.tempo)
 
 func _set_idle(w: Walker, t: float) -> void:
 	w.state = S.IDLE
 	w.timer = t
-	w.vis.play(&"idle")
+	_play_still(w, &"idle")
 
 ## A building disappeared: walkers heading there re-plan.
 func building_removed(uid: int) -> void:
